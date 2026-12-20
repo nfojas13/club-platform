@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://club.invalid/schemas/events.schema.json",
+  "$defs": {
+    "EventEnvelope": {
+      "type": "object",
+      "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+      "required": ["id", "type", "v", "occurredAt", "data"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+        },
+        "v": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Version of the data. Always 1: a breaking change gets a new event type instead (README).",
+          "minimum": 1
+        },
+        "branchId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Absent when the event does not belong to one branch."
+        },
+        "occurredAt": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "data": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "SessionUpdatedData": {
+      "type": "object",
+      "description": "The example event of P1-04. Phase 2 adds the remaining session fields.",
+      "required": ["sessionId", "stationId", "startedAt", "version"],
+      "properties": {
+        "sessionId": { "type": "string", "format": "uuid" },
+        "stationId": { "type": "string", "format": "uuid" },
+        "startedAt": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
+        "version": { "$ref": "common.schema.json#/$defs/EntityVersion" }
+      }
+    },
+    "SessionUpdatedEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "const": "session.updated" },
+            "v": { "const": 1 },
+            "data": { "$ref": "#/$defs/SessionUpdatedData" }
+          }
+        }
+      ]
+    }
+  }
+}

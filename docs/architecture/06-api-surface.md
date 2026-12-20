@@ -1,7 +1,8 @@
 # 06 - API surface
 
 Status: approved by the human on 2026-12-20. Deliverable 6 of PRODUCT_SPEC section 7. This is an outline: the exact contract lives
-in `packages/contracts`, starting with P1-04. Nothing has been created there yet.
+in `packages/contracts`, whose README has the rules for changing it. P1-04 added the shared conventions;
+endpoints follow from P1-05.
 
 ## 1. Conventions
 
@@ -9,9 +10,10 @@ in `packages/contracts`, starting with P1-04. Nothing has been created there yet
 |---|---|
 | Base path | `/api/v1`, OpenAPI documented |
 | Money | `{ "amountMinor": 5000, "currency": "PHP" }`, integers only |
-| Time | ISO 8601 UTC |
+| Time | ISO 8601 UTC, ending in `Z`, at most microseconds |
+| Optional fields | Left out when there is no value, not sent as `null` |
 | Errors | RFC 9457 problem JSON with a stable `code`; the UI translates the code |
-| Lists | Cursor pagination: `?cursor=&limit=` |
+| Lists | Cursor pagination: `?cursor=&limit=`. The response is `{ items, page: { nextCursor } }`, without `nextCursor` on the last page |
 | Branch | Branch-scoped data uses `/branches/{branchId}/...` or checks the row's branch. A row in a branch the operator cannot access returns 404 |
 | Concurrent edits | `version` in the body; mismatch returns 409 `stale_version` |
 | Idempotency | `Idempotency-Key` header **required** on every money POST and on command POSTs. Missing: 400. Reused with a different body: 422. Repeat: the first response |

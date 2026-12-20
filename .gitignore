@@ -23,6 +23,8 @@ coverage/
 /apps/client-shell/**/obj/
 /apps/companion/**/bin/
 /apps/companion/**/obj/
+/packages/contracts/csharp/**/bin/
+/packages/contracts/csharp/**/obj/
 /packages/windows-shared/**/bin/
 /packages/windows-shared/**/obj/
 TestResults/
