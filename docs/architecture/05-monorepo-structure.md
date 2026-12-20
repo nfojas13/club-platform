@@ -22,6 +22,10 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 │  └─ webhook-relay/          (Phase 4, proposed) small cloud forwarder
 ├─ packages/
 │  ├─ contracts/              OpenAPI, event schemas, generated TS and C# types
+│  │  ├─ openapi/ schemas/    the sources, written by hand
+│  │  ├─ generated/           both merged into one OpenAPI document
+│  │  ├─ src/                 TypeScript package; types in src/generated/
+│  │  └─ csharp/              Club.Contracts project and tests; types in Generated/
 │  ├─ domain/                 pure logic: money, billing, intents, xp, seasons, brackets
 │  ├─ ui-shared/              i18n, permission map, validation schemas, formatters
 │  ├─ api-client/             (proposed) fetch client, auth refresh, WebSocket client, query hooks
@@ -91,4 +95,5 @@ flowchart TD
 `ui-shared` also needs mobile strings. Strings are split into one file per feature and language so that
 web-builder can add mobile strings on request without conflicts.
 
-Generated types are committed, and CI regenerates them and fails if the result differs.
+Generated types are committed, and CI regenerates them and fails if the result differs
+(`pnpm --filter @club/contracts generate:check`, [ADR 0016](../adr/0016-contract-generators.md)).

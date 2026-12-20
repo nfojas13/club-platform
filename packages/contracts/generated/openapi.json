@@ -1,0 +1,332 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Club Management Platform API",
+    "version": "1.0.0",
+    "description": "Every operation answers errors with the shared Problem response."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "getHealthLive",
+        "summary": "Tells whether the process is running. Internal network only.",
+        "responses": {
+          "200": {
+            "description": "The process is running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response.",
+        "schema": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The nextCursor of the previous page. Leave out for the first page.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "Any error (RFC 9457).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Money": {
+        "type": "object",
+        "description": "An amount in integer minor units (centavos for PHP). Negative amounts are allowed here; an operation that needs a positive one says so.",
+        "required": [
+          "amountMinor",
+          "currency"
+        ],
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Limited to the integers JavaScript can hold exactly.",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code.",
+            "pattern": "^[A-Z]{3}$"
+          }
+        }
+      },
+      "UtcTimestamp": {
+        "type": "string",
+        "format": "date-time",
+        "description": "ISO 8601 in UTC, always ending in Z, with at most microseconds.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(\\.\\d{1,6})?Z$"
+      },
+      "EntityVersion": {
+        "type": "integer",
+        "format": "int32",
+        "description": "Goes up with every change to a row. An edit sends the version it read; a mismatch returns 409 stale_version. Receivers of events ignore versions older than the one they hold.",
+        "minimum": 1
+      },
+      "PageInfo": {
+        "type": "object",
+        "description": "Every list response is { items, page }, where page is this object.",
+        "properties": {
+          "nextCursor": {
+            "type": "string",
+            "description": "Absent on the last page.",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "ProblemCode": {
+        "type": "string",
+        "description": "Stable code that the UI translates. An open string, because a newer server may send codes that an older client does not know.",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "KnownProblemCode": {
+        "type": "string",
+        "description": "The codes of this contract version. The UI needs a translation for each, and a general one for the rest.",
+        "enum": [
+          "validation_failed",
+          "unauthenticated",
+          "forbidden",
+          "not_found",
+          "stale_version",
+          "idempotency_key_missing",
+          "idempotency_key_reused",
+          "rate_limited",
+          "internal_error"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem details.",
+        "required": [
+          "status",
+          "title",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "Absent means about:blank."
+          },
+          "title": {
+            "type": "string",
+            "description": "English, for logs. Not shown to users."
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "errors": {
+            "type": "array",
+            "description": "The invalid fields, for validation_failed.",
+            "items": {
+              "$ref": "#/components/schemas/FieldProblem"
+            }
+          }
+        }
+      },
+      "FieldProblem": {
+        "type": "object",
+        "required": [
+          "pointer",
+          "code"
+        ],
+        "properties": {
+          "pointer": {
+            "type": "string",
+            "description": "JSON Pointer to the field in the request body, for example /price/amountMinor."
+          },
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          }
+        }
+      },
+      "HealthStatus": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        }
+      },
+      "EventEnvelope": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Version of the data. Always 1: a breaking change gets a new event type instead (README).",
+            "minimum": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "SessionUpdatedData": {
+        "type": "object",
+        "description": "The example event of P1-04. Phase 2 adds the remaining session fields.",
+        "required": [
+          "sessionId",
+          "stationId",
+          "startedAt",
+          "version"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "SessionUpdatedEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "session.updated"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SessionUpdatedData"
+          }
+        }
+      },
+      "KnownEvent": {
+        "description": "Every event of this contract version. Narrow it by type.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SessionUpdatedEvent"
+          }
+        ]
+      }
+    }
+  }
+}

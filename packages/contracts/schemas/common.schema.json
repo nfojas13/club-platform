@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://club.invalid/schemas/common.schema.json",
+  "$defs": {
+    "Money": {
+      "type": "object",
+      "description": "An amount in integer minor units (centavos for PHP). Negative amounts are allowed here; an operation that needs a positive one says so.",
+      "required": ["amountMinor", "currency"],
+      "properties": {
+        "amountMinor": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Limited to the integers JavaScript can hold exactly.",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217 code.",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
+    "UtcTimestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 in UTC, always ending in Z, with at most microseconds.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(\\.\\d{1,6})?Z$"
+    },
+    "EntityVersion": {
+      "type": "integer",
+      "format": "int32",
+      "description": "Goes up with every change to a row. An edit sends the version it read; a mismatch returns 409 stale_version. Receivers of events ignore versions older than the one they hold.",
+      "minimum": 1
+    },
+    "PageInfo": {
+      "type": "object",
+      "description": "Every list response is { items, page }, where page is this object.",
+      "properties": {
+        "nextCursor": {
+          "type": "string",
+          "description": "Absent on the last page.",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "ProblemCode": {
+      "type": "string",
+      "description": "Stable code that the UI translates. An open string, because a newer server may send codes that an older client does not know.",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "KnownProblemCode": {
+      "type": "string",
+      "description": "The codes of this contract version. The UI needs a translation for each, and a general one for the rest.",
+      "enum": [
+        "validation_failed",
+        "unauthenticated",
+        "forbidden",
+        "not_found",
+        "stale_version",
+        "idempotency_key_missing",
+        "idempotency_key_reused",
+        "rate_limited",
+        "internal_error"
+      ]
+    },
+    "Problem": {
+      "type": "object",
+      "description": "RFC 9457 problem details.",
+      "required": ["status", "title", "code"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference",
+          "description": "Absent means about:blank."
+        },
+        "title": { "type": "string", "description": "English, for logs. Not shown to users." },
+        "status": { "type": "integer", "format": "int32", "minimum": 400, "maximum": 599 },
+        "detail": { "type": "string" },
+        "instance": { "type": "string", "format": "uri-reference" },
+        "code": { "$ref": "#/$defs/ProblemCode" },
+        "errors": {
+          "type": "array",
+          "description": "The invalid fields, for validation_failed.",
+          "items": { "$ref": "#/$defs/FieldProblem" }
+        }
+      }
+    },
+    "FieldProblem": {
+      "type": "object",
+      "required": ["pointer", "code"],
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "description": "JSON Pointer to the field in the request body, for example /price/amountMinor."
+        },
+        "code": { "$ref": "#/$defs/ProblemCode" }
+      }
+    },
+    "HealthStatus": {
+      "type": "object",
+      "required": ["status"],
+      "properties": { "status": { "type": "string", "enum": ["ok"] } }
+    }
+  }
+}

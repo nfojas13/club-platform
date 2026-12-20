@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="../contracts/csharp/Club.Contracts/Club.Contracts.csproj" />
+  <Project Path="../contracts/csharp/Club.Contracts.Tests/Club.Contracts.Tests.csproj" />
   <Project Path="src/Club.WindowsShared/Club.WindowsShared.csproj" />
   <Project Path="tests/Club.WindowsShared.Tests/Club.WindowsShared.Tests.csproj" />
 </Solution>

@@ -1,0 +1,13 @@
+{
+  "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b11",
+  "type": "session.updated",
+  "v": 1,
+  "branchId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b12",
+  "occurredAt": "2026-12-20T06:00:00Z",
+  "data": {
+    "sessionId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b13",
+    "stationId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b14",
+    "startedAt": "2026-12-20T05:12:30.25Z",
+    "version": 7
+  }
+}

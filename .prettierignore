@@ -3,6 +3,8 @@
 /CLAUDE.md
 /.claude/
 
+/packages/contracts/generated/
+/packages/contracts/src/generated/
 pnpm-lock.yaml
 packages.lock.json
 dist/
@@ -12,5 +14,7 @@ coverage/
 /apps/client-shell/**/obj/
 /apps/companion/**/bin/
 /apps/companion/**/obj/
+/packages/contracts/csharp/**/bin/
+/packages/contracts/csharp/**/obj/
 /packages/windows-shared/**/bin/
 /packages/windows-shared/**/obj/
