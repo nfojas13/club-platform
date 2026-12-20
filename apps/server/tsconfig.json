@@ -1,5 +1,9 @@
 {
   "extends": "../../tools/tsconfig/base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": {
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "resolveJsonModule": true
+  },
   "include": ["src", "test", "*.config.ts"]
 }
