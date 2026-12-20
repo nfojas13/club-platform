@@ -1,0 +1,85 @@
+import type { Server } from 'node:http';
+import { createServer } from 'node:net';
+import { Writable } from 'node:stream';
+import type { INestApplication, Type } from '@nestjs/common';
+import { loadConfig, type AppConfig } from '../src/common/config/config.js';
+import { createLogger, type Logger } from '../src/common/logging/logger.js';
+import { createApiApp } from '../src/bootstrap/run.js';
+
+/** A fake secret. Any test that can print configuration checks that this never appears. */
+export const FAKE_SECRET = 'S3cr3t-Passw0rd-do-not-print';
+
+export const validEnv = {
+  DATABASE_URL: `postgres://club_app:${FAKE_SECRET}@127.0.0.1:5432/club_platform`,
+  REDIS_URL: `redis://:${FAKE_SECRET}@127.0.0.1:6379`,
+} as const;
+
+export function testConfig(overrides: Record<string, string> = {}): AppConfig {
+  return loadConfig({ ...validEnv, LOG_LEVEL: 'debug', ...overrides });
+}
+
+/** Collects the log lines. Each line must be one JSON object. */
+export class LogCapture extends Writable {
+  readonly raw: string[] = [];
+
+  override _write(chunk: Buffer | string, _encoding: BufferEncoding, done: () => void): void {
+    this.raw.push(
+      ...chunk
+        .toString()
+        .split('\n')
+        .filter((line) => line !== ''),
+    );
+    done();
+  }
+
+  get lines(): Record<string, unknown>[] {
+    return this.raw.map((line) => JSON.parse(line) as Record<string, unknown>);
+  }
+
+  get text(): string {
+    return this.raw.join('\n');
+  }
+}
+
+export function captureLogger(level = 'debug', service: 'api' | 'worker' = 'api') {
+  const capture = new LogCapture();
+  const logger: Logger = createLogger({ level, service, destination: capture });
+  return { capture, logger };
+}
+
+export async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address !== null ? address.port : 0;
+      server.close(() => {
+        resolve(port);
+      });
+    });
+  });
+}
+
+export interface TestApi {
+  readonly app: INestApplication;
+  readonly base: string;
+  readonly capture: LogCapture;
+}
+
+/** Starts the real API on a free port of 127.0.0.1, with extra test-only modules if given. */
+export async function startTestApi(extraModules: readonly Type[] = []): Promise<TestApi> {
+  const { capture, logger } = captureLogger();
+  const config = testConfig();
+  const app = await createApiApp(config, logger, extraModules);
+  await app.listen(0, '127.0.0.1');
+  const { port } = addressOf(app);
+  return { app, base: `http://127.0.0.1:${port}`, capture };
+}
+
+export function addressOf(app: INestApplication): { address: string; port: number } {
+  const address = (app.getHttpServer() as Server).address();
+  if (address === null || typeof address === 'string')
+    throw new Error('not listening on a TCP port');
+  return address;
+}
