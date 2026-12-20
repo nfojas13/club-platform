@@ -1,0 +1,270 @@
+# Phase plan
+
+> Maintained by lead-architect. Each task: ID, title, owner, acceptance criteria,
+> business rules touched, high-risk (yes/no), dependencies, status.
+
+## Current phase: 1 — Foundation
+
+### Phase 0 — Architecture review (done)
+
+- [x] P0-01 Produce the 12 deliverables from PRODUCT_SPEC.md section 7 (owner: lead-architect)
+- [x] P0-02 Human reviews and approves the architecture and Phase 1 task list
+
+Approved by the human on 2026-12-20, including the defaults for Q1 to Q5. Start at [architecture/README.md](architecture/README.md).
+Questions still open for later phases: [architecture/08-questions-and-risks.md](architecture/08-questions-and-risks.md).
+
+---
+
+## Phase 1 - Foundation
+
+> **Approved by the human on 2026-12-20**, with the defaults for Q1 to Q5 and the install list in
+> `architecture/01-tech-stack.md` section 9. Order, parallel waves and the demo goal are in
+> `architecture/07-phase-1-tasks.md`, which holds the same task list.
+
+#### P1-01 Approve, verify and install the toolchain
+Owner: lead-architect with the human | Rules: none | High-risk: no | Depends on: P0-02, Q1, Q2 | Status: done (2026-12-20)
+- [x] Each version marked [verify] in 01 is checked against the vendor's site, with link and date
+- [x] The human has approved the exact list before anything is installed
+- [x] `node`, `pnpm`, the container runtime and the agreed .NET SDK report the agreed versions
+- [x] Versions are pinned in `.nvmrc`, `package.json` and `global.json`
+- [x] CLAUDE.md changes (stack table, packages) are made or declined by the human
+
+#### P1-02 Monorepo scaffold
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-01, Q4 | Status: approved
+- [ ] Folders match 05; `pnpm install` works on a clean clone
+- [ ] `pnpm lint`, `typecheck` and `test` run across all packages and pass
+- [ ] TypeScript `strict` is on; C# has nullable on and warnings as errors
+- [ ] A forbidden import (for example web importing `domain`) fails lint
+- [ ] `.gitignore` covers `.env` files, keys and build output
+
+#### P1-03 Local development stack
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02 | Status: approved
+- [ ] `docker compose up -d` starts PostgreSQL, Redis and the TLS proxy with health checks
+- [ ] Data survives a restart; one documented command resets it
+- [ ] Database and Redis ports are reachable only from the local machine
+- [ ] `.env.example` lists every variable, without real secrets
+- [ ] If containers are not approved, the documented alternative gives the same result
+
+#### P1-04 Contract tooling and shared conventions
+Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Status: approved
+- [ ] OpenAPI and JSON Schema sources generate TypeScript and C# types with one command
+- [ ] CI fails when generated files are out of date
+- [ ] Money, time, pagination, problem errors, `version` and `Idempotency-Key` are defined once
+- [ ] The WebSocket envelope in 06 section 3 is defined, with one example event
+
+#### P1-05 Identity and organization contract
+Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status: approved
+- [ ] Every Phase 1 endpoint in 06 has request, response and error schemas
+- [ ] Each operation declares its permission in the contract
+- [ ] The full permission key list in 06 section 4 is an enum
+- [ ] No response schema contains a password, PIN, hash or refresh token; on web the token is only a cookie
+
+#### P1-06 Continuous integration
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | Status: approved
+- [ ] Every change runs lint, type-check, unit tests and contract drift check; C# builds on Windows
+- [ ] Integration tests run against a real PostgreSQL once P1-32 exists
+- [ ] A failing step blocks merging
+- [ ] Dependency audit and secret scanning run
+
+#### P1-07 Database access layer and migration runner
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-10 | Status: approved
+- [ ] `pnpm db:migrate` applies numbered SQL files once, in order, and refuses an edited one
+- [ ] Migrations use a separate role; the app role cannot change the schema
+- [ ] The transaction helper retries deadlocks and serialization failures, with a limit
+- [ ] The server refuses to start if migrations are missing
+
+#### P1-08 Foundation migration and append-only guard
+Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: approved
+- [ ] Creates exactly the tables, constraints and indexes of 03 section 3
+- [ ] A reusable guard makes `audit_log` append-only by both trigger and grants
+- [ ] `UPDATE`, `DELETE` and `TRUNCATE` on it fail as the app role
+- [ ] A second `organization` row is refused
+- [ ] Drizzle schema and database match, checked in CI
+
+#### P1-09 Domain primitives: money, rounding and time
+Owner: backend-builder | Rules: 5, 11 | High-risk: yes | Depends on: P1-02 | Status: approved
+- [ ] The money type accepts only safe integers and refuses mixed currencies
+- [ ] Half-up rounding and largest-remainder splitting follow 03 section 2; parts always sum to the total
+- [ ] UTC to local conversion is tested for Manila and for a zone with DST, including skipped and repeated hours
+- [ ] No I/O and no clock access; coverage at least 90%
+
+#### P1-10 Server skeleton
+Owner: backend-builder | Rules: none | High-risk: no | Depends on: P1-04 | Status: approved
+- [ ] API and worker start from one codebase and shut down cleanly
+- [ ] Invalid configuration stops start-up with a clear message that shows no secret values
+- [ ] Logs are JSON with a request ID; a test proves passwords and tokens are redacted
+- [ ] Errors use the contract format and never leak stack traces
+- [ ] Health endpoints work; unknown request fields are refused
+
+#### P1-11 Audit log
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-08 | Status: approved
+- [ ] Services record actor, action, entity, branch, app, device and reason in the same transaction as the change
+- [ ] If the change rolls back, no audit row remains, and the reverse
+- [ ] Secret fields are removed from the recorded changes
+- [ ] `GET /audit-log` is filtered and paged (its permission check is completed in P1-16)
+
+#### P1-12 Idempotency
+Owner: backend-builder | Rules: 11 | High-risk: yes | Depends on: P1-08 | Status: approved
+- [ ] The key and response are stored in the same transaction as the operation
+- [ ] A repeat returns the first response; a changed body gets 422; a missing required key gets 400
+- [ ] 20 simultaneous requests with one key perform the operation once
+- [ ] Keys are separate per actor; a failed operation can be retried with the same key
+
+#### P1-13 Outbox and worker dispatcher
+Owner: backend-builder | Rules: 11 | High-risk: no | Depends on: P1-08 | Status: approved
+- [ ] Events are stored only if the transaction commits
+- [ ] Each consumer gets every event at least once, even if the worker is killed
+- [ ] Failures retry with backoff and then stop in a visible failed state
+- [ ] Durable jobs (`pg-boss`) can be enqueued in the same transaction
+
+#### P1-14 Operator login
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-11 | Status: approved
+- [ ] Passwords use Argon2id with parameters recorded for later upgrade
+- [ ] Wrong username and wrong password give the same response and similar timing
+- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner
+- [ ] Disabled operators cannot sign in; `must_change_password` allows only changing the password
+- [ ] Successful and failed logins are audited
+
+#### P1-15 Refresh tokens and session management
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-14 | Status: approved
+- [ ] Refresh tokens are stored hashed and rotated on each use
+- [ ] Reusing an old token revokes the whole family, except for a short, tested allowance for a lost response
+- [ ] On web the token is an HttpOnly, Secure, SameSite cookie and the refresh endpoint checks the origin
+- [ ] Logout, remote sign-out, password change and disabling take effect on the next request
+
+#### P1-16 Permission guard and branch scope
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15 | Status: approved
+- [ ] The server does not start if a route has neither a permission nor an explicit public mark
+- [ ] The check uses the branch of the stored data, not one sent by the client
+- [ ] Another branch's record returns 404, and nothing else is revealed
+- [ ] Removing a permission takes effect without a new login
+
+#### P1-17 Operators API
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
+- [ ] Endpoints match the contract; each has allowed, denied and wrong-branch tests
+- [ ] Nobody can grant permissions they do not hold, or change their own assignments
+- [ ] The last active owner cannot be disabled or demoted, even by two simultaneous requests
+- [ ] Stale `version` gets 409; every change is audited
+
+#### P1-18 Permission sets API
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
+- [ ] Sets can be created, edited and deleted; a set in use cannot be deleted
+- [ ] The Owner set cannot be changed and always has every permission
+- [ ] Unknown permission keys are refused
+- [ ] Editing a set cannot add permissions the editor does not hold
+
+#### P1-19 Organization and branches API
+Owner: backend-builder | Rules: 10, 11 | High-risk: no | Depends on: P1-12, P1-16 | Status: approved
+- [ ] Only valid IANA time zones and ISO currency codes are accepted
+- [ ] Changing the currency is refused once a hook reports that money records exist
+- [ ] Operators see only their branches
+- [ ] Branches are archived, never deleted; changes are audited
+
+#### P1-20 First-run setup and demo seed
+Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-19 | Status: approved
+- [ ] The first owner is created by a command on the server, never through an open web page or default password
+- [ ] The command refuses to run if an owner exists
+- [ ] `pnpm db:seed` creates demo branches, presets and operators, and may be run twice
+- [ ] The seed refuses to run in production mode
+
+#### P1-21 WebSocket gateway
+Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16 | Status: approved
+- [ ] The token is sent in the first message; a socket without one closes after a short timeout
+- [ ] Topic subscriptions check permission and branch
+- [ ] Revoking a session closes its socket within 5 seconds
+- [ ] An outbox event reaches subscribers; message size and rate are limited
+
+#### P1-22 Shared UI package
+Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-05 | Status: approved
+- [ ] English and Filipino strings, one file per feature; CI fails on a missing key
+- [ ] `can()` works from the contract's permission enum
+- [ ] Money and date formatters take integer minor units and UTC
+- [ ] No DOM or React Native imports
+
+#### P1-23 Shared API client
+Owner: web-builder | Rules: 11 | High-risk: yes | Depends on: P1-05 | Status: approved
+- [ ] Uses generated types only; token storage is supplied by the app
+- [ ] Several simultaneous 401 responses cause one refresh
+- [ ] Network retries of a POST reuse the same idempotency key
+- [ ] WebSocket reconnects with backoff and tells the app to refetch
+
+#### P1-24 Manager web shell
+Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
+- [ ] Navigation, light and dark themes, language switch and branch switcher work at phone, tablet and desktop widths
+- [ ] Loading, empty, error, offline and no-permission states exist as shared components
+- [ ] Keyboard focus and labels pass an automated accessibility check
+- [ ] Installable as a PWA; API responses are not cached by the service worker
+
+#### P1-25 Web login and session handling
+Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | Status: approved
+- [ ] Login, logout, forced password change and lockout messages work
+- [ ] No token is ever stored in localStorage or sessionStorage
+- [ ] A page reload keeps the user signed in; a revoked session returns to login
+- [ ] The operator can see and end their own sessions
+
+#### P1-26 Operators screens
+Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
+- [ ] List, create, edit, disable, reset password, assign sets per branch, sign out devices
+- [ ] Actions without permission are hidden; a 403 is still handled
+- [ ] A 409 offers to reload without losing typed input
+
+#### P1-27 Permission set screens
+Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-18, P1-25 | Status: approved
+- [ ] Permissions are grouped by area with a plain-language description in both languages
+- [ ] The Owner set is shown as read-only
+- [ ] Sets can be duplicated, and show who uses them
+
+#### P1-28 Organization and branch screens
+Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-19, P1-25 | Status: approved
+- [ ] Organization name, currency, time zone and language can be edited
+- [ ] Branches can be created, edited and archived with a confirmation
+- [ ] The branch switcher updates without a reload
+
+#### P1-29 Manager Mobile scaffold
+Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
+- [ ] Expo app builds for Android and shows the five tabs as placeholders
+- [ ] It uses the shared strings and shows server health through the shared API client
+- [ ] Light and dark themes, and phone and tablet layouts, switch correctly
+- [ ] The development build process is documented, including what iOS needs
+
+#### P1-30 Client shell scaffold
+Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
+- [ ] Solution has Service, UI, Ipc, Core and test projects, and builds without warnings
+- [ ] UI and service exchange one versioned ping over a named pipe
+- [ ] The pipe refuses other users and unknown or oversized messages, with tests
+- [ ] Runs as a normal console process in development; makes **no** changes to Windows policy or shell
+- [ ] `packages/windows-shared` connects using generated types
+
+#### P1-31 Companion scaffold
+Owner: windows-builder | Rules: none | High-risk: no | Depends on: P1-30 | Status: approved
+- [ ] Service and local web page run, listening on localhost only
+- [ ] Printer, drawer, scanner and terminal interfaces exist, with fake versions and tests
+- [ ] Uses `packages/windows-shared`
+
+#### P1-32 Integration test harness
+Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-07 | Status: approved
+- [ ] Tests run against a real PostgreSQL, isolated from each other, with a controllable clock
+- [ ] Helpers create operators with chosen permissions and branches
+- [ ] A helper runs every endpoint as signed-out, denied and wrong-branch
+- [ ] Coverage is reported per package
+
+#### P1-33 API acceptance tests
+Owner: test-engineer | Rules: 10, 11 | High-risk: no | Depends on: P1-17, P1-18, P1-19, P1-21, P1-32 | Status: approved
+- [ ] Written from this plan and the contract, not from the builders' code
+- [ ] Every Phase 1 endpoint has allowed and denied tests
+- [ ] Named tests exist, such as `rule-10 audit records cannot be changed` and `rule-11 double submit acts once`
+- [ ] Token reuse, privilege escalation and last-owner races are covered
+
+#### P1-34 Web end-to-end tests
+Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-20, P1-26, P1-27, P1-28 | Status: approved
+- [ ] The phase demo at the top of 07 runs as a Playwright test in CI
+- [ ] Both languages and a phone-size screen are covered
+- [ ] No test relies on fixed waiting times
+
+#### P1-35 Documentation and phase demo
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 | Status: approved
+- [ ] The README lets a new developer start the system on a clean machine
+- [ ] Architecture documents and ADRs match what was built
+- [ ] Known problems are listed; contract drift is checked
+- [ ] The human has seen the demo and approved it
+

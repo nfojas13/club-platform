@@ -1,0 +1,176 @@
+# 06 - API surface
+
+Status: approved by the human on 2026-12-20. Deliverable 6 of PRODUCT_SPEC section 7. This is an outline: the exact contract lives
+in `packages/contracts`, starting with P1-04. Nothing has been created there yet.
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Base path | `/api/v1`, OpenAPI documented |
+| Money | `{ "amountMinor": 5000, "currency": "PHP" }`, integers only |
+| Time | ISO 8601 UTC |
+| Errors | RFC 9457 problem JSON with a stable `code`; the UI translates the code |
+| Lists | Cursor pagination: `?cursor=&limit=` |
+| Branch | Branch-scoped data uses `/branches/{branchId}/...` or checks the row's branch. A row in a branch the operator cannot access returns 404 |
+| Concurrent edits | `version` in the body; mismatch returns 409 `stale_version` |
+| Idempotency | `Idempotency-Key` header **required** on every money POST and on command POSTs. Missing: 400. Reused with a different body: 422. Repeat: the first response |
+| Tokens | Operator access JWT 15 min. Refresh token rotated on use; HttpOnly cookie on web, Keychain / Keystore on mobile |
+| Balance | No endpoint writes a balance. Only deposits, payments, refunds and adjustments can be created |
+
+There are four separate audiences, and a token for one is refused by the others: **operator**,
+**customer session** (guest on a PC), **device** (client or Companion), and **public** (read-only).
+
+## 2. REST resources
+
+Permission names are in section 4. "session" means the customer's own session.
+
+### Phase 1: identity and organization
+
+| Method and path | Permission |
+|---|---|
+| `POST /auth/login`, `POST /auth/refresh` | public, rate limited |
+| `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | any operator |
+| `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | own sessions |
+| `GET/POST /operators`, `GET/PATCH /operators/{id}` | `operators.view` / `operators.manage` |
+| `POST /operators/{id}/reset-password`, `/disable`, `/enable` | `operators.manage` |
+| `GET/DELETE /operators/{id}/sessions` | `operators.manage` |
+| `PUT /operators/{id}/assignments` | `operators.manage` |
+| `GET /permissions`, `GET /permission-sets` | `operators.view` |
+| `POST/PATCH/DELETE /permission-sets[/{id}]` | `permission_sets.manage` |
+| `GET/PATCH /organization` | `organization.view` / `organization.manage` |
+| `GET/POST /branches`, `GET/PATCH /branches/{id}`, `POST /branches/{id}/archive` | `branches.view` / `branches.manage` |
+| `GET /audit-log` | `audit.view` |
+| `GET /health/live`, `GET /health/ready`, `GET /metrics` | internal network only |
+
+### Phase 2: hosts and sessions
+
+| Method and path | Permission |
+|---|---|
+| `POST /devices/register`, `GET /devices/me` | device |
+| `POST /devices/{id}/approve`, `/revoke` | `devices.manage` |
+| `GET /branches/{id}/live-map` | `hosts.view` |
+| `GET/POST/PATCH /stations`, `/host-groups`, `/layouts` | `hosts.view` / `hosts.manage` |
+| `POST /stations/{id}/commands` (lock, restart, shutdown, wake, message) | `hosts.control` |
+| `POST /stations/{id}/commands` (screenshot, processes / files / scripts) | `hosts.screenshot` / `hosts.remote_access` |
+| `POST /sessions`, `POST /sessions/{id}/end`, `/move` | `sessions.manage` |
+| `POST /client/login`, `/client/logout`, `GET /client/me` | device, then session |
+
+### Phase 3: customers, pricing and billing
+
+| Method and path | Permission |
+|---|---|
+| `GET/POST/PATCH /customers[/{id}]` | `customers.view` / `customers.manage` |
+| `GET /customers/{id}/account` (balance and its three parts, read only) | `customers.view` |
+| `POST /customers/{id}/ban`, `/unban`, `/reset-password` | `customers.manage` |
+| `POST /customers/{id}/merge` | `customers.merge` |
+| `POST /customers/{id}/export`, `/erase` | `customers.privacy` |
+| `GET/POST/PATCH /customer-groups`, `/tariffs`, `/time-products` | `pricing.view` / `pricing.manage` |
+| `POST /tariffs/{id}/versions` | `pricing.manage` |
+| `POST /customers/{id}/close-balance` | `sessions.manage` |
+| `GET /sessions/{id}/remaining-time` | `hosts.view`, or session |
+| `GET /customers/{id}/deposit-entries`, `/invoices`, `/time-entitlements` | `customers.view` |
+
+### Phase 4: sales, shifts and payments
+
+| Method and path | Permission |
+|---|---|
+| `POST /registers/{id}/shifts`, `POST /shifts/{id}/close`, `/cash-movements` | `shifts.operate` |
+| `GET /shifts/{id}/report` (expected cash is hidden without the second permission) | `shifts.operate` + `shifts.view_expected_cash` |
+| `POST /shifts/{id}/force-close` | `shifts.manage` |
+| `GET/POST/PATCH /products`, `/product-categories`, `/bundles` | `catalog.view` / `catalog.manage` |
+| `POST /invoices` | `sales.create` (+ `sales.discount`, `sales.on_account`) |
+| `POST /invoices/{id}/payments` (cash, card, deposit, points) | `payments.take` |
+| `POST /invoices/{id}/manual-ewallet-payments` | `payments.manual_ewallet` |
+| `POST /invoices/{id}/void` | `invoices.void` |
+| `POST /payments/{id}/refunds` | `payments.refund` |
+| `POST /customers/{id}/deposit-topups`, `/deposit-withdrawals` | `deposits.topup` / `deposits.withdraw` |
+| `POST /payment-intents`, `GET /payment-intents/{id}`, `POST .../cancel` | `payments.take`, or session for own purchases |
+| `GET /payment-intents?status=` | `payments.view` |
+| `POST /refund-requests/{id}/fallback` | `payments.refund` |
+| `GET /payment-exceptions`, `POST /payment-exceptions/{id}/resolve` | `payments.resolve_exceptions` |
+| `GET/POST/PATCH /payment-provider-accounts`, `POST .../test` (secrets are write-only) | `payment_providers.manage` |
+| `GET /reconciliation-runs`, `GET /settlements` | `reconciliation.view` |
+| `POST /webhooks/payments/{providerAccountId}` | Provider verification, not a token |
+
+No endpoint marks an intent as paid, for any role.
+
+### Phases 5 to 10
+
+| Area | Resources | Main permissions |
+|---|---|---|
+| Notifications | `/notifications`, `/notification-preferences`, `/operator-devices` | any operator, filtered |
+| Apps and shell | `/apps`, `/app-groups`, `/deployment-profiles`, `/license-profiles`, `/security-profiles`, `/skins`, `/tasks`, `/variables`, `/orders` | `apps.manage`, `licenses.manage`, `orders.manage` |
+| Inventory | `/warehouses`, `/stock-levels`, `/stock-movements`, `/suppliers` | `inventory.view` / `inventory.manage` |
+| Marketing | `/discounts`, `/promo-codes`, `/loyalty-rules`, `/customers/{id}/loyalty-adjustments` | `marketing.manage`, `loyalty.adjust` |
+| Reservations | `/reservations`, `/queue-entries` | `reservations.manage` |
+| Gamification | `/levels`, `/tiers`, `/xp-rules`, `/challenges`, `/badges`, `/seasons`, `/seasons/{id}/leaderboard` | `gamification.view` / `gamification.manage` |
+| Gamification actions | `/customers/{id}/xp-adjustments`, `/season-point-adjustments`; `/reward-grants/{id}/approve` | `xp.adjust`; `rewards.approve` |
+| Tournaments | `/game-titles`, `/tournaments`, `.../entries`, `.../bracket`, `/teams`, `/team-invitations` | `tournaments.view` / `tournaments.manage` |
+| Match day | `/matches/{id}/start`, `/reports`, `/confirm`, `/forfeit`; `/resolve-dispute`; `/override`, `/undo` | `tournaments.operate`; `tournaments.resolve_disputes`; `tournaments.override` |
+| Reports | `/reports/{name}`, `/report-schedules`, `/exports` | `reports.view`, `reports.financial`, `reports.export` |
+| System | `/backups`, `/plugins`, `/settings` | `backups.manage`, `plugins.manage`, `settings.manage` |
+| Customer session | `/client/shop`, `/client/orders`, `/client/challenges`, `/client/season`, `/client/tournaments`, `/client/teams`, `/client/matches/{id}/reports` | session |
+| Public | `/public/tournaments/{slug}/bracket`, `/public/leaderboards/{season}` | none; opt-outs hidden |
+
+## 3. WebSocket
+
+One endpoint per audience: `/ws/v1/manager`, `/ws/v1/host`, `/ws/v1/companion`, `/ws/v1/public`. The
+token is sent in the first message, not the URL, so it does not reach access logs. The socket is closed
+when the session is revoked.
+
+```json
+{ "id": "uuid", "type": "session.updated", "v": 1, "branchId": "uuid",
+  "occurredAt": "2026-12-20T06:00:00Z", "data": { } }
+```
+
+- Managers subscribe to topics (`branch:{id}:map`, `branch:{id}:payments`, `tournament:{id}`). Each
+  topic needs the same permission as its REST equivalent, checked at subscribe and on permission change.
+- Events carry the new state and entity `version`. Clients ignore older versions and refetch over REST
+  after reconnecting. Nothing depends on receiving every event.
+
+| Direction | Types |
+|---|---|
+| Server to manager | `station.updated`, `session.updated`, `session.warning`, `order.created`, `shift.updated`, `invoice.updated`, `payment_intent.updated`, `refund_request.updated`, `payment_exception.created`, `notification.created`, `stock.low`, `season.updated`, `leaderboard.updated`, `tournament.updated`, `match.updated`, `operator_session.revoked` |
+| Server to host | `host.command`, `session.started`, `session.updated`, `session.ended`, `session.warning`, `payment_intent.updated`, `challenge.progress`, `level.up`, `season.results`, `match.ready`, `chat.message` |
+| Host to server | `host.heartbeat`, `host.command_result`, `host.activity` (for AFK), `host.tamper_detected`, `chat.message` |
+| Server to Companion | `print.job`, `drawer.open`, `display.show_qr`, `display.clear` |
+| Companion to server | `companion.heartbeat`, `job.result`, `scanner.code` |
+
+Host messages report facts about the PC. None can change time, money, XP or a match result directly.
+
+## 4. Permissions
+
+Keys are `area.action`. Each endpoint declares its permission; a start-up check fails if one has none.
+Checks use the operator's assignments **for the branch of the data**, read from the database through a
+short cache that `operators.auth_version` invalidates, so a removed permission stops working at once.
+
+| Area | Keys |
+|---|---|
+| Organization | `organization.view`, `organization.manage`, `branches.view`, `branches.manage`, `settings.manage`, `audit.view`, `mobile.use` |
+| Operators | `operators.view`, `operators.manage`, `permission_sets.manage` |
+| Hosts | `hosts.view`, `hosts.manage`, `hosts.control`, `hosts.screenshot`, `hosts.remote_access`, `devices.manage`, `sessions.manage` |
+| Customers | `customers.view`, `customers.manage`, `customers.merge`, `customers.privacy` |
+| Pricing and catalogue | `pricing.view`, `pricing.manage`, `catalog.view`, `catalog.manage`, `inventory.view`, `inventory.manage` |
+| Sales | `sales.create`, `sales.discount`, `sales.on_account`, `invoices.void`, `orders.manage` |
+| Money | `payments.view`, `payments.take`, `payments.refund`, `payments.manual_ewallet`, `payments.resolve_exceptions`, `deposits.topup`, `deposits.withdraw`, `payment_providers.manage`, `reconciliation.view` |
+| Shifts | `shifts.operate`, `shifts.view_expected_cash`, `shifts.manage` |
+| Marketing | `marketing.manage`, `loyalty.adjust`, `reservations.manage` |
+| Gamification | `gamification.view`, `gamification.manage`, `xp.adjust`, `rewards.approve` |
+| Tournaments | `tournaments.view`, `tournaments.manage`, `tournaments.operate`, `tournaments.resolve_disputes`, `tournaments.override` |
+| Apps | `apps.manage`, `licenses.manage` |
+| Reports and system | `reports.view`, `reports.financial`, `reports.export`, `backups.manage`, `plugins.manage` |
+
+Suggested presets (editable, except Owner):
+
+| Preset | Summary |
+|---|---|
+| Owner | Everything; fixed, and at least one active owner must exist |
+| Manager | Everything for assigned branches except operators, permission sets, providers, backups, plugins |
+| Cashier | Hosts view and control, sessions, customers, sales, payments, top-ups, own shift |
+| Tournament staff | Tournament operation and disputes, hosts view |
+| Viewer | Read-only and reports |
+
+**No privilege escalation:** an operator can only grant permissions they hold, for branches they
+hold them in, and cannot edit their own assignments. Only an owner can create or change an owner.
+Phase 1 ships the whole catalogue of keys, so presets do not need rework later.

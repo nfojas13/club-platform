@@ -1,0 +1,87 @@
+# 05 - Monorepo structure
+
+Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC section 7.
+
+```
+/
+├─ apps/
+│  ├─ server/                 NestJS; one codebase, two entry points
+│  │  ├─ src/
+│  │  │  ├─ main.api.ts       REST + WebSocket
+│  │  │  ├─ main.worker.ts    billing, outbox, jobs, polling
+│  │  │  ├─ modules/          identity, organization, hosts, sessions, billing, ledger, payments, ...
+│  │  │  ├─ common/           guards, idempotency, audit, errors, logging, config
+│  │  │  └─ db/               Drizzle schema, repositories, transaction runner
+│  │  ├─ migrations/          numbered, reviewed SQL
+│  │  ├─ seed/                demo club
+│  │  └─ test/                integration tests
+│  ├─ manager-web/            React + Vite PWA: src/{app,features,components}
+│  ├─ manager-mobile/         Expo: app/ (routes), src/{features,components,platform}
+│  ├─ client-shell/           ClientShell.sln: Service, UI, Ipc, Core, tests
+│  ├─ companion/              Companion.sln: Service, Drivers, LocalUi, tests
+│  └─ webhook-relay/          (Phase 4, proposed) small cloud forwarder
+├─ packages/
+│  ├─ contracts/              OpenAPI, event schemas, generated TS and C# types
+│  ├─ domain/                 pure logic: money, billing, intents, xp, seasons, brackets
+│  ├─ ui-shared/              i18n, permission map, validation schemas, formatters
+│  ├─ api-client/             (proposed) fetch client, auth refresh, WebSocket client, query hooks
+│  └─ windows-shared/         (proposed) C# server connection used by client and Companion
+├─ tools/
+│  ├─ simulator/              fake PCs, payments, tournament entries
+│  └─ tsconfig/ eslint/       shared configuration
+├─ e2e/                       web/ (Playwright), mobile/ (Maestro)
+├─ infra/
+│  ├─ compose/                docker-compose.yml, Caddyfile
+│  └─ backup/                 backup and restore scripts
+├─ docs/                      spec, plan, architecture, adr
+├─ .github/workflows/         CI (if GitHub is chosen, Q5 in 08)
+├─ pnpm-workspace.yaml  turbo.json  package.json  .editorconfig  .env.example
+└─ Directory.Build.props      C#: nullable on, warnings as errors
+```
+
+## Changes compared with CLAUDE.md (need approval)
+
+| Addition | Why |
+|---|---|
+| `packages/api-client` | The spec wants the API client shared by web and mobile. It does network I/O and React hooks, so it belongs in neither `contracts` (pure definitions) nor `ui-shared` |
+| `packages/windows-shared` | Both Windows apps need the same device authentication, reconnect and envelope code |
+| `apps/webhook-relay` | Spec rule 17. Needed only if the relay option is chosen (ADR 0010) |
+
+## Dependency rules (checked by lint in CI)
+
+```mermaid
+flowchart TD
+  contracts["contracts"]
+  domain["domain"]
+  uishared["ui-shared"] --> contracts
+  apiclient["api-client"] --> contracts
+  server["apps/server"] --> contracts & domain
+  web["apps/manager-web"] --> uishared & apiclient
+  mobile["apps/manager-mobile"] --> uishared & apiclient
+  winshared["windows-shared"] --> contracts
+  client["apps/client-shell"] --> winshared
+  companion["apps/companion"] --> winshared
+  sim["tools/simulator"] --> contracts
+```
+
+- `domain` imports nothing that does I/O, reads the clock or uses randomness; the caller passes these in.
+- Web and mobile must **not** import `domain`: the UI shows what the server calculated.
+- `ui-shared` contains no DOM or React Native imports.
+- Apps never import from other apps. Server modules import each other only through their public index.
+
+## Ownership (avoids two builders editing one file)
+
+| Path | Only edited by |
+|---|---|
+| `packages/contracts`, migration design | lead-architect |
+| `apps/server`, `packages/domain` | backend-builder |
+| `apps/manager-web`, `packages/ui-shared`, `packages/api-client` | web-builder |
+| `apps/manager-mobile` | mobile-builder |
+| `apps/client-shell`, `apps/companion`, `packages/windows-shared` | windows-builder |
+| `e2e`, `tools/simulator`, acceptance tests | test-engineer |
+| Root configuration, `infra`, CI | lead-architect (scaffolding) |
+
+`ui-shared` also needs mobile strings. Strings are split into one file per feature and language so that
+web-builder can add mobile strings on request without conflicts.
+
+Generated types are committed, and CI regenerates them and fails if the result differs.
