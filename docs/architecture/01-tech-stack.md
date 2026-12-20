@@ -112,6 +112,8 @@ workspace. All six tools were installed on 2026-12-20.
 | WSL | 3.0.5 | [GitHub](https://github.com/microsoft/WSL/releases) | Docker needs 2.1.5 or later |
 | Docker Desktop | 4.103.0 | winget, [requirements](https://docs.docker.com/desktop/setup/install/windows-install/) | See below |
 | PostgreSQL | 18.7 (container) | [versions](https://www.postgresql.org/versions.json) | Supported to 2030-11-14. 19.0 is one month old, so not chosen |
+| Redis | 8.12.2 (container) | [GitHub](https://github.com/redis/redis/releases) | Added by P1-03, checked 2026-12-21. Local stack; runs without persistence |
+| Caddy | 2.11.9 (container) | [GitHub](https://github.com/caddyserver/caddy/releases) | Added by P1-03, checked 2026-12-21 |
 | NestJS / React / Vite | 12.7.3 / 19.3.1 / 8.4.4 | npm registry | |
 | Expo / React Native | 58.1.4 / 0.89.1 | npm registry | Use the React Native version that Expo selects |
 | Drizzle ORM | 0.45.4 | npm registry | 1.0 is still a release candidate; recheck at P1-07 |

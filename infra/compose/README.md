@@ -1,3 +1,95 @@
 # Local stack
 
-Docker Compose and the TLS proxy. Filled by P1-03.
+PostgreSQL, Redis and a TLS proxy for development. The `docker-compose.yml` in the repository root
+includes the one in this folder, so run every command **from the repository root**. This is not the
+production setup for a club.
+
+## Start
+
+1. Start Docker Desktop.
+2. Copy `.env.example` to `.env` and fill in the two passwords. The file shows how to generate them.
+3. Run `docker compose up -d --wait`. Without `--wait` it also works, but returns before the
+   services are ready.
+
+`docker compose ps` should then show three services as `healthy`.
+
+| Service    | Address                  | Login                                                         |
+| ---------- | ------------------------ | ------------------------------------------------------------- |
+| PostgreSQL | `127.0.0.1:5432`         | user `postgres`, database `club_platform`, password in `.env` |
+| Redis      | `127.0.0.1:6379`         | password in `.env`                                            |
+| Proxy      | `https://localhost:8443` | none                                                          |
+
+The ports can be changed in `.env`. The proxy does not use 443 because other software often does.
+
+Until the API exists (P1-10), or whenever it is not running, the proxy answers with status 502 and the code
+`api_unreachable`. That is expected. `https://localhost:8443/__proxy/health` answers `ok` without the
+API.
+
+With Docker Desktop the API must listen on `127.0.0.1`, not `localhost`: Node can take `localhost` as
+IPv6 only, and the proxy then reports `api_unreachable` although the API is running. Docker on Linux
+cannot reach `127.0.0.1` of the host, so there the API needs an address that containers can reach.
+
+## Stop and reset
+
+| Command                         | Containers | Database | Local certificate authority |
+| ------------------------------- | ---------- | -------- | --------------------------- |
+| `docker compose stop`           | stopped    | kept     | kept                        |
+| `docker compose down`           | removed    | kept     | kept                        |
+| `docker compose down --volumes` | removed    | deleted  | deleted                     |
+
+**`docker compose down --volumes` is the reset command.** It deletes all local data without asking.
+Run `docker compose up -d` afterwards for an empty database.
+
+Redis always starts empty. It holds only data that can be rebuilt
+([ADR 0002](../../docs/adr/0002-postgres-system-of-record.md)), so saving it would only hide code that
+relies on it by mistake.
+
+The containers do not start again by themselves after a reboot; run `docker compose up -d`.
+
+## Good to know
+
+- **After any change to `.env`**, run `docker compose up -d`. `docker compose restart` does not read it.
+- **Changing the PostgreSQL password.** PostgreSQL stores the password when the database is first
+  created. After editing `.env`, either reset, or also run
+  `docker compose exec postgres psql -U postgres -c "\password"` and type the same password as in
+  `.env`.
+- **Testing a database login.** Inside the container PostgreSQL accepts any password, so test logins
+  through the published port, not with `docker compose exec`.
+- **Secrets in output.** `docker compose config` and `docker inspect` show passwords. Do not paste their
+  output into issues or CI logs.
+- **Database roles.** `postgres` is a superuser and ignores table permissions. P1-07 adds the migration
+  and application roles. They should come from a command that can be run again, not from the image's
+  first-start scripts, which are skipped when the database already exists.
+- **Several copies of the repository.** Git worktrees share one stack, because the project name
+  `club-platform` is fixed. For a separate one, set `COMPOSE_PROJECT_NAME` and different ports in that
+  copy's `.env`.
+- **After editing the Caddyfile**, run `docker compose up -d --force-recreate proxy`.
+
+## Optional: trust the local certificate
+
+Browsers warn about `https://localhost:8443` because its certificate comes from the proxy's own
+authority. You can accept the warning, or trust the authority for your Windows user in PowerShell and confirm the
+Windows prompt:
+
+```powershell
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt $env:TEMP\club-root.crt
+Import-Certificate -FilePath $env:TEMP\club-root.crt -CertStoreLocation Cert:\CurrentUser\Root
+```
+
+Whoever can read the proxy's volume could then create certificates this user trusts, so do this only
+on a development machine. To undo it, run `certmgr.msc` and delete the certificate whose name starts with "Caddy Local Authority" under
+Trusted Root Certification Authorities. A reset creates a new authority: delete the old one, then
+repeat the two commands.
+
+## Reaching it from phones or other PCs
+
+Not possible on purpose: every port is bound to `127.0.0.1`. When a task needs it, change only the
+proxy's port binding, add the name that other devices will use to the Caddyfile, and allow the port in
+Windows Firewall. Those devices must also trust the certificate, which is open question Q6 in
+[08](../../docs/architecture/08-questions-and-risks.md). Never publish PostgreSQL or Redis.
+
+## Without Docker Desktop
+
+**Untested.** Podman (free, Apache-2.0) with a Compose provider may run the same files: use
+`podman compose` in place of `docker compose`. Check that the ports are still bound only to
+`127.0.0.1` and that the proxy reaches the API.
