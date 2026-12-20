@@ -38,19 +38,19 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-01, Q4 | St
 - [x] `.gitignore` covers `.env` files, keys and build output
 
 #### P1-03 Local development stack
-Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02 | Status: approved
-- [ ] `docker compose up -d` starts PostgreSQL, Redis and the TLS proxy with health checks
-- [ ] Data survives a restart; one documented command resets it
-- [ ] Database and Redis ports are reachable only from the local machine
-- [ ] `.env.example` lists every variable, without real secrets
-- [ ] If containers are not approved, the documented alternative gives the same result
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02 | Status: done (2026-12-21)
+- [x] `docker compose up -d` starts PostgreSQL, Redis and the TLS proxy with health checks
+- [x] Data survives a restart; one documented command resets it
+- [x] Database and Redis ports are reachable only from the local machine
+- [x] `.env.example` lists every variable, without real secrets
+- [x] If containers are not approved, the documented alternative gives the same result
 
 #### P1-04 Contract tooling and shared conventions
-Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Status: approved
-- [ ] OpenAPI and JSON Schema sources generate TypeScript and C# types with one command
+Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Status: in progress (CI check waits for P1-06)
+- [x] OpenAPI and JSON Schema sources generate TypeScript and C# types with one command
 - [ ] CI fails when generated files are out of date
-- [ ] Money, time, pagination, problem errors, `version` and `Idempotency-Key` are defined once
-- [ ] The WebSocket envelope in 06 section 3 is defined, with one example event
+- [x] Money, time, pagination, problem errors, `version` and `Idempotency-Key` are defined once
+- [x] The WebSocket envelope in 06 section 3 is defined, with one example event
 
 #### P1-05 Identity and organization contract
 Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status: approved
@@ -82,11 +82,11 @@ Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q
 - [ ] Drizzle schema and database match, checked in CI
 
 #### P1-09 Domain primitives: money, rounding and time
-Owner: backend-builder | Rules: 5, 11 | High-risk: yes | Depends on: P1-02 | Status: approved
-- [ ] The money type accepts only safe integers and refuses mixed currencies
-- [ ] Half-up rounding and largest-remainder splitting follow 03 section 2; parts always sum to the total
-- [ ] UTC to local conversion is tested for Manila and for a zone with DST, including skipped and repeated hours
-- [ ] No I/O and no clock access; coverage at least 90%
+Owner: backend-builder | Rules: 5, 11 | High-risk: yes | Depends on: P1-02 | Status: done (2026-12-21)
+- [x] The money type accepts only safe integers and refuses mixed currencies
+- [x] Half-up rounding and largest-remainder splitting follow 03 section 2; parts always sum to the total
+- [x] UTC to local conversion is tested for Manila and for a zone with DST, including skipped and repeated hours
+- [x] No I/O and no clock access; coverage at least 90%
 
 #### P1-10 Server skeleton
 Owner: backend-builder | Rules: none | High-risk: no | Depends on: P1-04 | Status: approved
