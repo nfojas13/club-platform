@@ -348,7 +348,7 @@ erDiagram
     uuid id PK
     uuid tariff_version_id FK
     uuid host_group_id FK "null means any"
-    int weekdays "bit mask"
+    int weekdays "bit mask, bit 0 = Monday"
     time starts_local
     time ends_local "may cross midnight"
     bigint hourly_rate_minor

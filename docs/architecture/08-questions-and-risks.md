@@ -44,6 +44,9 @@ install list still needs a yes before anything is installed (P1-01).
 | Q27 | Which Windows editions do the club PCs use, and which games with anti-cheat? | Support Pro; use stronger lockdown on Enterprise / IoT. Test on real PCs early | Phase 2, 6 |
 | Q28 | Rule 27 says the gateway confirms entry fees, but fees may also be cash, deposit or points. | Those count as confirmed when posted in our ledger | Phase 9 |
 | Q29 | Are there age or curfew limits for minors in the cities served? | Configurable by age and hours; off until rules are confirmed | Phase 3 |
+| **Q30** | **Which day does a rate or time product window that crosses midnight belong to?** For example, does "Friday 22:00 to 06:00" cover Saturday at 02:00? | The day it starts, so yes | Phase 3 |
+| Q31 | May discount and tax be rounded on each invoice line for official receipts, or only on the total? Ask the accountant together with Q9 | Per line, as in 03 section 2 | Phase 3 invoice schema |
+| Q32 | Redis or Valkey on club servers? Redis 8 and Valkey have different licences; check both before shipping to clubs | Redis for development; decide before the pilot | Before pilot |
 
 ## 3. Conflicts and compliance points to know about
 

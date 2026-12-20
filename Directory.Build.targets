@@ -4,6 +4,9 @@
     <Error
       Condition="'$(Nullable)' != 'enable' or '$(TreatWarningsAsErrors)' != 'true'"
       Text="$(MSBuildProjectName) must keep Nullable=enable and TreatWarningsAsErrors=true (found '$(Nullable)' and '$(TreatWarningsAsErrors)')." />
+    <Error
+      Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(WarningsNotAsErrors)', '(?i)nullable|8597|8[67]\d\d|8819|882[45]|8847|915[89]|9264'))"
+      Text="$(MSBuildProjectName) may not exempt nullable warnings through WarningsNotAsErrors (found '$(WarningsNotAsErrors)')." />
   </Target>
 
   <!-- "Apps never import from other apps" (docs/architecture/05-monorepo-structure.md), for C#. -->
@@ -12,7 +15,7 @@
     BeforeTargets="ResolveProjectReferences"
     Condition="'@(ProjectReference)' != ''">
     <PropertyGroup>
-      <_AppPattern>^apps[\\/][^\\/]+</_AppPattern>
+      <_AppPattern>(?i)^apps[\\/][^\\/]+</_AppPattern>
       <_OwnPath>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectFullPath)'))</_OwnPath>
       <_OwnApp>$([System.Text.RegularExpressions.Regex]::Match('$(_OwnPath)', '$(_AppPattern)'))</_OwnApp>
     </PropertyGroup>

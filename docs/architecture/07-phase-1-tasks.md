@@ -68,7 +68,7 @@ Owner: lead-architect with the human | Rules: none | High-risk: no | Depends on:
 - [x] CLAUDE.md changes (stack table, packages) are made or declined by the human
 
 #### P1-02 Monorepo scaffold
-Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-01, Q4 | Status: built and reviewed (2026-12-20), not yet merged
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-01, Q4 | Status: done (2026-12-21)
 - [x] Folders match 05; `pnpm install` works on a clean clone
 - [x] `pnpm lint`, `typecheck` and `test` run across all packages and pass
 - [x] TypeScript `strict` is on; C# has nullable on and warnings as errors

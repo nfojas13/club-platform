@@ -36,6 +36,14 @@ const DOMAIN_CONFIG = /^packages\/domain\/[^/]+\.config\.[cm]?[jt]s$/;
  */
 const segments = (file) => path.relative(ROOT, file).toLowerCase().split(path.sep);
 
+/** @param {string} file absolute path */
+function isExemptDomainFile(file) {
+  const name = segments(file).join('/');
+  return (
+    name.startsWith('packages/domain/') && (DOMAIN_TEST.test(name) || DOMAIN_CONFIG.test(name))
+  );
+}
+
 /** @param {string} file absolute path @returns {string | null} */
 function workspaceOf(file) {
   const [top, name] = segments(file);
@@ -65,6 +73,9 @@ function findProblem(filename, rawSpecifier) {
   if (/^(\.{1,2}(\/|$)|\/)/.test(specifier)) {
     const target = resolvePath(filename, from, specifier);
     const to = workspaceOf(target);
+    if (isExemptDomainFile(target) && !isExemptDomainFile(filename)) {
+      return 'packages/domain source may not import its test or config files, which are exempt from its rules.';
+    }
     return (to && checkWorkspace(from, to)) || checkServerModule(filename, target);
   }
   if (from === 'packages/domain') {
@@ -170,6 +181,12 @@ const LOCAL =
   'packages/domain may not use the local time zone or locale; use UTC or Intl.DateTimeFormat with a timeZone.';
 const LOCAL_METHODS =
   '/^([gs]et(Hours|Minutes|Seconds|Milliseconds|Day|Date|Month|Year|FullYear)|getTimezoneOffset|to(Locale)?(Date|Time)String|toLocaleString)$/';
+const FORMAT_CLOCK =
+  'Intl.DateTimeFormat formats the current time when no date is given. Pass one, or rename the method if this is your own type.';
+const NO_OFFSET =
+  'Write YYYY-MM-DD, or a date and time with Z or an offset. Anything else is read in the local time zone.';
+const DATE_PARSER =
+  ":matches(NewExpression[callee.name='Date'], CallExpression[callee.object.name='Date'][callee.property.name='parse'])";
 const FORMAT = 'CallExpression[callee.property.name=/^(format|formatToParts)$/]';
 const RANDOM = 'packages/domain may not use randomness; take the value as a parameter.';
 const IMPURE_GLOBALS =
@@ -213,12 +230,17 @@ export const boundaryConfigs = [
         'error',
         { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: CLOCK },
         { selector: "CallExpression[callee.name='Date']", message: CLOCK },
-        { selector: `${FORMAT}[arguments.length=0]`, message: CLOCK },
+        { selector: `${FORMAT}[arguments.length=0]`, message: FORMAT_CLOCK },
         {
           selector: `${FORMAT}[arguments.0.type='Identifier'][arguments.0.name='undefined']`,
-          message: CLOCK,
+          message: FORMAT_CLOCK,
         },
         { selector: "NewExpression[callee.name='Date'][arguments.length>1]", message: LOCAL },
+        // Only literals can be checked here; strings in variables are left to code review.
+        {
+          selector: `${DATE_PARSER} > Literal[value=/^(?![0-9]{4}-[0-9]{2}-[0-9]{2}($|T.*(Z|[+-][0-9]{2}:[0-9]{2})$))/]`,
+          message: NO_OFFSET,
+        },
         { selector: "NewExpression[callee.name='Date'] > SpreadElement", message: LOCAL },
         { selector: `MemberExpression[property.name=${LOCAL_METHODS}]`, message: LOCAL },
         { selector: `MemberExpression[property.value=${LOCAL_METHODS}]`, message: LOCAL },

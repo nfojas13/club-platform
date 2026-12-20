@@ -28,7 +28,9 @@ export const explicitTimeZone = {
       let scope = context.sourceCode.getScope(node);
       for (; scope; scope = scope.upper) {
         const definition = /** @type {any} */ (scope.set.get(node.name)?.defs[0]);
-        if (definition) return definition.parent?.kind === 'const' ? definition.node.init : node;
+        // `for (const o of list)` is a const without an initial value, so it stays unknown.
+        if (definition)
+          return definition.parent?.kind === 'const' ? (definition.node.init ?? node) : node;
       }
       return node;
     };

@@ -238,3 +238,21 @@ Named by rule, for example `rule-02 uses time products before deposit`. Besides 
 property tests that (a) the sum of charges equals the rounded total for any rate and length, (b) the
 balance is unchanged by invoicing, (c) the forecast equals the number of minutes the live engine then
 charges, and (d) killing the worker at any step never adds or loses a minute.
+
+## 11. Using the money and time primitives safely
+
+From the P1-09 security audit (2026-12-21). The primitives in `packages/domain` are exact, but these
+mistakes by their callers could still lose or create money.
+
+| Topic | Rule |
+|---|---|
+| Partial refunds | Round the cumulative refund, subtract what was already refunded and cap at the amount paid. Two refunds of half of 101 would otherwise return 102 |
+| Splits | Split a total once. Ties favour the first part, so splitting many small amounts favours it every time |
+| Tiny lines | Merge identical invoice lines before rounding. 10% off 1,000 separate lines of 5 centavos would give 1,000 instead of 500 |
+| Minute charges | Round the running total and charge the difference (section 3). Never scale each minute |
+| Database values | Parse `bigint` columns and `SUM` in one strict place. `Number('')` and `BigInt('')` are both 0. Add `CHECK` limits inside the safe integer range |
+| API input | Rebuild every amount with `Money.of`. Schemas limit signs, percentages and the number of split weights |
+| Currency | `Money` checks only the form of the code. Compare it with the organization's currency |
+| Time zones | Offer a list, not free text: `Etc/GMT+8` is valid but means UTC-8. Look up local time in Node or in PostgreSQL, not both, because their zone data can differ |
+| Time windows | Include the start and exclude the end; handle windows that cross midnight (Q30 in 08). `secondOfDay` is a clock reading, not elapsed time; measure duration in UTC |
+| Forecast cost | 10,080 time zone conversions take about 30 ms. Jump between tariff boundaries if many sessions reach the 7-day cap |

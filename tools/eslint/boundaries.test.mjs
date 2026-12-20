@@ -34,6 +34,8 @@ describe('forbidden code fails lint', () => {
     [web, "export type Money = import('@club/domain').Money;", IMPORT],
     [web, "import money = require('@club/domain');\nexport { money };", IMPORT],
     ['apps/manager-web/a.cjs', "module.exports = require('@club/domain');", IMPORT],
+    [web, "export * from '@club/contracts';", IMPORT],
+    [mobile, "export * from '@club/contracts';", IMPORT],
     [mobile, "export * from '@club/domain';", IMPORT],
     [mobile, "export * from '../../../packages/domain/src/index.js';", IMPORT],
     [web, "export * from '@club/server';", IMPORT],
@@ -80,6 +82,10 @@ describe('forbidden code fails lint', () => {
     ['e2e/web/a.spec.ts', "export * from '../../apps/server/src/index.js';", IMPORT],
     // Only test and config files get the test tools, and nothing else.
     [domain, "export * from 'fast-check';", IMPORT],
+    [domain, "export * from './test/clock.js';", IMPORT],
+    [domain, "export * from '../test/helpers.js';", IMPORT],
+    [domain, "export * from './money.test.js';", IMPORT],
+    [domain, "export * from '../vitest.config.js';", IMPORT],
     [domain, "export * from 'vitest/config';", IMPORT],
     ['packages/domain/src/a.test.ts', "export * from 'pg';", IMPORT],
     ['packages/domain/src/a.test.ts', "export * from '@club/contracts';", IMPORT],
@@ -104,6 +110,12 @@ describe('domain source may not read the local time zone or locale', () => {
     'export const a = (d: Date) => d.toLocaleTimeString();',
     'export const a = new Date(2026, 0, 1);',
     'export const a = (p: [number, number]) => new Date(...p);',
+    "export const a = new Date('2026-01-01T00:00:00');",
+    "export const a = new Date('2026-01-01 00:00');",
+    "export const a = new Date('2026-1-1');",
+    "export const a = new Date('2026/01/01');",
+    "export const a = new Date('December 20, 2026');",
+    "export const a = Date.parse('2026-01-01T00:00:00.000');",
     'export const a = (f: Intl.DateTimeFormat) => f.format();',
     'export const a = (f: Intl.DateTimeFormat) => f.format(undefined);',
     'export const a = (f: Intl.DateTimeFormat) => f.formatToParts();',
@@ -135,6 +147,13 @@ describe('allowed code passes lint', () => {
     [ui, "export * from '@club/contracts';"],
     [domain, "export * from './money.js';"],
     [domain, 'export const epoch = new Date(0);'],
+    [domain, "export const a = new Date('2026-01-01');"],
+    [domain, "export const a = new Date('2026-01-01T00:00:00Z');"],
+    [domain, "export const a = Date.parse('2026-01-01T00:00:00+08:00');"],
+    [
+      domain,
+      "export const a = (l: Intl.DateTimeFormatOptions[]) => {\n  for (const o of l) new Intl.DateTimeFormat('en', o);\n};",
+    ],
     [domain, 'export const a = (d: Date) => d.getUTCHours() + d.getTime();'],
     [domain, 'export const a = (d: Date) => d.setUTCDate(1);'],
     [domain, 'export const a = new Date(Date.UTC(2026, 0, 1));'],
@@ -150,6 +169,7 @@ describe('allowed code passes lint', () => {
     ['packages/domain/src/a.test.ts', "export * from 'vitest';"],
     ['packages/domain/src/a.spec.ts', "export * from 'fast-check';"],
     ['packages/domain/test/helpers.ts', "export * from 'fast-check';"],
+    ['packages/domain/src/a.test.ts', "export * from '../test/helpers.js';"],
     ['packages/domain/src/a.test.ts', 'export const a = new Date(2026, 0, 1).getHours();'],
     ['packages/domain/vitest.config.ts', "export * from 'vitest/config';"],
     [web, "export const a = import.meta.glob('./**/*.ts');"],
@@ -195,6 +215,15 @@ describe('workspace packages', () => {
     const manifest = JSON.parse(readFileSync(path.join(root, folder, 'package.json'), 'utf8'));
     expect(manifestProblems(folder, manifest)).toEqual([]);
   });
+
+  // The tests above switch type-aware linting off, so they cannot notice a file it would refuse.
+  it.each(folders.filter((folder) => folder !== 'tools/eslint'))(
+    '%s type-checks and lints its tests and config files',
+    (folder) => {
+      const tsconfig = JSON.parse(readFileSync(path.join(root, folder, 'tsconfig.json'), 'utf8'));
+      expect(tsconfig.include).toEqual(expect.arrayContaining(['src', 'test', '*.config.ts']));
+    },
+  );
 
   const scripts = { lint: 'x', typecheck: 'x', test: 'x' };
 
