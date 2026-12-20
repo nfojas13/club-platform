@@ -1,0 +1,942 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://club.invalid/schemas/identity.schema.json",
+  "$defs": {
+    "PermissionKey": {
+      "type": "string",
+      "description": "Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.",
+      "enum": [
+        "organization.view",
+        "organization.manage",
+        "branches.view",
+        "branches.manage",
+        "settings.manage",
+        "audit.view",
+        "mobile.use",
+        "operators.view",
+        "operators.manage",
+        "permission_sets.manage",
+        "hosts.view",
+        "hosts.manage",
+        "hosts.control",
+        "hosts.screenshot",
+        "hosts.remote_access",
+        "devices.manage",
+        "sessions.manage",
+        "customers.view",
+        "customers.manage",
+        "customers.merge",
+        "customers.privacy",
+        "pricing.view",
+        "pricing.manage",
+        "catalog.view",
+        "catalog.manage",
+        "inventory.view",
+        "inventory.manage",
+        "sales.create",
+        "sales.discount",
+        "sales.on_account",
+        "invoices.void",
+        "orders.manage",
+        "payments.view",
+        "payments.take",
+        "payments.refund",
+        "payments.manual_ewallet",
+        "payments.resolve_exceptions",
+        "deposits.topup",
+        "deposits.withdraw",
+        "payment_providers.manage",
+        "reconciliation.view",
+        "shifts.operate",
+        "shifts.view_expected_cash",
+        "shifts.manage",
+        "marketing.manage",
+        "loyalty.adjust",
+        "reservations.manage",
+        "gamification.view",
+        "gamification.manage",
+        "xp.adjust",
+        "rewards.approve",
+        "tournaments.view",
+        "tournaments.manage",
+        "tournaments.operate",
+        "tournaments.resolve_disputes",
+        "tournaments.override",
+        "apps.manage",
+        "licenses.manage",
+        "reports.view",
+        "reports.financial",
+        "reports.export",
+        "backups.manage",
+        "plugins.manage"
+      ]
+    },
+    "PermissionName": {
+      "type": "string",
+      "description": "A permission key in a response. An open string; every value is a PermissionKey of the server version.",
+      "pattern": "^[a-z][a-z_]*\\.[a-z][a-z_]*$"
+    },
+    "Username": {
+      "type": "string",
+      "description": "Unique without regard to case. Letters, digits, dot, underscore and hyphen.",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "DisplayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "No control or bidirectional-control characters.",
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+    },
+    "Password": {
+      "type": "string",
+      "description": "Only ever in a request, never in a response. 10 to 128 characters after NFKC normalization (the upper bound limits the cost of hashing). The server also refuses the 10,000 most common passwords, a password equal to the username or the display name, and, for a temporary password, the same rules as any other. Field codes: password_too_weak, password_unchanged.",
+      "writeOnly": true,
+      "minLength": 10,
+      "maxLength": 128
+    },
+    "OperatorStatus": {
+      "type": "string",
+      "description": "A disabled operator cannot sign in and all their sessions are revoked.",
+      "enum": ["active", "disabled"]
+    },
+    "BranchStatus": {
+      "type": "string",
+      "enum": ["active", "archived"]
+    },
+    "OrganizationSummary": {
+      "type": "object",
+      "description": "What every screen needs to format money and times.",
+      "required": ["name", "currency", "timeZone", "defaultLocale"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217 code of the organization. Fixed at installation.",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/TimeZoneName"
+        },
+        "defaultLocale": {
+          "$ref": "#/$defs/LocaleName"
+        }
+      }
+    },
+    "TimeZoneName": {
+      "type": "string",
+      "description": "An IANA time zone from the list the server offers, for example Asia/Manila. The server refuses a name that is not on its list.",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_+/-]+$"
+    },
+    "LocaleName": {
+      "type": "string",
+      "description": "A language tag such as en or fil.",
+      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+    },
+    "Organization": {
+      "type": "object",
+      "description": "The single organization of this installation.",
+      "required": ["id", "name", "currency", "timeZone", "defaultLocale", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "Cannot be changed through the API: money is already stored in it."
+        },
+        "timeZone": {
+          "$ref": "#/$defs/TimeZoneName"
+        },
+        "defaultLocale": {
+          "$ref": "#/$defs/LocaleName"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "UpdateOrganizationRequest": {
+      "type": "object",
+      "description": "Send only the fields to change. The currency cannot be changed.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/TimeZoneName"
+        },
+        "defaultLocale": {
+          "$ref": "#/$defs/LocaleName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Branch": {
+      "type": "object",
+      "description": "A club location.",
+      "required": ["id", "code", "name", "status", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "code": {
+          "$ref": "#/$defs/BranchCode"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "status": {
+          "$ref": "#/$defs/BranchStatus"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "BranchCode": {
+      "type": "string",
+      "description": "Short unique code, upper case. Cannot be changed after creation.",
+      "minLength": 2,
+      "maxLength": 16,
+      "pattern": "^[A-Z0-9][A-Z0-9_-]*$"
+    },
+    "BranchList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Branch"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "CreateBranchRequest": {
+      "type": "object",
+      "required": ["code", "name"],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/BranchCode"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UpdateBranchRequest": {
+      "type": "object",
+      "description": "Send only the fields to change.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ArchiveBranchRequest": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Goes to the audit log."
+        }
+      },
+      "additionalProperties": false
+    },
+    "PermissionGrant": {
+      "type": "object",
+      "description": "One permission of the signed-in operator. It applies to every branch when allBranches is true, otherwise to the branches listed.",
+      "required": ["permission", "allBranches"],
+      "properties": {
+        "permission": {
+          "$ref": "#/$defs/PermissionName"
+        },
+        "allBranches": {
+          "type": "boolean"
+        },
+        "branchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/EntityId"
+          },
+          "description": "Present only when allBranches is false."
+        }
+      }
+    },
+    "CurrentOperator": {
+      "type": "object",
+      "description": "The signed-in operator, what they may do, and what they need to render money and times.",
+      "required": [
+        "id",
+        "username",
+        "displayName",
+        "mustChangePassword",
+        "sessionId",
+        "organization",
+        "branches",
+        "permissions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "username": {
+          "$ref": "#/$defs/Username"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "mustChangePassword": {
+          "type": "boolean",
+          "description": "While true the server answers every call except change-password, logout and me with 403 password_change_required."
+        },
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "organization": {
+          "$ref": "#/$defs/OrganizationSummary"
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Branch"
+          },
+          "description": "The active and archived branches the operator has any assignment in."
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionGrant"
+          },
+          "description": "The effective permissions, merged over all assignments. For display only: the server checks every request."
+        }
+      }
+    },
+    "LoginRequest": {
+      "type": "object",
+      "description": "Web login. The refresh token is set as a cookie.",
+      "required": ["username", "password"],
+      "properties": {
+        "username": {
+          "$ref": "#/$defs/Username"
+        },
+        "password": {
+          "$ref": "#/$defs/LoginPassword"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown in the list of sessions, for example the browser name.",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LoginResponse": {
+      "type": "object",
+      "description": "The refresh token is not here: it is in the Set-Cookie header.",
+      "required": ["accessToken", "accessTokenExpiresAt", "operator"],
+      "properties": {
+        "accessToken": {
+          "$ref": "#/$defs/AccessToken"
+        },
+        "accessTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "operator": {
+          "$ref": "#/$defs/CurrentOperator"
+        }
+      }
+    },
+    "AccessToken": {
+      "type": "string",
+      "description": "A JWT valid for 15 minutes that names a server-side session. Keep it in memory, not in storage. Rules for the server: algorithm pinned (no alg from the token), iss, aud (operator), exp and sid (the session family id) always checked, kid for key rotation, and the operator's auth_version compared on every request from the cached value, with a maximum staleness of 5 seconds.",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "RefreshResponse": {
+      "type": "object",
+      "description": "The new refresh token is in the Set-Cookie header, not here.",
+      "required": ["accessToken", "accessTokenExpiresAt"],
+      "properties": {
+        "accessToken": {
+          "$ref": "#/$defs/AccessToken"
+        },
+        "accessTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "MobileLoginRequest": {
+      "type": "object",
+      "description": "Mobile login. The refresh token is in the response body, for the Keychain or Keystore.",
+      "required": ["username", "password"],
+      "properties": {
+        "username": {
+          "$ref": "#/$defs/Username"
+        },
+        "password": {
+          "$ref": "#/$defs/LoginPassword"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown in the list of sessions, for example the phone model.",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MobileLoginResponse": {
+      "type": "object",
+      "description": "Only the mobile apps get a refresh token in a body. Store it in the Keychain or Keystore, never in plain storage or logs.",
+      "required": [
+        "accessToken",
+        "accessTokenExpiresAt",
+        "refreshToken",
+        "refreshTokenExpiresAt",
+        "operator"
+      ],
+      "properties": {
+        "accessToken": {
+          "$ref": "#/$defs/AccessToken"
+        },
+        "accessTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "refreshToken": {
+          "$ref": "#/$defs/RefreshTokenValue"
+        },
+        "refreshTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp",
+          "description": "min(idle expiry, absolute expiry), as expiresAt of the session."
+        },
+        "operator": {
+          "$ref": "#/$defs/CurrentOperator"
+        }
+      }
+    },
+    "RefreshTokenValue": {
+      "type": "string",
+      "description": "256 bits of random data, base64url, 43 characters. The server stores only its SHA-256 and compares in constant time. Valid once. Never log it.",
+      "minLength": 43,
+      "maxLength": 512
+    },
+    "MobileRefreshRequest": {
+      "type": "object",
+      "required": ["refreshToken"],
+      "properties": {
+        "refreshToken": {
+          "$ref": "#/$defs/RefreshTokenValue"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MobileRefreshResponse": {
+      "type": "object",
+      "description": "The old refresh token no longer works. Replace the stored one before using the new access token.",
+      "required": ["accessToken", "accessTokenExpiresAt", "refreshToken", "refreshTokenExpiresAt"],
+      "properties": {
+        "accessToken": {
+          "$ref": "#/$defs/AccessToken"
+        },
+        "accessTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "refreshToken": {
+          "$ref": "#/$defs/RefreshTokenValue"
+        },
+        "refreshTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp",
+          "description": "min(idle expiry, absolute expiry), as expiresAt of the session."
+        }
+      }
+    },
+    "ChangePasswordRequest": {
+      "type": "object",
+      "description": "The new password must differ from the current one.",
+      "required": ["currentPassword", "newPassword"],
+      "properties": {
+        "currentPassword": {
+          "$ref": "#/$defs/Password"
+        },
+        "newPassword": {
+          "$ref": "#/$defs/Password"
+        }
+      },
+      "additionalProperties": false
+    },
+    "OperatorSession": {
+      "type": "object",
+      "description": "A sign-in of an operator on one browser or phone. One row per refresh-token family.",
+      "required": ["id", "app", "createdAt", "expiresAt", "absoluteExpiresAt"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId",
+          "description": "The id of the family. It is the sid of the JWT and does not change when the refresh token rotates."
+        },
+        "app": {
+          "type": "string",
+          "description": "manager_web or manager_mobile. An open string.",
+          "pattern": "^[a-z][a-z_]*$"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "lastUsedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "expiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp",
+          "description": "When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt)."
+        },
+        "current": {
+          "type": "boolean",
+          "description": "True for the session that made this request. Only in GET /auth/sessions."
+        },
+        "absoluteExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp",
+          "description": "When the session ends however active it is: creation + 30 days."
+        }
+      }
+    },
+    "OperatorSessionList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OperatorSession"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "AssignmentInput": {
+      "type": "object",
+      "description": "Gives one permission set for one branch, or for all branches when branchId is left out.",
+      "required": ["permissionSetId"],
+      "properties": {
+        "permissionSetId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "OperatorAssignment": {
+      "type": "object",
+      "required": ["id", "permissionSetId"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "permissionSetId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId",
+          "description": "Absent means all branches."
+        }
+      }
+    },
+    "Operator": {
+      "type": "object",
+      "description": "An operator account. It never includes a password, PIN or any hash.",
+      "required": [
+        "id",
+        "username",
+        "displayName",
+        "status",
+        "mustChangePassword",
+        "assignments",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "username": {
+          "$ref": "#/$defs/Username"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "status": {
+          "$ref": "#/$defs/OperatorStatus"
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "assignments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OperatorAssignment"
+          }
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "mustChangeBy": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp",
+          "description": "Present while the password is a temporary one. Default 72 hours after it was set; after that the operator cannot sign in until it is reset (login answers invalid_credentials)."
+        }
+      }
+    },
+    "OperatorList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Operator"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "CreateOperatorRequest": {
+      "type": "object",
+      "description": "The account has no access until assignments are added. The operator must change the temporary password at the first sign-in.",
+      "required": ["username", "displayName", "temporaryPassword"],
+      "properties": {
+        "username": {
+          "$ref": "#/$defs/Username"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "temporaryPassword": {
+          "$ref": "#/$defs/Password"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UpdateOperatorRequest": {
+      "type": "object",
+      "description": "Send only the fields to change. The username cannot be changed.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResetOperatorPasswordRequest": {
+      "type": "object",
+      "description": "Sets a temporary password that the operator must change. Revokes every session of the operator.",
+      "required": ["version", "temporaryPassword"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "temporaryPassword": {
+          "$ref": "#/$defs/Password"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ChangeOperatorStatusRequest": {
+      "type": "object",
+      "required": ["version", "reason"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Goes to the audit log."
+        }
+      },
+      "description": "A reason is required: it is the audit trail of who was locked out and why.",
+      "additionalProperties": false
+    },
+    "ReplaceAssignmentsRequest": {
+      "type": "object",
+      "description": "Replaces all assignments of the operator with this list.",
+      "required": ["version", "assignments"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "assignments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssignmentInput"
+          },
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "PermissionDefinition": {
+      "type": "object",
+      "description": "One key of the catalogue. The UI translates the key.",
+      "required": ["key", "area"],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/PermissionName"
+        },
+        "area": {
+          "type": "string",
+          "description": "The part of the key before the dot.",
+          "pattern": "^[a-z][a-z_]*$"
+        }
+      }
+    },
+    "PermissionCatalogue": {
+      "type": "object",
+      "description": "Every permission key the server knows, paged like any list (63 keys, default page 50).",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionDefinition"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "PermissionSet": {
+      "type": "object",
+      "description": "A named group of permissions.",
+      "required": ["id", "name", "permissions", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "systemKey": {
+          "type": "string",
+          "description": "Present for a preset the system depends on, for example owner. Such a set cannot be edited or deleted.",
+          "pattern": "^[a-z][a-z_]*$"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionName"
+          }
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "PermissionSetList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionSet"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "CreatePermissionSetRequest": {
+      "type": "object",
+      "description": "The caller must hold every permission listed, in all branches.",
+      "required": ["name", "permissions"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionKey"
+          },
+          "maxItems": 200,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "UpdatePermissionSetRequest": {
+      "type": "object",
+      "description": "Send only the fields to change. The caller must hold every permission of the resulting set, in all branches.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionKey"
+          },
+          "maxItems": 200,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "AuditEntry": {
+      "type": "object",
+      "description": "One row of the append-only audit log.",
+      "required": ["id", "actorType", "action", "entityType", "entityId", "app", "occurredAt"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "actorType": {
+          "type": "string",
+          "description": "operator, customer or system. An open string.",
+          "pattern": "^[a-z][a-z_]*$"
+        },
+        "actorId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "action": {
+          "type": "string",
+          "description": "For example operator.disabled.",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+        },
+        "entityType": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "entityId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z][a-z_]*$"
+        },
+        "changes": {
+          "type": "object",
+          "description": "Old and new values of the changed fields. They are taken from a per-action allow-list of fields, never copied from the request body, and never include a password, a PIN, a token or a hash. A test per audited action proves it, and the same for the logs and the idempotency store."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "occurredAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "AuditEntryList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AuditEntry"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "LoginPassword": {
+      "type": "string",
+      "description": "Only in a login request. Only the maximum length is checked, so that a short password is a wrong password that counts toward the limits, not a different answer.",
+      "writeOnly": true,
+      "minLength": 1,
+      "maxLength": 128
+    }
+  }
+}

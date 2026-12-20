@@ -49,6 +49,31 @@
           }
         }
       ]
+    },
+    "OperatorSessionRevokedData": {
+      "type": "object",
+      "description": "Sent only to the manager socket of the revoked session, which the server then closes.",
+      "required": ["sessionId", "reason"],
+      "properties": {
+        "sessionId": { "$ref": "common.schema.json#/$defs/EntityId" },
+        "reason": {
+          "type": "string",
+          "description": "signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string.",
+          "pattern": "^[a-z][a-z_]*$"
+        }
+      }
+    },
+    "OperatorSessionRevokedEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "const": "operator_session.revoked" },
+            "v": { "const": 1 },
+            "data": { "$ref": "#/$defs/OperatorSessionRevokedData" }
+          }
+        }
+      ]
     }
   }
 }

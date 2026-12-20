@@ -6,10 +6,12 @@ namespace Club.Contracts;
 public static class EventTypes
 {
     public const string SessionUpdated = "session.updated";
+    public const string OperatorSessionRevoked = "operator_session.revoked";
 
     public static readonly System.Collections.Generic.IReadOnlySet<string> All =
         new System.Collections.Generic.HashSet<string>
         {
             SessionUpdated,
+            OperatorSessionRevoked,
         };
 }

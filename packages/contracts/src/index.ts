@@ -1,8 +1,9 @@
 import type { EventEnvelope, KnownEvent } from './generated/api.js';
 import { EVENT_TYPES } from './generated/event-types.js';
+import { PERMISSION_KEYS } from './generated/permission-keys.js';
 
 export type * from './generated/api.js';
-export { EVENT_TYPES };
+export { EVENT_TYPES, PERMISSION_KEYS };
 
 // Placeholder that apps/server still imports. Remove it when P1-10 replaces that import.
 export const PACKAGE_NAME = '@club/contracts';

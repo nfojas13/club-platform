@@ -1,0 +1,9 @@
+{
+  "title": "Validation failed",
+  "status": 400,
+  "code": "validation_failed",
+  "errors": [
+    { "pointer": "/newPassword", "code": "password_too_weak" },
+    { "pointer": "/nickname", "code": "unknown_field" }
+  ]
+}

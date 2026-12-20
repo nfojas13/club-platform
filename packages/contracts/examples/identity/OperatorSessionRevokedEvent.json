@@ -1,0 +1,7 @@
+{
+  "id": "0198f2a5-0001-7c12-a4c9-8d117d6fbc88",
+  "type": "operator_session.revoked",
+  "v": 1,
+  "occurredAt": "2026-12-21T08:20:00Z",
+  "data": { "sessionId": "0198f2a4-8d2f-7c4b-8e63-2a7b1d0f5c22", "reason": "disabled" }
+}

@@ -57,7 +57,11 @@ const EVENT = {
     { properties: { type: { const: 'a.b' }, v: { const: 1 }, data: { $ref: '#/$defs/Data' } } },
   ],
 };
-const EVENTS = { EventEnvelope: ENVELOPE, Data: { type: 'object' }, FirstEvent: EVENT };
+const EVENTS = {
+  EventEnvelope: ENVELOPE,
+  Data: { type: 'object', properties: { x: { type: 'string' } } },
+  FirstEvent: EVENT,
+};
 
 const API = { openapi: '3.1.1', info: { title: 'Test', version: '1' }, paths: {} };
 
@@ -148,6 +152,55 @@ it.each<[string, object, RegExp]>([
   ['two events with one type', { ...EVENTS, SecondEvent: EVENT }, /same type/],
 ])('refuses %s', (_, defs, message) => {
   expect(() => load(defs)).toThrow(message);
+});
+
+it('closes a request object but never a response or an event', () => {
+  const closed = {
+    type: 'object',
+    properties: { x: { type: 'string' } },
+    additionalProperties: false,
+  };
+  expect(() => load({ FirstRequest: closed, SecondInput: closed })).not.toThrow();
+  expect(() => load({ First: closed })).toThrow(/closed object/);
+  expect(() => load({ FirstRequest: { type: 'object', properties: { y: closed } } })).toThrow(
+    /closed object/,
+  );
+});
+
+it('refuses a response or an event object that has no declared properties', () => {
+  const free = { type: 'object', description: 'anything' };
+  const response = (schema: object) => ({
+    '/a': {
+      get: {
+        operationId: 'a',
+        'x-any-operator': true,
+        security: [{ B: [] }],
+        responses: {
+          200: { description: 'ok', content: { 'application/json': { schema } } },
+          401: { description: 'x' },
+          403: { description: 'x' },
+          default: { description: 'x' },
+        },
+      },
+    },
+  });
+  expect(() => load({ Out: free }, {}, response({ $ref: '#/$defs/Out' }))).toThrow(
+    /secrets: Out\./,
+  );
+  expect(() =>
+    load(
+      { Out: { type: 'object', properties: { a: free } } },
+      {},
+      response({ $ref: '#/$defs/Out' }),
+    ),
+  ).toThrow(/secrets: Out\.a\./);
+  expect(() =>
+    load(
+      { Out: { type: 'object', properties: { a: { type: 'string' } } } },
+      {},
+      response({ $ref: '#/$defs/Out' }),
+    ),
+  ).not.toThrow();
 });
 
 it('refuses a name that two files define', () => {

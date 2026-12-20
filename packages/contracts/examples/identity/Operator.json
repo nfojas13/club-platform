@@ -1,0 +1,15 @@
+{
+  "id": "0198f2a4-cc63-7a8f-82a7-6ebf5b4d9a66",
+  "username": "juan.cruz",
+  "displayName": "Juan Cruz",
+  "status": "active",
+  "mustChangePassword": true,
+  "assignments": [
+    {
+      "id": "0198f2a4-dd74-7b90-93b8-7fc06c5eab77",
+      "permissionSetId": "0198f2a4-aa41-7e6d-8085-4c9d3f2b7e44"
+    }
+  ],
+  "version": 2,
+  "mustChangeBy": "2026-12-24T08:00:00Z"
+}

@@ -107,6 +107,143 @@ namespace Club.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"internal_error")]
         Internal_error = 8,
 
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"bad_request")]
+        [System.Runtime.Serialization.EnumMember(Value = @"bad_request")]
+        Bad_request = 9,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"method_not_allowed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"method_not_allowed")]
+        Method_not_allowed = 10,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payload_too_large")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payload_too_large")]
+        Payload_too_large = 11,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"unsupported_media_type")]
+        [System.Runtime.Serialization.EnumMember(Value = @"unsupported_media_type")]
+        Unsupported_media_type = 12,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"not_ready")]
+        [System.Runtime.Serialization.EnumMember(Value = @"not_ready")]
+        Not_ready = 13,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalid_credentials")]
+        [System.Runtime.Serialization.EnumMember(Value = @"invalid_credentials")]
+        Invalid_credentials = 14,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"refresh_token_invalid")]
+        [System.Runtime.Serialization.EnumMember(Value = @"refresh_token_invalid")]
+        Refresh_token_invalid = 15,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"csrf_check_failed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"csrf_check_failed")]
+        Csrf_check_failed = 16,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"password_change_required")]
+        [System.Runtime.Serialization.EnumMember(Value = @"password_change_required")]
+        Password_change_required = 17,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"current_password_incorrect")]
+        [System.Runtime.Serialization.EnumMember(Value = @"current_password_incorrect")]
+        Current_password_incorrect = 18,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"username_taken")]
+        [System.Runtime.Serialization.EnumMember(Value = @"username_taken")]
+        Username_taken = 19,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"owner_required")]
+        [System.Runtime.Serialization.EnumMember(Value = @"owner_required")]
+        Owner_required = 20,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"last_owner_required")]
+        [System.Runtime.Serialization.EnumMember(Value = @"last_owner_required")]
+        Last_owner_required = 21,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"cannot_modify_self")]
+        [System.Runtime.Serialization.EnumMember(Value = @"cannot_modify_self")]
+        Cannot_modify_self = 22,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"cannot_grant_permission")]
+        [System.Runtime.Serialization.EnumMember(Value = @"cannot_grant_permission")]
+        Cannot_grant_permission = 23,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"target_outranks_caller")]
+        [System.Runtime.Serialization.EnumMember(Value = @"target_outranks_caller")]
+        Target_outranks_caller = 24,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"permission_set_name_taken")]
+        [System.Runtime.Serialization.EnumMember(Value = @"permission_set_name_taken")]
+        Permission_set_name_taken = 25,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"permission_set_in_use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"permission_set_in_use")]
+        Permission_set_in_use = 26,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"system_permission_set_locked")]
+        [System.Runtime.Serialization.EnumMember(Value = @"system_permission_set_locked")]
+        System_permission_set_locked = 27,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"branch_code_taken")]
+        [System.Runtime.Serialization.EnumMember(Value = @"branch_code_taken")]
+        Branch_code_taken = 28,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"last_branch_required")]
+        [System.Runtime.Serialization.EnumMember(Value = @"last_branch_required")]
+        Last_branch_required = 29,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"branch_in_use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"branch_in_use")]
+        Branch_in_use = 30,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"temporary_password_expired")]
+        [System.Runtime.Serialization.EnumMember(Value = @"temporary_password_expired")]
+        Temporary_password_expired = 31,
+
+    }
+
+    /// <summary>
+    /// The codes of FieldProblem.code in this contract version; FieldProblem.code itself stays an open string. unknown_field: the body has a field the contract does not define. required: a required field is missing. invalid_type: wrong JSON type. invalid_format: wrong form, for example a pattern, UUID or time. invalid_value: not an allowed value, an id that does not exist or is archived, or a duplicate in a list that must be unique. too_small and too_big: below the minimum or above the maximum of a number, text length or list size. password_too_weak and password_unchanged: password rules. The server maps its validator names to these and never sends the validator's own names or messages.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum KnownFieldProblemCode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"unknown_field")]
+        [System.Runtime.Serialization.EnumMember(Value = @"unknown_field")]
+        Unknown_field = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"required")]
+        [System.Runtime.Serialization.EnumMember(Value = @"required")]
+        Required = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalid_type")]
+        [System.Runtime.Serialization.EnumMember(Value = @"invalid_type")]
+        Invalid_type = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalid_format")]
+        [System.Runtime.Serialization.EnumMember(Value = @"invalid_format")]
+        Invalid_format = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalid_value")]
+        [System.Runtime.Serialization.EnumMember(Value = @"invalid_value")]
+        Invalid_value = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"too_small")]
+        [System.Runtime.Serialization.EnumMember(Value = @"too_small")]
+        Too_small = 5,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"too_big")]
+        [System.Runtime.Serialization.EnumMember(Value = @"too_big")]
+        Too_big = 6,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"password_too_weak")]
+        [System.Runtime.Serialization.EnumMember(Value = @"password_too_weak")]
+        Password_too_weak = 7,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"password_unchanged")]
+        [System.Runtime.Serialization.EnumMember(Value = @"password_unchanged")]
+        Password_unchanged = 8,
+
     }
 
     /// <summary>
@@ -223,6 +360,1109 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// Sent only to the manager socket of the revoked session, which the server then closes.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OperatorSessionRevokedData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public required System.Guid SessionId { get; init; }
+
+        /// <summary>
+        /// signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public required string Reason { get; init; }
+
+    }
+
+    /// <summary>
+    /// Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum PermissionKey
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"organization.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"organization.view")]
+        Organization_view = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"organization.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"organization.manage")]
+        Organization_manage = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"branches.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"branches.view")]
+        Branches_view = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"branches.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"branches.manage")]
+        Branches_manage = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"settings.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"settings.manage")]
+        Settings_manage = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"audit.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"audit.view")]
+        Audit_view = 5,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"mobile.use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"mobile.use")]
+        Mobile_use = 6,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operators.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operators.view")]
+        Operators_view = 7,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operators.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operators.manage")]
+        Operators_manage = 8,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"permission_sets.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"permission_sets.manage")]
+        Permission_sets_manage = 9,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"hosts.view")]
+        Hosts_view = 10,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"hosts.manage")]
+        Hosts_manage = 11,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.control")]
+        [System.Runtime.Serialization.EnumMember(Value = @"hosts.control")]
+        Hosts_control = 12,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.screenshot")]
+        [System.Runtime.Serialization.EnumMember(Value = @"hosts.screenshot")]
+        Hosts_screenshot = 13,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.remote_access")]
+        [System.Runtime.Serialization.EnumMember(Value = @"hosts.remote_access")]
+        Hosts_remote_access = 14,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"devices.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"devices.manage")]
+        Devices_manage = 15,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sessions.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"sessions.manage")]
+        Sessions_manage = 16,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"customers.view")]
+        Customers_view = 17,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"customers.manage")]
+        Customers_manage = 18,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.merge")]
+        [System.Runtime.Serialization.EnumMember(Value = @"customers.merge")]
+        Customers_merge = 19,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.privacy")]
+        [System.Runtime.Serialization.EnumMember(Value = @"customers.privacy")]
+        Customers_privacy = 20,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pricing.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pricing.view")]
+        Pricing_view = 21,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pricing.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pricing.manage")]
+        Pricing_manage = 22,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"catalog.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"catalog.view")]
+        Catalog_view = 23,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"catalog.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"catalog.manage")]
+        Catalog_manage = 24,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"inventory.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"inventory.view")]
+        Inventory_view = 25,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"inventory.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"inventory.manage")]
+        Inventory_manage = 26,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sales.create")]
+        [System.Runtime.Serialization.EnumMember(Value = @"sales.create")]
+        Sales_create = 27,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sales.discount")]
+        [System.Runtime.Serialization.EnumMember(Value = @"sales.discount")]
+        Sales_discount = 28,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sales.on_account")]
+        [System.Runtime.Serialization.EnumMember(Value = @"sales.on_account")]
+        Sales_on_account = 29,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invoices.void")]
+        [System.Runtime.Serialization.EnumMember(Value = @"invoices.void")]
+        Invoices_void = 30,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"orders.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"orders.manage")]
+        Orders_manage = 31,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payments.view")]
+        Payments_view = 32,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.take")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payments.take")]
+        Payments_take = 33,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.refund")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payments.refund")]
+        Payments_refund = 34,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.manual_ewallet")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payments.manual_ewallet")]
+        Payments_manual_ewallet = 35,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.resolve_exceptions")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payments.resolve_exceptions")]
+        Payments_resolve_exceptions = 36,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"deposits.topup")]
+        [System.Runtime.Serialization.EnumMember(Value = @"deposits.topup")]
+        Deposits_topup = 37,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"deposits.withdraw")]
+        [System.Runtime.Serialization.EnumMember(Value = @"deposits.withdraw")]
+        Deposits_withdraw = 38,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payment_providers.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"payment_providers.manage")]
+        Payment_providers_manage = 39,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reconciliation.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"reconciliation.view")]
+        Reconciliation_view = 40,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shifts.operate")]
+        [System.Runtime.Serialization.EnumMember(Value = @"shifts.operate")]
+        Shifts_operate = 41,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shifts.view_expected_cash")]
+        [System.Runtime.Serialization.EnumMember(Value = @"shifts.view_expected_cash")]
+        Shifts_view_expected_cash = 42,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shifts.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"shifts.manage")]
+        Shifts_manage = 43,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"marketing.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"marketing.manage")]
+        Marketing_manage = 44,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"loyalty.adjust")]
+        [System.Runtime.Serialization.EnumMember(Value = @"loyalty.adjust")]
+        Loyalty_adjust = 45,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reservations.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"reservations.manage")]
+        Reservations_manage = 46,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"gamification.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"gamification.view")]
+        Gamification_view = 47,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"gamification.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"gamification.manage")]
+        Gamification_manage = 48,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"xp.adjust")]
+        [System.Runtime.Serialization.EnumMember(Value = @"xp.adjust")]
+        Xp_adjust = 49,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"rewards.approve")]
+        [System.Runtime.Serialization.EnumMember(Value = @"rewards.approve")]
+        Rewards_approve = 50,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"tournaments.view")]
+        Tournaments_view = 51,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"tournaments.manage")]
+        Tournaments_manage = 52,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.operate")]
+        [System.Runtime.Serialization.EnumMember(Value = @"tournaments.operate")]
+        Tournaments_operate = 53,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.resolve_disputes")]
+        [System.Runtime.Serialization.EnumMember(Value = @"tournaments.resolve_disputes")]
+        Tournaments_resolve_disputes = 54,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.override")]
+        [System.Runtime.Serialization.EnumMember(Value = @"tournaments.override")]
+        Tournaments_override = 55,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"apps.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"apps.manage")]
+        Apps_manage = 56,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"licenses.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"licenses.manage")]
+        Licenses_manage = 57,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reports.view")]
+        [System.Runtime.Serialization.EnumMember(Value = @"reports.view")]
+        Reports_view = 58,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reports.financial")]
+        [System.Runtime.Serialization.EnumMember(Value = @"reports.financial")]
+        Reports_financial = 59,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reports.export")]
+        [System.Runtime.Serialization.EnumMember(Value = @"reports.export")]
+        Reports_export = 60,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"backups.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"backups.manage")]
+        Backups_manage = 61,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"plugins.manage")]
+        [System.Runtime.Serialization.EnumMember(Value = @"plugins.manage")]
+        Plugins_manage = 62,
+
+    }
+
+    /// <summary>
+    /// A disabled operator cannot sign in and all their sessions are revoked.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum OperatorStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"active")]
+        [System.Runtime.Serialization.EnumMember(Value = @"active")]
+        Active = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"disabled")]
+        Disabled = 1,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum BranchStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"active")]
+        [System.Runtime.Serialization.EnumMember(Value = @"active")]
+        Active = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"archived")]
+        [System.Runtime.Serialization.EnumMember(Value = @"archived")]
+        Archived = 1,
+
+    }
+
+    /// <summary>
+    /// What every screen needs to format money and times.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OrganizationSummary
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        /// <summary>
+        /// ISO 4217 code of the organization. Fixed at installation.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("currency")]
+        public required string Currency { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("timeZone")]
+        public required string TimeZone { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("defaultLocale")]
+        public required string DefaultLocale { get; init; }
+
+    }
+
+    /// <summary>
+    /// The single organization of this installation.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Organization
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        /// <summary>
+        /// Cannot be changed through the API: money is already stored in it.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("currency")]
+        public required string Currency { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("timeZone")]
+        public required string TimeZone { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("defaultLocale")]
+        public required string DefaultLocale { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// Send only the fields to change. The currency cannot be changed.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateOrganizationRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("timeZone")]
+        public string? TimeZone { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("defaultLocale")]
+        public string? DefaultLocale { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// A club location.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Branch
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        public required string Code { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required BranchStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class BranchList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<Branch> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreateBranchRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        public required string Code { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+    }
+
+    /// <summary>
+    /// Send only the fields to change.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateBranchRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; init; } = default!;
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ArchiveBranchRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        /// <summary>
+        /// Goes to the audit log.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public string? Reason { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// One permission of the signed-in operator. It applies to every branch when allBranches is true, otherwise to the branches listed.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionGrant
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("permission")]
+        public required string Permission { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("allBranches")]
+        public required bool AllBranches { get; init; }
+
+        /// <summary>
+        /// Present only when allBranches is false.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("branchIds")]
+        public System.Collections.Generic.ICollection<System.Guid>? BranchIds { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// The signed-in operator, what they may do, and what they need to render money and times.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CurrentOperator
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        /// <summary>
+        /// While true the server answers every call except change-password, logout and me with 403 password_change_required.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("mustChangePassword")]
+        public required bool MustChangePassword { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public required System.Guid SessionId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("organization")]
+        public required OrganizationSummary Organization { get; init; }
+
+        /// <summary>
+        /// The active and archived branches the operator has any assignment in.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("branches")]
+        public required System.Collections.Generic.ICollection<Branch> Branches { get; init; }
+
+        /// <summary>
+        /// The effective permissions, merged over all assignments. For display only: the server checks every request.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("permissions")]
+        public required System.Collections.Generic.ICollection<PermissionGrant> Permissions { get; init; }
+
+    }
+
+    /// <summary>
+    /// Web login. The refresh token is set as a cookie.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LoginRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("password")]
+        public required string Password { get; init; }
+
+        /// <summary>
+        /// Shown in the list of sessions, for example the browser name.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("deviceLabel")]
+        public string? DeviceLabel { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// The refresh token is not here: it is in the Set-Cookie header.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LoginResponse
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessTokenExpiresAt")]
+        public required System.DateTimeOffset AccessTokenExpiresAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("operator")]
+        public required CurrentOperator Operator { get; init; }
+
+    }
+
+    /// <summary>
+    /// The new refresh token is in the Set-Cookie header, not here.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class RefreshResponse
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessTokenExpiresAt")]
+        public required System.DateTimeOffset AccessTokenExpiresAt { get; init; }
+
+    }
+
+    /// <summary>
+    /// Mobile login. The refresh token is in the response body, for the Keychain or Keystore.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class MobileLoginRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("password")]
+        public required string Password { get; init; }
+
+        /// <summary>
+        /// Shown in the list of sessions, for example the phone model.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("deviceLabel")]
+        public string? DeviceLabel { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Only the mobile apps get a refresh token in a body. Store it in the Keychain or Keystore, never in plain storage or logs.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class MobileLoginResponse
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessTokenExpiresAt")]
+        public required System.DateTimeOffset AccessTokenExpiresAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("refreshToken")]
+        public required string RefreshToken { get; init; }
+
+        /// <summary>
+        /// min(idle expiry, absolute expiry), as expiresAt of the session.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("refreshTokenExpiresAt")]
+        public required System.DateTimeOffset RefreshTokenExpiresAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("operator")]
+        public required CurrentOperator Operator { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class MobileRefreshRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("refreshToken")]
+        public required string RefreshToken { get; init; }
+
+    }
+
+    /// <summary>
+    /// The old refresh token no longer works. Replace the stored one before using the new access token.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class MobileRefreshResponse
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessTokenExpiresAt")]
+        public required System.DateTimeOffset AccessTokenExpiresAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("refreshToken")]
+        public required string RefreshToken { get; init; }
+
+        /// <summary>
+        /// min(idle expiry, absolute expiry), as expiresAt of the session.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("refreshTokenExpiresAt")]
+        public required System.DateTimeOffset RefreshTokenExpiresAt { get; init; }
+
+    }
+
+    /// <summary>
+    /// The new password must differ from the current one.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ChangePasswordRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("currentPassword")]
+        public required string CurrentPassword { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("newPassword")]
+        public required string NewPassword { get; init; }
+
+    }
+
+    /// <summary>
+    /// A sign-in of an operator on one browser or phone. One row per refresh-token family.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OperatorSession
+    {
+
+        /// <summary>
+        /// The id of the family. It is the sid of the JWT and does not change when the refresh token rotates.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        /// <summary>
+        /// manager_web or manager_mobile. An open string.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("app")]
+        public required string App { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("deviceLabel")]
+        public string? DeviceLabel { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("createdAt")]
+        public required System.DateTimeOffset CreatedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("lastUsedAt")]
+        public System.DateTimeOffset? LastUsedAt { get; init; } = default!;
+
+        /// <summary>
+        /// When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expiresAt")]
+        public required System.DateTimeOffset ExpiresAt { get; init; }
+
+        /// <summary>
+        /// True for the session that made this request. Only in GET /auth/sessions.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("current")]
+        public bool? Current { get; init; } = default!;
+
+        /// <summary>
+        /// When the session ends however active it is: creation + 30 days.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("absoluteExpiresAt")]
+        public required System.DateTimeOffset AbsoluteExpiresAt { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OperatorSessionList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<OperatorSession> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// Gives one permission set for one branch, or for all branches when branchId is left out.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class AssignmentInput
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("permissionSetId")]
+        public required System.Guid PermissionSetId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public System.Guid? BranchId { get; init; } = default!;
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OperatorAssignment
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("permissionSetId")]
+        public required System.Guid PermissionSetId { get; init; }
+
+        /// <summary>
+        /// Absent means all branches.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public System.Guid? BranchId { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// An operator account. It never includes a password, PIN or any hash.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Operator
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required OperatorStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("mustChangePassword")]
+        public required bool MustChangePassword { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("assignments")]
+        public required System.Collections.Generic.ICollection<OperatorAssignment> Assignments { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        /// <summary>
+        /// Present while the password is a temporary one. Default 72 hours after it was set; after that the operator cannot sign in until it is reset (login answers invalid_credentials).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("mustChangeBy")]
+        public System.DateTimeOffset? MustChangeBy { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OperatorList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<Operator> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// The account has no access until assignments are added. The operator must change the temporary password at the first sign-in.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreateOperatorRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("temporaryPassword")]
+        public required string TemporaryPassword { get; init; }
+
+    }
+
+    /// <summary>
+    /// Send only the fields to change. The username cannot be changed.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateOperatorRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public string? DisplayName { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Sets a temporary password that the operator must change. Revokes every session of the operator.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ResetOperatorPasswordRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("temporaryPassword")]
+        public required string TemporaryPassword { get; init; }
+
+    }
+
+    /// <summary>
+    /// A reason is required: it is the audit trail of who was locked out and why.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ChangeOperatorStatusRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        /// <summary>
+        /// Goes to the audit log.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public required string Reason { get; init; }
+
+    }
+
+    /// <summary>
+    /// Replaces all assignments of the operator with this list.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ReplaceAssignmentsRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("assignments")]
+        public required System.Collections.Generic.ICollection<AssignmentInput> Assignments { get; init; }
+
+    }
+
+    /// <summary>
+    /// One key of the catalogue. The UI translates the key.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionDefinition
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("key")]
+        public required string Key { get; init; }
+
+        /// <summary>
+        /// The part of the key before the dot.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("area")]
+        public required string Area { get; init; }
+
+    }
+
+    /// <summary>
+    /// Every permission key the server knows, paged like any list (63 keys, default page 50).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionCatalogue
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<PermissionDefinition> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// A named group of permissions.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionSet
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        /// <summary>
+        /// Present for a preset the system depends on, for example owner. Such a set cannot be edited or deleted.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("systemKey")]
+        public string? SystemKey { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("permissions")]
+        public required System.Collections.Generic.ICollection<string> Permissions { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionSetList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<PermissionSet> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// The caller must hold every permission listed, in all branches.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreatePermissionSetRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("permissions")]
+        // TODO(system.text.json): Add ItemConverterType with enum converter when supported
+        public required System.Collections.Generic.ICollection<PermissionKey> Permissions { get; init; }
+
+    }
+
+    /// <summary>
+    /// Send only the fields to change. The caller must hold every permission of the resulting set, in all branches.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdatePermissionSetRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("permissions")]
+        // TODO(system.text.json): Add ItemConverterType with enum converter when supported
+        public System.Collections.Generic.ICollection<PermissionKey>? Permissions { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// One row of the append-only audit log.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class AuditEntry
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        /// <summary>
+        /// operator, customer or system. An open string.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("actorType")]
+        public required string ActorType { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("actorId")]
+        public System.Guid? ActorId { get; init; } = default!;
+
+        /// <summary>
+        /// For example operator.disabled.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("action")]
+        public required string Action { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("entityType")]
+        public required string EntityType { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("entityId")]
+        public required System.Guid EntityId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public System.Guid? BranchId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("app")]
+        public required string App { get; init; }
+
+        /// <summary>
+        /// Old and new values of the changed fields. They are taken from a per-action allow-list of fields, never copied from the request body, and never include a password, a PIN, a token or a hash. A test per audited action proves it, and the same for the logs and the idempotency store.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("changes")]
+        public System.Text.Json.JsonElement? Changes { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public string? Reason { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("occurredAt")]
+        public required System.DateTimeOffset OccurredAt { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class AuditEntryList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<AuditEntry> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum XRequestedWith
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"club-web")]
+        [System.Runtime.Serialization.EnumMember(Value = @"club-web")]
+        ClubWeb = 0,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum XRequestedWith2
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"club-web")]
+        [System.Runtime.Serialization.EnumMember(Value = @"club-web")]
+        ClubWeb = 0,
 
     }
 

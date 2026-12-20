@@ -1,6 +1,7 @@
 // Merges openapi/ and schemas/ into one OpenAPI document and refuses what a generator gets wrong.
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkOperations, checkResponseSecrets } from './operations.ts';
 
 export type Json = string | number | boolean | null | Json[] | JsonObject;
 export interface JsonObject {
@@ -46,7 +47,10 @@ export function loadContract(root: string): Contract {
   }
   const document = { ...api, components: { ...components, schemas } };
   check(document, '#', document);
-  return { document, events: expandEvents(schemas) };
+  const events = expandEvents(schemas);
+  checkOperations(document);
+  checkResponseSecrets(document);
+  return { document, events };
 }
 
 function resolve(ref: string, document: JsonObject): Json | undefined {
@@ -111,7 +115,10 @@ function check(value: Json, where: string, document: JsonObject): void {
   if (Array.isArray(allOf) && allOf.filter((item) => !hasFields(item)).length > 1) {
     refuse('C# keeps unknown fields unless all but one part of allOf have their own properties.');
   }
-  if (additionalProperties === false || value.unevaluatedProperties === false) {
+  // A request that carries an unknown field is a client bug, and the server refuses it. Responses and
+  // events stay open, because old clients must read what a newer server sends.
+  const closedRequest = /^#\/components\/schemas\/\w+(Request|Input)$/.test(where);
+  if ((additionalProperties === false && !closedRequest) || value.unevaluatedProperties === false) {
     refuse('a closed object breaks old clients when a field is added.');
   }
   for (const [key, child] of Object.entries(value)) check(child, `${where}/${key}`, document);

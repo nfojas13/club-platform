@@ -62,8 +62,52 @@
         "idempotency_key_missing",
         "idempotency_key_reused",
         "rate_limited",
-        "internal_error"
+        "internal_error",
+        "bad_request",
+        "method_not_allowed",
+        "payload_too_large",
+        "unsupported_media_type",
+        "not_ready",
+        "invalid_credentials",
+        "refresh_token_invalid",
+        "csrf_check_failed",
+        "password_change_required",
+        "current_password_incorrect",
+        "username_taken",
+        "owner_required",
+        "last_owner_required",
+        "cannot_modify_self",
+        "cannot_grant_permission",
+        "target_outranks_caller",
+        "permission_set_name_taken",
+        "permission_set_in_use",
+        "system_permission_set_locked",
+        "branch_code_taken",
+        "last_branch_required",
+        "branch_in_use",
+        "temporary_password_expired"
       ]
+    },
+    "KnownFieldProblemCode": {
+      "type": "string",
+      "description": "The codes of FieldProblem.code in this contract version; FieldProblem.code itself stays an open string. unknown_field: the body has a field the contract does not define. required: a required field is missing. invalid_type: wrong JSON type. invalid_format: wrong form, for example a pattern, UUID or time. invalid_value: not an allowed value, an id that does not exist or is archived, or a duplicate in a list that must be unique. too_small and too_big: below the minimum or above the maximum of a number, text length or list size. password_too_weak and password_unchanged: password rules. The server maps its validator names to these and never sends the validator's own names or messages.",
+      "enum": [
+        "unknown_field",
+        "required",
+        "invalid_type",
+        "invalid_format",
+        "invalid_value",
+        "too_small",
+        "too_big",
+        "password_too_weak",
+        "password_unchanged"
+      ]
+    },
+    "EntityId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A UUID in lower case, made by the server.",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
     },
     "Problem": {
       "type": "object",

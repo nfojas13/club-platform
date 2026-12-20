@@ -1,0 +1,10 @@
+{
+  "version": 3,
+  "assignments": [
+    {
+      "permissionSetId": "0198f2a4-aa41-7e6d-8085-4c9d3f2b7e44",
+      "branchId": "0198f2a4-9e30-7d5c-9f74-3b8c2e1a6d33"
+    },
+    { "permissionSetId": "0198f2a4-bb52-7f7e-9196-5dae4a3c8f55" }
+  ]
+}

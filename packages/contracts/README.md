@@ -6,6 +6,7 @@ The single source of truth for the REST API and the WebSocket events. Only lead-
 | ------------------------------------------------------------------ | --------------------------------------------------------------- |
 | `openapi/openapi.json`                                             | Endpoints, parameters, shared responses                         |
 | `schemas/common.schema.json`                                       | Money, time, version, paging, problem errors                    |
+| `schemas/identity.schema.json`                                     | Operators, permissions, organization, branches, audit log       |
 | `schemas/events.schema.json`                                       | The WebSocket envelope and every event                          |
 | `examples/`                                                        | Example messages that the TypeScript and the C# tests both read |
 | `generated/`, `src/generated/`, `csharp/Club.Contracts/Generated/` | Generated and committed. Never edit                             |
@@ -22,7 +23,7 @@ Both need the .NET SDK. The first run downloads the C# generator into the NuGet 
 Clubs update PCs gradually, so old and new versions talk to each other.
 
 - Within `/api/v1`, only add: new endpoints, new optional fields, new event types.
-- Receivers ignore fields they do not know. The generator refuses closed objects
+- Receivers ignore fields they do not know. The generator refuses closed objects, except request schemas (`*Request`, `*Input`), which the server closes
   (`additionalProperties: false`). The C# types drop unknown fields, so they are never sent back.
 - Receivers ignore an event whose `type` they do not know: `isKnownEvent(event)` in TypeScript,
   `envelope.IsKnown` in C#. **Never raise `v`.** Older PCs would silently ignore the event, which is
@@ -46,6 +47,42 @@ Clubs update PCs gradually, so old and new versions talk to each other.
   P1-10 chooses how; `@club/contracts/openapi.json` has the merged document.
 - Update the server before its clients.
 - A client builds each request from the fields it knows. It never sends back an object it received.
+
+## Who may call an operation
+
+Every operation declares exactly one of these, and `pnpm generate` refuses a contract where one is missing:
+
+| Extension                        | Meaning                                                                            |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `x-public: true`                 | No token. Needs `security: []`. Add `x-internal-only: true` for health and metrics |
+| `x-any-operator: true`           | Any signed-in operator, for their own data                                         |
+| `x-required-permission: "<key>"` | A key of the `PermissionKey` enum, plus `x-permission-scope`                       |
+
+`x-permission-scope` is `organization` (held in an all-branches assignment) or `branch-filtered` (held in at
+least one branch; rows of other branches answer 404). The server's start-up check (rule 10) reads these
+fields. `PermissionKey` is an enum for requests; responses use the open string `PermissionName`. TypeScript
+also gets `PERMISSION_KEYS`.
+
+Also required: `x-audit-action` on every operation that is not a GET; `x-allowed-while-password-change: true` on exactly `me`, `change-password` and `logout`; request schemas (`*Request`, `*Input`) with `additionalProperties: false` (the server refuses unknown fields), while responses and events stay open; and `no-store` response headers.
+
+## Errors
+
+Malformed JSON is 400 `bad_request`, not `validation_failed`: the body could not be read at all, so there is no field to point to. `validation_failed` always carries `errors` with a `KnownFieldProblemCode` per field. Other codes: `method_not_allowed` (405), `payload_too_large` (413), `unsupported_media_type` (415), `not_ready` (503, from `/health/ready`).
+
+## Secrets
+
+`scripts/operations.ts` walks every response and event schema and refuses property names such as password,
+pin, hash, secret, salt, otp and refresh (boolean flags like `mustChangePassword` are fine). The allow-list
+`SECRET_ALLOW_LIST` holds only the refresh token of the two mobile responses. On the web the refresh token is
+the cookie `__Secure-club_refresh; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. The walker also refuses names with token, credential, bearer, authorization, cookie and signature, response headers with such names, and free-form objects (`AuditEntry.changes`, `EventEnvelope.data` are the only allowed ones); the allow-lists in `scripts/operations.ts` name each exception. Passwords appear
+only in requests (`Password` is `writeOnly`).
+
+Examples in `examples/identity/` are named after their schema (`LoginRequest.json`; `Problem.rate-limited.json`
+is a `Problem`). The tests validate each one.
+
+The `__Secure-` cookie works only over HTTPS; browsers treat `localhost` as secure, so development works, but a LAN address over plain HTTP does not.
+
+The idempotency store keeps an HMAC-SHA-256 (server-held key) of the canonical request and the response, never the body, scoped to caller, method and concrete path including ids, for 24 hours.
 
 ## Adding an event
 

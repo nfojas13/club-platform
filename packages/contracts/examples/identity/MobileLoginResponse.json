@@ -1,0 +1,21 @@
+{
+  "accessToken": "eyJhbGciOiJFZERTQSJ9.eyJzaWQiOiIwMTk4In0.c2lnbmF0dXJl",
+  "accessTokenExpiresAt": "2026-12-21T08:15:00Z",
+  "refreshToken": "q3Vx8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzM",
+  "refreshTokenExpiresAt": "2026-12-28T08:00:00Z",
+  "operator": {
+    "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b11",
+    "username": "maria.santos",
+    "displayName": "Maria Santos",
+    "mustChangePassword": false,
+    "sessionId": "0198f2a4-8d2f-7c4b-8e63-2a7b1d0f5c22",
+    "organization": {
+      "name": "Pixel Arena",
+      "currency": "PHP",
+      "timeZone": "Asia/Manila",
+      "defaultLocale": "en"
+    },
+    "branches": [],
+    "permissions": []
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "0198f2a4-aa41-7e6d-8085-4c9d3f2b7e44",
+  "name": "Cashier",
+  "permissions": [
+    "hosts.view",
+    "hosts.control",
+    "sessions.manage",
+    "sales.create",
+    "payments.take"
+  ],
+  "version": 1
+}
