@@ -151,6 +151,25 @@ it.each([
   'idempotency_key_reused',
   'rate_limited',
   'internal_error',
+  'bad_request',
+  'method_not_allowed',
+  'payload_too_large',
+  'unsupported_media_type',
+  'not_ready',
 ])('keeps the problem code %s', (code) => {
   expect(isValid('KnownProblemCode', code)).toBe(true);
+});
+
+it.each([
+  'unknown_field',
+  'required',
+  'invalid_type',
+  'invalid_format',
+  'invalid_value',
+  'too_small',
+  'too_big',
+  'password_too_weak',
+  'password_unchanged',
+])('keeps the field problem code %s', (code) => {
+  expect(isValid('KnownFieldProblemCode', code)).toBe(true);
 });

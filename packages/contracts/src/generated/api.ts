@@ -7,8 +7,539 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tells whether the process is running. Internal network only. */
+        /**
+         * Tells whether the process is running. Internal network only.
+         * @description Served only on the internal listener. The internal listener is a separate port that the reverse proxy does not forward; the public listener answers 404 for these paths, and a test proves it.
+         */
         get: operations["getHealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tells whether the database and Redis answer. Internal network only.
+         * @description Served only on the internal listener. The body is only { status }: no names or versions of dependencies. The internal listener is a separate port that the reverse proxy does not forward; the public listener answers 404 for these paths, and a test proves it.
+         */
+        get: operations["getHealthReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prometheus metrics. Internal network only.
+         * @description Served only on the internal listener. Never contains personal data, tokens or amounts of money. The internal listener is a separate port that the reverse proxy does not forward; the public listener answers 404 for these paths, and a test proves it.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs in on the web.
+         * @description The same answer, 401 invalid_credentials, for an unknown username, a wrong password, a disabled account and an expired temporary password, in about the same time (Argon2id against a dummy hash for unknown users). Only failed attempts are counted, on the lower-cased, trimmed username and the client IP, in three bands: a tight counter per (username, IP), which refuses further logins for that pair even with the right password until the wait ends (so guessing cannot continue; an attacker blocks only their own IP); a looser counter per username across all IPs with a high threshold, which only delays and is never a hard lock; and a counter per IP across usernames with a threshold far above the per-(username, IP) one, which only delays and never refuses a correct login. Thresholds are configuration. A stranger must not be able to starve a real operator. No Idempotency-Key: a login is not a command that can be repeated safely, and its response holds tokens that must not be stored. The refresh token is set only as an HttpOnly cookie, never in the body. Audited: operator.login_succeeded, and operator.login_failed or operator.login_throttled as security events.
+         */
+        post: operations["loginOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gets a new access token on the web, using the refresh cookie.
+         * @description Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. Max-Age of the new cookie is min(idle expiry, absolute expiry). The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.
+         */
+        post: operations["refreshOperatorSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mobile/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs in from the mobile app.
+         * @description As POST /auth/login, but the refresh token is returned in the body for the Keychain or Keystore. This is the only operation that returns a refresh token, and the only one whose response schema is allowed to contain one. The operator needs mobile.use in at least one branch; this is checked after the credentials, so a wrong password and a missing permission cannot be told apart by someone who does not know the password: 403 forbidden. Throttling is as for POST /auth/login. Revoking mobile.use ends the mobile sessions of that operator.
+         */
+        post: operations["loginOperatorMobile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mobile/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gets a new access token and a new refresh token on mobile.
+         * @description Rotates the refresh token as POST /auth/refresh does. Reuse of an old token revokes the session family and answers 401 refresh_token_invalid. The refresh token is 256 bits of random data, stored only as its SHA-256 and compared in constant time. The rotation is one atomic conditional update, as for POST /auth/refresh. A token of a web family answers 401 refresh_token_invalid. The server checks mobile.use again: if it was removed, the session is ended and the answer is 401 refresh_token_invalid, the same as for any other dead token. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.
+         */
+        post: operations["refreshOperatorSessionMobile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revokes the current session.
+         * @description Revokes the current session. The access token is used when present and valid. Otherwise the web refresh cookie is accepted, so a sign-out works after the access token expired; that path needs the same X-Requested-With header and the same strict Origin check as refresh (403 csrf_check_failed, before the cookie is read). If a bearer token and a cookie are both sent and belong to different sessions, the request is refused with 401 unauthenticated and nothing is revoked. A cookie that was already rotated counts as reuse: the family is revoked and the answer is 401 refresh_token_invalid. Every 401 of this operation clears the cookie. Mobile signs out with its bearer token (refresh first if it expired). Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers). Signing out twice answers 401.
+         */
+        post: operations["logoutOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the signed-in operator, their effective permissions and the organization settings. */
+        get: operations["getCurrentOperator"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changes the password of the signed-in operator.
+         * @description Revokes every other session of the operator and keeps the current one. Clears mustChangePassword. A wrong current password answers 403 current_password_incorrect (not 401, so that clients do not try to refresh). Failures are counted per operator and per session: after 5 the session is revoked, and too many answer 429 rate_limited with Retry-After. The new password follows the same policy as every password, and must differ from the current one and from the display name. Audited as a security event without any password value. Once mustChangeBy has passed, the call is refused with 403 temporary_password_expired and the session is revoked; an administrator must reset the password.
+         */
+        post: operations["changeOwnPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the active sessions of the signed-in operator.
+         * @description The id of a session is the id of its family and does not change when the refresh token rotates.
+         */
+        get: operations["listOwnSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Signs out one of the own sessions, for example a lost phone.
+         * @description A session of another operator answers 404, as an unknown one does.
+         */
+        delete: operations["revokeOwnSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists operators. */
+        get: operations["listOperators"];
+        put?: never;
+        /**
+         * Creates an operator without any access.
+         * @description A name already in use (without regard to case) answers 409 username_taken. The temporary password follows the password policy and expires (default 72 hours; see mustChangeBy). The response never includes a password.
+         */
+        post: operations["createOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators/{operatorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns one operator with their assignments. */
+        get: operations["getOperator"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Changes the display name.
+         * @description Changes the display name. The same target rule as for reset-password applies, because renaming a more powerful operator would let the caller impersonate them in the audit log and in the UI: 403 target_outranks_caller, and 403 owner_required for an owner. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         */
+        patch: operations["updateOperator"];
+        trace?: never;
+    };
+    "/operators/{operatorId}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets a temporary password and signs the operator out everywhere.
+         * @description Sets a temporary password and signs the operator out everywhere. The password is in the request, set by the person who resets it and handed over in person; the server never returns or generates one. It expires (mustChangeBy). Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). An operator cannot reset their own password here (403 cannot_modify_self). Resetting a disabled operator is allowed (it prepares the account for enabling); the account stays disabled. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         */
+        post: operations["resetOperatorPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators/{operatorId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disables an operator and revokes all their sessions at once.
+         * @description Disables an operator and revokes all their sessions at once. The last active owner cannot be disabled (409 last_owner_required): the check counts active operators with an all-branches Owner assignment, under a row lock or serializable isolation, so two parallel disables cannot remove the last two owners. An operator cannot disable themselves (403 cannot_modify_self). A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         */
+        post: operations["disableOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators/{operatorId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enables a disabled operator.
+         * @description Enables a disabled operator. The account comes back with mustChangePassword true and no usable password: an administrator resets it first. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         */
+        post: operations["enableOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators/{operatorId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the active sessions of an operator.
+         * @description The target rule does not apply to reading.
+         */
+        get: operations["listOperatorSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * Signs an operator out everywhere.
+         * @description Signs an operator out everywhere. Each revoked session receives operator_session.revoked on its own socket only. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         */
+        delete: operations["revokeOperatorSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators/{operatorId}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replaces the permission sets assigned to an operator.
+         * @description Replaces the permission sets assigned to an operator. No privilege escalation: the caller can only assign a permission set whose permissions they all hold, for branches where they hold them (403 cannot_grant_permission); the same rule applies to every assignment the call would remove, so a caller cannot strip access they could not have granted (403 cannot_grant_permission). The caller cannot change their own assignments (403 cannot_modify_self). Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The Owner set can only be assigned for all branches; a branch-scoped Owner assignment is refused with 400 validation_failed (invalid_value at /assignments/n/branchId). A set that holds an organization-level permission (operators, permission sets, organization) is also refused for a single branch. Unknown or archived branch ids and unknown set ids answer 400 validation_failed with invalid_value, never a server error. The last active owner cannot lose the Owner set (409 last_owner_required, checked race-safely as for disable). The operator's cached permissions are dropped at once, and mobile sessions end when mobile.use is gone. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         */
+        put: operations["replaceOperatorAssignments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists every permission key of the catalogue. */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/permission-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists permission sets. */
+        get: operations["listPermissionSets"];
+        put?: never;
+        /**
+         * Creates a permission set.
+         * @description A name already in use answers 409 permission_set_name_taken. Permissions the caller does not hold in all branches: 403 cannot_grant_permission.
+         */
+        post: operations["createPermissionSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/permission-sets/{permissionSetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a set that nobody uses.
+         * @description A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned.
+         */
+        delete: operations["deletePermissionSet"];
+        options?: never;
+        head?: never;
+        /**
+         * Renames a set or changes its permissions.
+         * @description A set with a systemKey answers 409 system_permission_set_locked. Changes apply at once to every operator who has the set.
+         */
+        patch: operations["updatePermissionSet"];
+        trace?: never;
+    };
+    "/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the organization. */
+        get: operations["getOrganization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Changes the name, time zone or default language.
+         * @description Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively.
+         */
+        patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the branches the operator may see. */
+        get: operations["listBranches"];
+        put?: never;
+        /**
+         * Creates a branch.
+         * @description A code already in use answers 409 branch_code_taken.
+         */
+        post: operations["createBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns one branch.
+         * @description A branch the operator has no access to answers 404.
+         */
+        get: operations["getBranch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Renames a branch. */
+        patch: operations["updateBranch"];
+        trace?: never;
+    };
+    "/branches/{branchId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archives a branch.
+         * @description The last active branch cannot be archived (409 last_branch_required). A branch with open sessions or shifts answers 409 branch_in_use. Needs the permission in an all-branches assignment, so a branch manager cannot archive their own branch. Existing assignments of an archived branch stay but grant nothing; new ones are refused.
+         */
+        post: operations["archiveBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Searches the audit log, newest first.
+         * @description Entries of a branch need audit.view for that branch; entries without a branch need it for all branches. Without branchId the result holds only the entries the operator may see. A branchId the operator does not hold the permission in answers 404, and no filter can widen what the operator may see.
+         */
+        get: operations["listAuditLog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -52,7 +583,17 @@ export interface components {
          * @description The codes of this contract version. The UI needs a translation for each, and a general one for the rest.
          * @enum {string}
          */
-        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error";
+        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired";
+        /**
+         * @description The codes of FieldProblem.code in this contract version; FieldProblem.code itself stays an open string. unknown_field: the body has a field the contract does not define. required: a required field is missing. invalid_type: wrong JSON type. invalid_format: wrong form, for example a pattern, UUID or time. invalid_value: not an allowed value, an id that does not exist or is archived, or a duplicate in a list that must be unique. too_small and too_big: below the minimum or above the maximum of a number, text length or list size. password_too_weak and password_unchanged: password rules. The server maps its validator names to these and never sends the validator's own names or messages.
+         * @enum {string}
+         */
+        KnownFieldProblemCode: "unknown_field" | "required" | "invalid_type" | "invalid_format" | "invalid_value" | "too_small" | "too_big" | "password_too_weak" | "password_unchanged";
+        /**
+         * Format: uuid
+         * @description A UUID in lower case, made by the server.
+         */
+        EntityId: string;
         /** @description RFC 9457 problem details. */
         Problem: {
             /**
@@ -125,13 +666,405 @@ export interface components {
             occurredAt: components["schemas"]["UtcTimestamp"];
             data: components["schemas"]["SessionUpdatedData"];
         };
+        /** @description Sent only to the manager socket of the revoked session, which the server then closes. */
+        OperatorSessionRevokedData: {
+            sessionId: components["schemas"]["EntityId"];
+            /** @description signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string. */
+            reason: string;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        OperatorSessionRevokedEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "operator_session.revoked";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["OperatorSessionRevokedData"];
+        };
+        /**
+         * @description Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.
+         * @enum {string}
+         */
+        PermissionKey: "organization.view" | "organization.manage" | "branches.view" | "branches.manage" | "settings.manage" | "audit.view" | "mobile.use" | "operators.view" | "operators.manage" | "permission_sets.manage" | "hosts.view" | "hosts.manage" | "hosts.control" | "hosts.screenshot" | "hosts.remote_access" | "devices.manage" | "sessions.manage" | "customers.view" | "customers.manage" | "customers.merge" | "customers.privacy" | "pricing.view" | "pricing.manage" | "catalog.view" | "catalog.manage" | "inventory.view" | "inventory.manage" | "sales.create" | "sales.discount" | "sales.on_account" | "invoices.void" | "orders.manage" | "payments.view" | "payments.take" | "payments.refund" | "payments.manual_ewallet" | "payments.resolve_exceptions" | "deposits.topup" | "deposits.withdraw" | "payment_providers.manage" | "reconciliation.view" | "shifts.operate" | "shifts.view_expected_cash" | "shifts.manage" | "marketing.manage" | "loyalty.adjust" | "reservations.manage" | "gamification.view" | "gamification.manage" | "xp.adjust" | "rewards.approve" | "tournaments.view" | "tournaments.manage" | "tournaments.operate" | "tournaments.resolve_disputes" | "tournaments.override" | "apps.manage" | "licenses.manage" | "reports.view" | "reports.financial" | "reports.export" | "backups.manage" | "plugins.manage";
+        /** @description A permission key in a response. An open string; every value is a PermissionKey of the server version. */
+        PermissionName: string;
+        /** @description Unique without regard to case. Letters, digits, dot, underscore and hyphen. */
+        Username: string;
+        /** @description No control or bidirectional-control characters. */
+        DisplayName: string;
+        /** @description Only ever in a request, never in a response. 10 to 128 characters after NFKC normalization (the upper bound limits the cost of hashing). The server also refuses the 10,000 most common passwords, a password equal to the username or the display name, and, for a temporary password, the same rules as any other. Field codes: password_too_weak, password_unchanged. */
+        Password: string;
+        /**
+         * @description A disabled operator cannot sign in and all their sessions are revoked.
+         * @enum {string}
+         */
+        OperatorStatus: "active" | "disabled";
+        /** @enum {string} */
+        BranchStatus: "active" | "archived";
+        /** @description What every screen needs to format money and times. */
+        OrganizationSummary: {
+            name: string;
+            /** @description ISO 4217 code of the organization. Fixed at installation. */
+            currency: string;
+            timeZone: components["schemas"]["TimeZoneName"];
+            defaultLocale: components["schemas"]["LocaleName"];
+        };
+        /** @description An IANA time zone from the list the server offers, for example Asia/Manila. The server refuses a name that is not on its list. */
+        TimeZoneName: string;
+        /** @description A language tag such as en or fil. */
+        LocaleName: string;
+        /** @description The single organization of this installation. */
+        Organization: {
+            id: components["schemas"]["EntityId"];
+            name: string;
+            /** @description Cannot be changed through the API: money is already stored in it. */
+            currency: string;
+            timeZone: components["schemas"]["TimeZoneName"];
+            defaultLocale: components["schemas"]["LocaleName"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description Send only the fields to change. The currency cannot be changed. */
+        UpdateOrganizationRequest: {
+            version: components["schemas"]["EntityVersion"];
+            name?: string;
+            timeZone?: components["schemas"]["TimeZoneName"];
+            defaultLocale?: components["schemas"]["LocaleName"];
+        };
+        /** @description A club location. */
+        Branch: {
+            id: components["schemas"]["EntityId"];
+            code: components["schemas"]["BranchCode"];
+            name: string;
+            status: components["schemas"]["BranchStatus"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description Short unique code, upper case. Cannot be changed after creation. */
+        BranchCode: string;
+        /** @description A page of results. */
+        BranchList: {
+            items: components["schemas"]["Branch"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        CreateBranchRequest: {
+            code: components["schemas"]["BranchCode"];
+            name: string;
+        };
+        /** @description Send only the fields to change. */
+        UpdateBranchRequest: {
+            version: components["schemas"]["EntityVersion"];
+            name?: string;
+        };
+        ArchiveBranchRequest: {
+            version: components["schemas"]["EntityVersion"];
+            /** @description Goes to the audit log. */
+            reason?: string;
+        };
+        /** @description One permission of the signed-in operator. It applies to every branch when allBranches is true, otherwise to the branches listed. */
+        PermissionGrant: {
+            permission: components["schemas"]["PermissionName"];
+            allBranches: boolean;
+            /** @description Present only when allBranches is false. */
+            branchIds?: components["schemas"]["EntityId"][];
+        };
+        /** @description The signed-in operator, what they may do, and what they need to render money and times. */
+        CurrentOperator: {
+            id: components["schemas"]["EntityId"];
+            username: components["schemas"]["Username"];
+            displayName: components["schemas"]["DisplayName"];
+            /** @description While true the server answers every call except change-password, logout and me with 403 password_change_required. */
+            mustChangePassword: boolean;
+            sessionId: components["schemas"]["EntityId"];
+            organization: components["schemas"]["OrganizationSummary"];
+            /** @description The active and archived branches the operator has any assignment in. */
+            branches: components["schemas"]["Branch"][];
+            /** @description The effective permissions, merged over all assignments. For display only: the server checks every request. */
+            permissions: components["schemas"]["PermissionGrant"][];
+        };
+        /** @description Web login. The refresh token is set as a cookie. */
+        LoginRequest: {
+            username: components["schemas"]["Username"];
+            password: components["schemas"]["LoginPassword"];
+            /** @description Shown in the list of sessions, for example the browser name. */
+            deviceLabel?: string;
+        };
+        /** @description The refresh token is not here: it is in the Set-Cookie header. */
+        LoginResponse: {
+            accessToken: components["schemas"]["AccessToken"];
+            accessTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+            operator: components["schemas"]["CurrentOperator"];
+        };
+        /** @description A JWT valid for 15 minutes that names a server-side session. Keep it in memory, not in storage. Rules for the server: algorithm pinned (no alg from the token), iss, aud (operator), exp and sid (the session family id) always checked, kid for key rotation, and the operator's auth_version compared on every request from the cached value, with a maximum staleness of 5 seconds. */
+        AccessToken: string;
+        /** @description The new refresh token is in the Set-Cookie header, not here. */
+        RefreshResponse: {
+            accessToken: components["schemas"]["AccessToken"];
+            accessTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description Mobile login. The refresh token is in the response body, for the Keychain or Keystore. */
+        MobileLoginRequest: {
+            username: components["schemas"]["Username"];
+            password: components["schemas"]["LoginPassword"];
+            /** @description Shown in the list of sessions, for example the phone model. */
+            deviceLabel?: string;
+        };
+        /** @description Only the mobile apps get a refresh token in a body. Store it in the Keychain or Keystore, never in plain storage or logs. */
+        MobileLoginResponse: {
+            accessToken: components["schemas"]["AccessToken"];
+            accessTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+            refreshToken: components["schemas"]["RefreshTokenValue"];
+            /** @description min(idle expiry, absolute expiry), as expiresAt of the session. */
+            refreshTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+            operator: components["schemas"]["CurrentOperator"];
+        };
+        /** @description 256 bits of random data, base64url, 43 characters. The server stores only its SHA-256 and compares in constant time. Valid once. Never log it. */
+        RefreshTokenValue: string;
+        MobileRefreshRequest: {
+            refreshToken: components["schemas"]["RefreshTokenValue"];
+        };
+        /** @description The old refresh token no longer works. Replace the stored one before using the new access token. */
+        MobileRefreshResponse: {
+            accessToken: components["schemas"]["AccessToken"];
+            accessTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+            refreshToken: components["schemas"]["RefreshTokenValue"];
+            /** @description min(idle expiry, absolute expiry), as expiresAt of the session. */
+            refreshTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description The new password must differ from the current one. */
+        ChangePasswordRequest: {
+            currentPassword: components["schemas"]["Password"];
+            newPassword: components["schemas"]["Password"];
+        };
+        /** @description A sign-in of an operator on one browser or phone. One row per refresh-token family. */
+        OperatorSession: {
+            /** @description The id of the family. It is the sid of the JWT and does not change when the refresh token rotates. */
+            id: components["schemas"]["EntityId"];
+            /** @description manager_web or manager_mobile. An open string. */
+            app: string;
+            deviceLabel?: string;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            lastUsedAt?: components["schemas"]["UtcTimestamp"];
+            /** @description When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt). */
+            expiresAt: components["schemas"]["UtcTimestamp"];
+            /** @description True for the session that made this request. Only in GET /auth/sessions. */
+            current?: boolean;
+            /** @description When the session ends however active it is: creation + 30 days. */
+            absoluteExpiresAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description A page of results. */
+        OperatorSessionList: {
+            items: components["schemas"]["OperatorSession"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Gives one permission set for one branch, or for all branches when branchId is left out. */
+        AssignmentInput: {
+            permissionSetId: components["schemas"]["EntityId"];
+            branchId?: components["schemas"]["EntityId"];
+        };
+        OperatorAssignment: {
+            id: components["schemas"]["EntityId"];
+            permissionSetId: components["schemas"]["EntityId"];
+            /** @description Absent means all branches. */
+            branchId?: components["schemas"]["EntityId"];
+        };
+        /** @description An operator account. It never includes a password, PIN or any hash. */
+        Operator: {
+            id: components["schemas"]["EntityId"];
+            username: components["schemas"]["Username"];
+            displayName: components["schemas"]["DisplayName"];
+            status: components["schemas"]["OperatorStatus"];
+            mustChangePassword: boolean;
+            assignments: components["schemas"]["OperatorAssignment"][];
+            version: components["schemas"]["EntityVersion"];
+            /** @description Present while the password is a temporary one. Default 72 hours after it was set; after that the operator cannot sign in until it is reset (login answers invalid_credentials). */
+            mustChangeBy?: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description A page of results. */
+        OperatorList: {
+            items: components["schemas"]["Operator"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description The account has no access until assignments are added. The operator must change the temporary password at the first sign-in. */
+        CreateOperatorRequest: {
+            username: components["schemas"]["Username"];
+            displayName: components["schemas"]["DisplayName"];
+            temporaryPassword: components["schemas"]["Password"];
+        };
+        /** @description Send only the fields to change. The username cannot be changed. */
+        UpdateOperatorRequest: {
+            version: components["schemas"]["EntityVersion"];
+            displayName?: components["schemas"]["DisplayName"];
+        };
+        /** @description Sets a temporary password that the operator must change. Revokes every session of the operator. */
+        ResetOperatorPasswordRequest: {
+            version: components["schemas"]["EntityVersion"];
+            temporaryPassword: components["schemas"]["Password"];
+        };
+        /** @description A reason is required: it is the audit trail of who was locked out and why. */
+        ChangeOperatorStatusRequest: {
+            version: components["schemas"]["EntityVersion"];
+            /** @description Goes to the audit log. */
+            reason: string;
+        };
+        /** @description Replaces all assignments of the operator with this list. */
+        ReplaceAssignmentsRequest: {
+            version: components["schemas"]["EntityVersion"];
+            assignments: components["schemas"]["AssignmentInput"][];
+        };
+        /** @description One key of the catalogue. The UI translates the key. */
+        PermissionDefinition: {
+            key: components["schemas"]["PermissionName"];
+            /** @description The part of the key before the dot. */
+            area: string;
+        };
+        /** @description Every permission key the server knows, paged like any list (63 keys, default page 50). */
+        PermissionCatalogue: {
+            items: components["schemas"]["PermissionDefinition"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description A named group of permissions. */
+        PermissionSet: {
+            id: components["schemas"]["EntityId"];
+            name: string;
+            /** @description Present for a preset the system depends on, for example owner. Such a set cannot be edited or deleted. */
+            systemKey?: string;
+            permissions: components["schemas"]["PermissionName"][];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description A page of results. */
+        PermissionSetList: {
+            items: components["schemas"]["PermissionSet"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description The caller must hold every permission listed, in all branches. */
+        CreatePermissionSetRequest: {
+            name: string;
+            permissions: components["schemas"]["PermissionKey"][];
+        };
+        /** @description Send only the fields to change. The caller must hold every permission of the resulting set, in all branches. */
+        UpdatePermissionSetRequest: {
+            version: components["schemas"]["EntityVersion"];
+            name?: string;
+            permissions?: components["schemas"]["PermissionKey"][];
+        };
+        /** @description One row of the append-only audit log. */
+        AuditEntry: {
+            id: components["schemas"]["EntityId"];
+            /** @description operator, customer or system. An open string. */
+            actorType: string;
+            actorId?: components["schemas"]["EntityId"];
+            /** @description For example operator.disabled. */
+            action: string;
+            entityType: string;
+            entityId: components["schemas"]["EntityId"];
+            branchId?: components["schemas"]["EntityId"];
+            app: string;
+            /** @description Old and new values of the changed fields. They are taken from a per-action allow-list of fields, never copied from the request body, and never include a password, a PIN, a token or a hash. A test per audited action proves it, and the same for the logs and the idempotency store. */
+            changes?: Record<string, never>;
+            reason?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description A page of results. */
+        AuditEntryList: {
+            items: components["schemas"]["AuditEntry"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Only in a login request. Only the maximum length is checked, so that a short password is a wrong password that counts toward the limits, not a different answer. */
+        LoginPassword: string;
         /** @description Every event of this contract version. Narrow it by type. */
-        KnownEvent: components["schemas"]["SessionUpdatedEvent"];
+        KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"];
     };
     responses: {
         /** @description Any error (RFC 9457). */
         Problem: {
             headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description validation_failed (with errors, each a FieldProblem with a KnownFieldProblemCode; an unknown field in the body is unknown_field), idempotency_key_missing, or bad_request for a body that is not valid JSON or a malformed query or path value. Also payload_too_large (413) and unsupported_media_type (415), which use the default Problem response. */
+        BadRequest: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description unauthenticated: no, expired or revoked access token, or a token of another audience. */
+        Unauthorized: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description forbidden: the operator lacks the permission, or password_change_required, or a more specific code named by the operation. */
+        Forbidden: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description not_found. Also for a row in a branch the operator cannot access, so its existence is not revealed. */
+        NotFound: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description stale_version, or a more specific conflict code named by the operation. */
+        Conflict: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description idempotency_key_reused: the key was used with a different request. */
+        Unprocessable: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description rate_limited. Retry-After is always present. Throttling is per (username, IP), per username and per IP, and must never let a stranger keep a real operator out (ADR 0017). */
+        RateLimited: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControl"];
+                Pragma: components["headers"]["Pragma"];
+                /** @description Seconds to wait. */
+                "Retry-After": number;
                 [name: string]: unknown;
             };
             content: {
@@ -145,9 +1078,48 @@ export interface components {
         /** @description The nextCursor of the previous page. Leave out for the first page. */
         Cursor: string;
         Limit: number;
+        /** @description Must be club-web. Browsers do not add it to a cross-site form post, and a script from another site needs CORS permission to send it. */
+        CsrfHeader: "club-web";
+        /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid. */
+        RefreshCookie: string;
+        /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
+        VersionQuery: components["schemas"]["EntityVersion"];
+        /** @description Matches the start of the username or display name, without regard to case. */
+        SearchText: string;
+        /** @description Only operators with this status. */
+        OperatorStatusFilter: components["schemas"]["OperatorStatus"];
+        /** @description Only branches with this status. */
+        BranchStatusFilter: components["schemas"]["BranchStatus"];
+        /** @description An operator that does not exist answers 404. */
+        OperatorId: components["schemas"]["EntityId"];
+        /** @description An operator session. */
+        SessionId: components["schemas"]["EntityId"];
+        /** @description A permission set. */
+        PermissionSetId: components["schemas"]["EntityId"];
+        /** @description A branch the operator has access to; any other answers 404. */
+        BranchId: components["schemas"]["EntityId"];
+        /** @description Only entries of this branch. */
+        AuditBranchId: components["schemas"]["EntityId"];
+        /** @description Only entries about this type of entity. */
+        AuditEntityType: string;
+        /** @description Only entries about this entity. */
+        AuditEntityId: components["schemas"]["EntityId"];
+        /** @description Only entries made by this actor. */
+        AuditActorId: components["schemas"]["EntityId"];
+        /** @description Only entries at or after this time. */
+        AuditFrom: components["schemas"]["UtcTimestamp"];
+        /** @description Only entries before this time. */
+        AuditTo: components["schemas"]["UtcTimestamp"];
+        /** @description Must be club-web when the sign-out uses the cookie instead of a bearer token (403 csrf_check_failed otherwise). Not needed with a bearer token. */
+        CsrfHeaderOptional: "club-web";
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Always no-store: the response may hold tokens or personal data. */
+        CacheControl: "no-store";
+        /** @description Always no-cache, for old proxies. */
+        Pragma: "no-cache";
+    };
     pathItems: never;
 }
 export type Money = components['schemas']['Money'];
@@ -156,17 +1128,97 @@ export type EntityVersion = components['schemas']['EntityVersion'];
 export type PageInfo = components['schemas']['PageInfo'];
 export type ProblemCode = components['schemas']['ProblemCode'];
 export type KnownProblemCode = components['schemas']['KnownProblemCode'];
+export type KnownFieldProblemCode = components['schemas']['KnownFieldProblemCode'];
+export type EntityId = components['schemas']['EntityId'];
 export type Problem = components['schemas']['Problem'];
 export type FieldProblem = components['schemas']['FieldProblem'];
 export type HealthStatus = components['schemas']['HealthStatus'];
 export type EventEnvelope = components['schemas']['EventEnvelope'];
 export type SessionUpdatedData = components['schemas']['SessionUpdatedData'];
 export type SessionUpdatedEvent = components['schemas']['SessionUpdatedEvent'];
+export type OperatorSessionRevokedData = components['schemas']['OperatorSessionRevokedData'];
+export type OperatorSessionRevokedEvent = components['schemas']['OperatorSessionRevokedEvent'];
+export type PermissionKey = components['schemas']['PermissionKey'];
+export type PermissionName = components['schemas']['PermissionName'];
+export type Username = components['schemas']['Username'];
+export type DisplayName = components['schemas']['DisplayName'];
+export type Password = components['schemas']['Password'];
+export type OperatorStatus = components['schemas']['OperatorStatus'];
+export type BranchStatus = components['schemas']['BranchStatus'];
+export type OrganizationSummary = components['schemas']['OrganizationSummary'];
+export type TimeZoneName = components['schemas']['TimeZoneName'];
+export type LocaleName = components['schemas']['LocaleName'];
+export type Organization = components['schemas']['Organization'];
+export type UpdateOrganizationRequest = components['schemas']['UpdateOrganizationRequest'];
+export type Branch = components['schemas']['Branch'];
+export type BranchCode = components['schemas']['BranchCode'];
+export type BranchList = components['schemas']['BranchList'];
+export type CreateBranchRequest = components['schemas']['CreateBranchRequest'];
+export type UpdateBranchRequest = components['schemas']['UpdateBranchRequest'];
+export type ArchiveBranchRequest = components['schemas']['ArchiveBranchRequest'];
+export type PermissionGrant = components['schemas']['PermissionGrant'];
+export type CurrentOperator = components['schemas']['CurrentOperator'];
+export type LoginRequest = components['schemas']['LoginRequest'];
+export type LoginResponse = components['schemas']['LoginResponse'];
+export type AccessToken = components['schemas']['AccessToken'];
+export type RefreshResponse = components['schemas']['RefreshResponse'];
+export type MobileLoginRequest = components['schemas']['MobileLoginRequest'];
+export type MobileLoginResponse = components['schemas']['MobileLoginResponse'];
+export type RefreshTokenValue = components['schemas']['RefreshTokenValue'];
+export type MobileRefreshRequest = components['schemas']['MobileRefreshRequest'];
+export type MobileRefreshResponse = components['schemas']['MobileRefreshResponse'];
+export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
+export type OperatorSession = components['schemas']['OperatorSession'];
+export type OperatorSessionList = components['schemas']['OperatorSessionList'];
+export type AssignmentInput = components['schemas']['AssignmentInput'];
+export type OperatorAssignment = components['schemas']['OperatorAssignment'];
+export type Operator = components['schemas']['Operator'];
+export type OperatorList = components['schemas']['OperatorList'];
+export type CreateOperatorRequest = components['schemas']['CreateOperatorRequest'];
+export type UpdateOperatorRequest = components['schemas']['UpdateOperatorRequest'];
+export type ResetOperatorPasswordRequest = components['schemas']['ResetOperatorPasswordRequest'];
+export type ChangeOperatorStatusRequest = components['schemas']['ChangeOperatorStatusRequest'];
+export type ReplaceAssignmentsRequest = components['schemas']['ReplaceAssignmentsRequest'];
+export type PermissionDefinition = components['schemas']['PermissionDefinition'];
+export type PermissionCatalogue = components['schemas']['PermissionCatalogue'];
+export type PermissionSet = components['schemas']['PermissionSet'];
+export type PermissionSetList = components['schemas']['PermissionSetList'];
+export type CreatePermissionSetRequest = components['schemas']['CreatePermissionSetRequest'];
+export type UpdatePermissionSetRequest = components['schemas']['UpdatePermissionSetRequest'];
+export type AuditEntry = components['schemas']['AuditEntry'];
+export type AuditEntryList = components['schemas']['AuditEntryList'];
+export type LoginPassword = components['schemas']['LoginPassword'];
 export type KnownEvent = components['schemas']['KnownEvent'];
 export type ResponseProblem = components['responses']['Problem'];
+export type ResponseBadRequest = components['responses']['BadRequest'];
+export type ResponseUnauthorized = components['responses']['Unauthorized'];
+export type ResponseForbidden = components['responses']['Forbidden'];
+export type ResponseNotFound = components['responses']['NotFound'];
+export type ResponseConflict = components['responses']['Conflict'];
+export type ResponseUnprocessable = components['responses']['Unprocessable'];
+export type ResponseRateLimited = components['responses']['RateLimited'];
 export type ParameterIdempotencyKey = components['parameters']['IdempotencyKey'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterLimit = components['parameters']['Limit'];
+export type ParameterCsrfHeader = components['parameters']['CsrfHeader'];
+export type ParameterRefreshCookie = components['parameters']['RefreshCookie'];
+export type ParameterVersionQuery = components['parameters']['VersionQuery'];
+export type ParameterSearchText = components['parameters']['SearchText'];
+export type ParameterOperatorStatusFilter = components['parameters']['OperatorStatusFilter'];
+export type ParameterBranchStatusFilter = components['parameters']['BranchStatusFilter'];
+export type ParameterOperatorId = components['parameters']['OperatorId'];
+export type ParameterSessionId = components['parameters']['SessionId'];
+export type ParameterPermissionSetId = components['parameters']['PermissionSetId'];
+export type ParameterBranchId = components['parameters']['BranchId'];
+export type ParameterAuditBranchId = components['parameters']['AuditBranchId'];
+export type ParameterAuditEntityType = components['parameters']['AuditEntityType'];
+export type ParameterAuditEntityId = components['parameters']['AuditEntityId'];
+export type ParameterAuditActorId = components['parameters']['AuditActorId'];
+export type ParameterAuditFrom = components['parameters']['AuditFrom'];
+export type ParameterAuditTo = components['parameters']['AuditTo'];
+export type ParameterCsrfHeaderOptional = components['parameters']['CsrfHeaderOptional'];
+export type HeaderCacheControl = components['headers']['CacheControl'];
+export type HeaderPragma = components['headers']['Pragma'];
 export type $defs = Record<string, never>;
 export interface operations {
     getHealthLive: {
@@ -181,12 +1233,1131 @@ export interface operations {
             /** @description The process is running. */
             200: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["HealthStatus"];
                 };
             };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getHealthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ready for traffic. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthStatus"];
+                };
+            };
+            503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prometheus text format. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    loginOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    refreshOperatorSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must be club-web. Browsers do not add it to a cross-site form post, and a script from another site needs CORS permission to send it. */
+                "X-Requested-With": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie: {
+                /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid. */
+                "__Secure-club_refresh": components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A new access token. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    /** @description The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshResponse"];
+                };
+            };
+            /** @description 401 refresh_token_invalid. The cookie is cleared as well. */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    /** @description Clears the cookie. Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    loginOperatorMobile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MobileLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileLoginResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    refreshOperatorSessionMobile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MobileRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description New tokens. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileRefreshResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    logoutOperator: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Must be club-web when the sign-out uses the cookie instead of a bearer token (403 csrf_check_failed otherwise). Not needed with a bearer token. */
+                "X-Requested-With"?: components["parameters"]["CsrfHeaderOptional"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    /** @description Clears the refresh token. Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 401 unauthenticated or refresh_token_invalid. The cookie is cleared as well. */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    /** @description Clears the cookie. Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCurrentOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in operator. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentOperator"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    changeOwnPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOwnSessions: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sessions. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorSessionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeOwnSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An operator session. */
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOperators: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only operators with this status. */
+                status?: components["parameters"]["OperatorStatusFilter"];
+                /** @description Matches the start of the username or display name, without regard to case. */
+                q?: components["parameters"]["SearchText"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of operators. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createOperator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operator. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetOperatorPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetOperatorPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Reset. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    disableOperator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeOperatorStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Disabled. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    enableOperator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeOperatorStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Enabled. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOperatorSessions: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sessions. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorSessionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeOperatorSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All sessions revoked. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceOperatorAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceAssignmentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Replaced. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operator"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPermissions: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionCatalogue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPermissionSets: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of permission sets. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionSetList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPermissionSet: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePermissionSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionSet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePermissionSet: {
+        parameters: {
+            query: {
+                /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
+                version: components["parameters"]["VersionQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description A permission set. */
+                permissionSetId: components["parameters"]["PermissionSetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePermissionSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A permission set. */
+                permissionSetId: components["parameters"]["PermissionSetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePermissionSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionSet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBranches: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only branches with this status. */
+                status?: components["parameters"]["BranchStatusFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of branches. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createBranch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branch. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    archiveBranch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Archived. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAuditLog: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only entries of this branch. */
+                branchId?: components["parameters"]["AuditBranchId"];
+                /** @description Only entries about this type of entity. */
+                entityType?: components["parameters"]["AuditEntityType"];
+                /** @description Only entries about this entity. */
+                entityId?: components["parameters"]["AuditEntityId"];
+                /** @description Only entries made by this actor. */
+                actorId?: components["parameters"]["AuditActorId"];
+                /** @description Only entries at or after this time. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Only entries before this time. */
+                to?: components["parameters"]["AuditTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Problem"];
         };
     };

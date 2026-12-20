@@ -53,11 +53,11 @@ Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Stat
 - [x] The WebSocket envelope in 06 section 3 is defined, with one example event
 
 #### P1-05 Identity and organization contract
-Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status: approved
-- [ ] Every Phase 1 endpoint in 06 has request, response and error schemas
-- [ ] Each operation declares its permission in the contract
-- [ ] The full permission key list in 06 section 4 is an enum
-- [ ] No response schema contains a password, PIN, hash or refresh token; on web the token is only a cookie
+Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status: built (2026-12-21), awaiting review
+- [x] Every Phase 1 endpoint in 06 has request, response and error schemas
+- [x] Each operation declares its permission in the contract
+- [x] The full permission key list in 06 section 4 is an enum
+- [x] No response schema contains a password, PIN, hash or refresh token; on web the token is only a cookie
 
 #### P1-06 Continuous integration
 Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | Status: approved

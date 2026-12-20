@@ -2,7 +2,7 @@
 
 Status: approved by the human on 2026-12-20. Deliverable 6 of PRODUCT_SPEC section 7. This is an outline: the exact contract lives
 in `packages/contracts`, whose README has the rules for changing it. P1-04 added the shared conventions;
-endpoints follow from P1-05.
+endpoints follow from P1-05 (identity and organization are done; later phases follow their own tasks).
 
 ## 1. Conventions
 
@@ -17,6 +17,7 @@ endpoints follow from P1-05.
 | Branch | Branch-scoped data uses `/branches/{branchId}/...` or checks the row's branch. A row in a branch the operator cannot access returns 404 |
 | Concurrent edits | `version` in the body; mismatch returns 409 `stale_version` |
 | Idempotency | `Idempotency-Key` header **required** on every money POST and on command POSTs. Missing: 400. Reused with a different body: 422. Repeat: the first response |
+| Problem codes | Beyond the shared ones, the contract lists (`KnownProblemCode`): `bad_request`, `method_not_allowed`, `payload_too_large`, `unsupported_media_type`, `not_ready`, `invalid_credentials`, `refresh_token_invalid`, `csrf_check_failed`, `password_change_required`, `temporary_password_expired`, `current_password_incorrect`, `username_taken`, `owner_required`, `last_owner_required`, `cannot_modify_self`, `cannot_grant_permission`, `target_outranks_caller`, `permission_set_name_taken`, `permission_set_in_use`, `system_permission_set_locked`, `branch_code_taken`, `last_branch_required`, `branch_in_use`. Field codes are in `KnownFieldProblemCode` |
 | Tokens | Operator access JWT 15 min. Refresh token rotated on use; HttpOnly cookie on web, Keychain / Keystore on mobile |
 | Balance | No endpoint writes a balance. Only deposits, payments, refunds and adjustments can be created |
 
@@ -31,8 +32,9 @@ Permission names are in section 4. "session" means the customer's own session.
 
 | Method and path | Permission |
 |---|---|
-| `POST /auth/login`, `POST /auth/refresh` | public, rate limited |
-| `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | any operator |
+| `POST /auth/login`, `POST /auth/refresh` | public, rate limited. Web: the refresh token is only an HttpOnly cookie, and refresh needs the header `X-Requested-With: club-web` |
+| `POST /auth/mobile/login`, `POST /auth/mobile/refresh` | public, rate limited. Mobile: the refresh token is in the body, for the Keychain / Keystore (the only responses that carry one) |
+| `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | any operator (logout also accepts the web refresh cookie). While `mustChangePassword` is set, only these three work |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | own sessions |
 | `GET/POST /operators`, `GET/PATCH /operators/{id}` | `operators.view` / `operators.manage` |
 | `POST /operators/{id}/reset-password`, `/disable`, `/enable` | `operators.manage` |
@@ -44,6 +46,8 @@ Permission names are in section 4. "session" means the customer's own session.
 | `GET/POST /branches`, `GET/PATCH /branches/{id}`, `POST /branches/{id}/archive` | `branches.view` / `branches.manage` |
 | `GET /audit-log` | `audit.view` |
 | `GET /health/live`, `GET /health/ready`, `GET /metrics` | internal network only |
+
+Every operation declares `x-public`, `x-any-operator` or `x-required-permission` (with a scope) in the contract; see [ADR 0017](../adr/0017-identity-contract-decisions.md).
 
 ### Phase 2: hosts and sessions
 

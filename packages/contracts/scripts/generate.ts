@@ -86,6 +86,18 @@ function dotnet(...args: string[]): void {
   }
 }
 
+const permissionKeys = ({ document }: Contract): string[] => {
+  const schema = document.components.schemas.PermissionKey;
+  const keys = isObject(schema) ? schema.enum : undefined;
+  if (!Array.isArray(keys)) throw new Error('PermissionKey must be an enum.');
+  return keys as string[];
+};
+
+const generatePermissionKeysTs = (contract: Contract) =>
+  `${HEADER}export const PERMISSION_KEYS = [\n${permissionKeys(contract)
+    .map((key) => `  '${key}',\n`)
+    .join('')}] as const;\n`;
+
 const pascalCase = (type: string) =>
   type.replace(/(?:^|[._])([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
@@ -112,6 +124,7 @@ async function main() {
     ['generated/openapi.json', `${JSON.stringify(contract.document, null, 2)}\n`],
     ['src/generated/api.ts', await generateTypeScript(contract.document)],
     ['src/generated/event-types.ts', generateEventTypesTs(contract)],
+    ['src/generated/permission-keys.ts', generatePermissionKeysTs(contract)],
     ['csharp/Club.Contracts/Generated/Contracts.g.cs', generateCSharp(contract)],
     ['csharp/Club.Contracts/Generated/EventTypes.g.cs', generateEventTypesCs(contract)],
   ]);

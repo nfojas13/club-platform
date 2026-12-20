@@ -1,0 +1,30 @@
+{
+  "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b11",
+  "username": "maria.santos",
+  "displayName": "Maria Santos",
+  "mustChangePassword": false,
+  "sessionId": "0198f2a4-8d2f-7c4b-8e63-2a7b1d0f5c22",
+  "organization": {
+    "name": "Pixel Arena",
+    "currency": "PHP",
+    "timeZone": "Asia/Manila",
+    "defaultLocale": "fil"
+  },
+  "branches": [
+    {
+      "id": "0198f2a4-9e30-7d5c-9f74-3b8c2e1a6d33",
+      "code": "QC",
+      "name": "Quezon City",
+      "status": "active",
+      "version": 1
+    }
+  ],
+  "permissions": [
+    { "permission": "hosts.view", "allBranches": true },
+    {
+      "permission": "sales.create",
+      "allBranches": false,
+      "branchIds": ["0198f2a4-9e30-7d5c-9f74-3b8c2e1a6d33"]
+    }
+  ]
+}

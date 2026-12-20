@@ -184,6 +184,10 @@ Notes
 - `operator_assignments`: unique on (operator, set, branch) with nulls treated as equal. An operator's
   allowed branches are the branches in their assignments. The last active owner cannot be removed.
 - `audit_log` is [F]; `operator_sessions` and `outbox_deliveries` are [W].
+- `operator_sessions` also needs `created_at`, `last_used_at` and `absolute_expires_at` (not drawn above): the
+  row is the refresh-token family, its `id` is the JWT `sid`, and the contract (P1-05) returns them.
+  `operators` also needs `must_change_by` (expiry of a temporary password). `refresh_token_hash` is the
+  SHA-256 of a 256-bit random token. `login_attempts.identifier_hash` is a keyed HMAC of the normalized username.
 - Indexes: `operator_sessions(operator_id) WHERE revoked_at IS NULL`;
   `login_attempts(identifier_hash, attempted_at)` and `(ip, attempted_at)`;
   `audit_log(entity_type, entity_id, occurred_at)`, `(actor_id, occurred_at)`, `(branch_id, occurred_at)`;
