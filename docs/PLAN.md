@@ -53,7 +53,7 @@ Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Stat
 - [x] The WebSocket envelope in 06 section 3 is defined, with one example event
 
 #### P1-05 Identity and organization contract
-Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status: built (2026-12-21), awaiting review
+Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status: done (2026-12-21)
 - [x] Every Phase 1 endpoint in 06 has request, response and error schemas
 - [x] Each operation declares its permission in the contract
 - [x] The full permission key list in 06 section 4 is an enum
@@ -89,12 +89,12 @@ Owner: backend-builder | Rules: 5, 11 | High-risk: yes | Depends on: P1-02 | Sta
 - [x] No I/O and no clock access; coverage at least 90%
 
 #### P1-10 Server skeleton
-Owner: backend-builder | Rules: none | High-risk: no | Depends on: P1-04 | Status: approved
-- [ ] API and worker start from one codebase and shut down cleanly
-- [ ] Invalid configuration stops start-up with a clear message that shows no secret values
-- [ ] Logs are JSON with a request ID; a test proves passwords and tokens are redacted
-- [ ] Errors use the contract format and never leak stack traces
-- [ ] Health endpoints work; unknown request fields are refused
+Owner: backend-builder | Rules: none | High-risk: no | Depends on: P1-04 | Status: done (2026-12-21)
+- [x] API and worker start from one codebase and shut down cleanly
+- [x] Invalid configuration stops start-up with a clear message that shows no secret values
+- [x] Logs are JSON with a request ID; a test proves passwords and tokens are redacted
+- [x] Errors use the contract format and never leak stack traces
+- [x] Health endpoints work; unknown request fields are refused
 
 #### P1-11 Audit log
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-08 | Status: approved
