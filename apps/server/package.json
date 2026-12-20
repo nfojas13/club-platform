@@ -1,0 +1,15 @@
+{
+  "name": "@club/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@club/contracts": "workspace:*",
+    "@club/domain": "workspace:*"
+  }
+}

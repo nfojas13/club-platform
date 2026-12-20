@@ -6,6 +6,9 @@
 *.key
 *.pfx
 *.p12
+*.p8
+*.jks
+*.keystore
 
 # Node
 node_modules/
@@ -15,9 +18,13 @@ coverage/
 *.tsbuildinfo
 *.log
 
-# .NET
-bin/
-obj/
+# .NET (only these folders, so a TypeScript folder named bin is not hidden)
+/apps/client-shell/**/bin/
+/apps/client-shell/**/obj/
+/apps/companion/**/bin/
+/apps/companion/**/obj/
+/packages/windows-shared/**/bin/
+/packages/windows-shared/**/obj/
 TestResults/
 *.user
 .vs/

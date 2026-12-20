@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Club.WindowsShared/Club.WindowsShared.csproj" />
+  <Project Path="tests/Club.WindowsShared.Tests/Club.WindowsShared.Tests.csproj" />
+</Solution>

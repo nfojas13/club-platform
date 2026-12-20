@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+  - e2e/*
+
+# Exact versions only, and refuse the wrong Node version.
+saveExact: true
+engineStrict: true
+
+# Refuse packages published less than a day ago, and never add an exception automatically.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+# Fail the install when a dependency wants to run a build script nobody has approved.
+strictDepBuilds: true

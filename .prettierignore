@@ -1,0 +1,16 @@
+# Hand-written documents and agent definitions keep their own layout.
+/docs/
+/CLAUDE.md
+/.claude/
+
+pnpm-lock.yaml
+packages.lock.json
+dist/
+coverage/
+.turbo/
+/apps/client-shell/**/bin/
+/apps/client-shell/**/obj/
+/apps/companion/**/bin/
+/apps/companion/**/obj/
+/packages/windows-shared/**/bin/
+/packages/windows-shared/**/obj/

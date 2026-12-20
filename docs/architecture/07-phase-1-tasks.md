@@ -68,12 +68,12 @@ Owner: lead-architect with the human | Rules: none | High-risk: no | Depends on:
 - [x] CLAUDE.md changes (stack table, packages) are made or declined by the human
 
 #### P1-02 Monorepo scaffold
-Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-01, Q4 | Status: approved
-- [ ] Folders match 05; `pnpm install` works on a clean clone
-- [ ] `pnpm lint`, `typecheck` and `test` run across all packages and pass
-- [ ] TypeScript `strict` is on; C# has nullable on and warnings as errors
-- [ ] A forbidden import (for example web importing `domain`) fails lint
-- [ ] `.gitignore` covers `.env` files, keys and build output
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-01, Q4 | Status: built and reviewed (2026-12-20), not yet merged
+- [x] Folders match 05; `pnpm install` works on a clean clone
+- [x] `pnpm lint`, `typecheck` and `test` run across all packages and pass
+- [x] TypeScript `strict` is on; C# has nullable on and warnings as errors
+- [x] A forbidden import (for example web importing `domain`) fails lint
+- [x] `.gitignore` covers `.env` files, keys and build output
 
 #### P1-03 Local development stack
 Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02 | Status: approved

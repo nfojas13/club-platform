@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "globalDependencies": ["eslint.config.mjs", "tools/eslint/*.mjs", "tools/tsconfig/*.json"],
+  "tasks": {
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "lint": { "dependsOn": ["^build"] },
+    "typecheck": { "dependsOn": ["^build"] },
+    "test": { "dependsOn": ["^build"] },
+    // Reads every package.json, which the cache key for this package does not cover.
+    "@club/eslint#test": { "dependsOn": ["^build"], "cache": false }
+  }
+}

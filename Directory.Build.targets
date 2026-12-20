@@ -1,0 +1,31 @@
+<Project>
+  <!-- Directory.Build.props sets these. This check stops a project or nested props file undoing it. -->
+  <Target Name="CheckCompilerRules" BeforeTargets="BeforeBuild;CoreCompile">
+    <Error
+      Condition="'$(Nullable)' != 'enable' or '$(TreatWarningsAsErrors)' != 'true'"
+      Text="$(MSBuildProjectName) must keep Nullable=enable and TreatWarningsAsErrors=true (found '$(Nullable)' and '$(TreatWarningsAsErrors)')." />
+  </Target>
+
+  <!-- "Apps never import from other apps" (docs/architecture/05-monorepo-structure.md), for C#. -->
+  <Target
+    Name="CheckAppBoundaries"
+    BeforeTargets="ResolveProjectReferences"
+    Condition="'@(ProjectReference)' != ''">
+    <PropertyGroup>
+      <_AppPattern>^apps[\\/][^\\/]+</_AppPattern>
+      <_OwnPath>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectFullPath)'))</_OwnPath>
+      <_OwnApp>$([System.Text.RegularExpressions.Regex]::Match('$(_OwnPath)', '$(_AppPattern)'))</_OwnApp>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CheckedReference Include="@(ProjectReference->'%(FullPath)')">
+        <RepoPath>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '%(FullPath)'))</RepoPath>
+      </_CheckedReference>
+      <_CheckedReference>
+        <App>$([System.Text.RegularExpressions.Regex]::Match('%(RepoPath)', '$(_AppPattern)'))</App>
+      </_CheckedReference>
+    </ItemGroup>
+    <Error
+      Condition="'%(_CheckedReference.App)' != '' and '%(_CheckedReference.App)' != '$(_OwnApp)'"
+      Text="$(MSBuildProjectName) may not reference another app: %(_CheckedReference.RepoPath)" />
+  </Target>
+</Project>

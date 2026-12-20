@@ -17,8 +17,8 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 │  │  └─ test/                integration tests
 │  ├─ manager-web/            React + Vite PWA: src/{app,features,components}
 │  ├─ manager-mobile/         Expo: app/ (routes), src/{features,components,platform}
-│  ├─ client-shell/           ClientShell.sln: Service, UI, Ipc, Core, tests
-│  ├─ companion/              Companion.sln: Service, Drivers, LocalUi, tests
+│  ├─ client-shell/           ClientShell.slnx: Service, UI, Ipc, Core, tests
+│  ├─ companion/              Companion.slnx: Service, Drivers, LocalUi, tests
 │  └─ webhook-relay/          (Phase 4, proposed) small cloud forwarder
 ├─ packages/
 │  ├─ contracts/              OpenAPI, event schemas, generated TS and C# types
@@ -36,8 +36,11 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 ├─ docs/                      spec, plan, architecture, adr
 ├─ .github/workflows/         CI (if GitHub is chosen, Q5 in 08)
 ├─ pnpm-workspace.yaml  turbo.json  package.json  .editorconfig  .env.example
-└─ Directory.Build.props      C#: nullable on, warnings as errors
+├─ Directory.Build.props      C#: nullable on, warnings as errors
+└─ Directory.Build.targets    C#: fails the build if a project turns those off or references another app
 ```
+
+C# solutions use `.slnx`, the default format of the .NET 10 SDK.
 
 ## Changes compared with CLAUDE.md (need approval)
 
@@ -62,10 +65,13 @@ flowchart TD
   client["apps/client-shell"] --> winshared
   companion["apps/companion"] --> winshared
   sim["tools/simulator"] --> contracts
+  e2e["e2e"] --> contracts
 ```
 
 - `domain` imports nothing that does I/O, reads the clock or uses randomness; the caller passes these in.
 - Web and mobile must **not** import `domain`: the UI shows what the server calculated.
+- Web and mobile get contract types only through what `api-client` or `ui-shared` re-export, never from
+  `contracts` directly.
 - `ui-shared` contains no DOM or React Native imports.
 - Apps never import from other apps. Server modules import each other only through their public index.
 

@@ -116,7 +116,8 @@ workspace. All six tools were installed on 2026-12-20.
 | Expo / React Native | 58.1.4 / 0.89.1 | npm registry | Use the React Native version that Expo selects |
 | Drizzle ORM | 0.45.4 | npm registry | 1.0 is still a release candidate; recheck at P1-07 |
 | pg-boss / Turborepo | 12.43.0 / 2.11.17 | npm registry | |
-| TypeScript / Vitest / Playwright | 7.1.2 / 5.1.2 / 1.66.1 | npm registry | Check lint and NestJS tooling against TypeScript 7 in P1-02 |
+| TypeScript | 6.0.3 | npm registry | Not 7.1.2: typescript-eslint 8.76.0 needs a version below 6.1.0. Revisit when it supports 7 |
+| Vitest / Playwright | 5.1.2 / 1.66.1 | npm registry | Vitest 5 needs Vite as a peer, so Vite 8.4.4 is also a root development dependency |
 
 **Docker Desktop on this development machine**
 - It is free for businesses with fewer than 250 employees **and** less than $10 million yearly revenue;
