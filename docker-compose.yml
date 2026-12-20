@@ -1,0 +1,6 @@
+# Local development stack, so that `docker compose up -d` works from the repository root.
+# The services are in infra/compose; see infra/compose/README.md.
+name: club-platform
+
+include:
+  - infra/compose/docker-compose.yml

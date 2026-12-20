@@ -1,0 +1,88 @@
+# Run this from the repository root, where .env is. See README.md in this folder.
+# Every port is published on 127.0.0.1, so nothing here is reachable from the club's network.
+services:
+  postgres:
+    image: postgres:18.7-trixie
+    # Without this PostgreSQL is process 1 and adopts leftovers of `docker compose exec`; if one is
+    # killed, it takes that for a crash and drops every connection.
+    init: true
+    environment:
+      # "postgres" is a superuser, for administration only. P1-07 adds the separate migration and
+      # application roles; the server must never connect as this user.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?copy .env.example to .env and fill it in}
+      POSTGRES_DB: club_platform
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      # From version 18 the image keeps its data in /var/lib/postgresql/18/docker and expects the
+      # volume here, not at the older /var/lib/postgresql/data.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP on purpose: first-time setup runs a temporary server that only answers on the
+      # socket, and a socket check would report healthy too early.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'club_platform']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
+  redis:
+    image: redis:8.12.2-trixie
+    # No persistence and no volume: Redis holds only data that can be rebuilt (ADR 0002). Starting
+    # empty every time makes code that wrongly relies on Redis fail here instead of in a club.
+    command:
+      - redis-server
+      - --save
+      - ''
+      - --appendonly
+      - 'no'
+      - --requirepass
+      - ${REDIS_PASSWORD:?copy .env.example to .env and fill it in}
+    environment:
+      # Read by redis-cli, so the health check does not need the password on its command line.
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+    healthcheck:
+      # redis-cli exits with 0 even when the login is refused, so look for the reply itself.
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+  proxy:
+    image: caddy:2.11.9-alpine
+    environment:
+      API_PORT: ${API_PORT:-3000}
+    ports:
+      - '127.0.0.1:${PROXY_HTTPS_PORT:-8443}:443'
+    extra_hosts:
+      # Docker Desktop provides this name itself; Docker on Linux needs this line.
+      - host.docker.internal:host-gateway
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds the local certificate authority, so it stays the same until a reset.
+      - proxy_data:/data
+    healthcheck:
+      # Goes through TLS but not to the API, so the proxy is healthy without the API.
+      test:
+        - CMD
+        - wget
+        - --no-check-certificate
+        - -q
+        - -O
+        - /dev/null
+        - https://localhost/__proxy/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  postgres_data:
+  proxy_data:

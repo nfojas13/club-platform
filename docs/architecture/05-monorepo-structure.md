@@ -35,6 +35,7 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 │  └─ backup/                 backup and restore scripts
 ├─ docs/                      spec, plan, architecture, adr
 ├─ .github/workflows/         CI (if GitHub is chosen, Q5 in 08)
+├─ docker-compose.yml         includes infra/compose, so `docker compose up -d` works here
 ├─ pnpm-workspace.yaml  turbo.json  package.json  .editorconfig  .env.example
 ├─ Directory.Build.props      C#: nullable on, warnings as errors
 └─ Directory.Build.targets    C#: fails the build if a project turns those off or references another app

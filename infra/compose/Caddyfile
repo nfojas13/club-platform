@@ -1,0 +1,31 @@
+# TLS for local development only. Certificates come from Caddy's own local authority.
+{
+	# Do not add that authority to the container's trust store; nothing in there needs it.
+	skip_install_trust
+	# HTTPS only: no plain HTTP listener that redirects.
+	auto_https disable_redirects
+	# No HTTP/3: it would be announced on port 443, which is not the port published on this machine.
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://localhost {
+	tls internal
+
+	handle /__proxy/health {
+		respond "ok" 200
+	}
+
+	# The API runs on this machine, outside Docker. This also carries WebSocket connections.
+	handle {
+		reverse_proxy host.docker.internal:{$API_PORT}
+	}
+
+	# Reached when the API does not answer. It is for developers, so it is not translated;
+	# applications translate the code.
+	handle_errors 502 504 {
+		header Content-Type application/problem+json
+		respond `{"type":"about:blank","title":"The proxy is running, but the API is not answering","status":{err.status_code},"code":"api_unreachable"}`
+	}
+}
