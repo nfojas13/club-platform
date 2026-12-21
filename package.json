@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "db:bootstrap-roles": "turbo run build --filter=@club/server && pnpm --filter @club/server db:bootstrap-roles",
     "db:migrate": "turbo run build --filter=@club/server && pnpm --filter @club/server db:migrate",
+    "db:check": "turbo run build --filter=@club/server && pnpm --filter @club/server db:check",
     "test:integration": "turbo run build --filter=@club/server^... && pnpm --filter @club/server test:integration",
     "stack:up": "docker compose --env-file .env --env-file .env.admin up -d --wait",
     "stack:down": "docker compose --env-file .env --env-file .env.admin down"

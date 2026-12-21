@@ -31,7 +31,9 @@ current status and can be recalculated from them. Shifts work the same way: open
 `shift_closings` row exists.
 
 Enforcement has two layers: the app's database role is granted only `SELECT, INSERT` on [F] tables,
-and a trigger raises an error on `UPDATE`, `DELETE` and `TRUNCATE`. Migrations run under another role.
+and triggers (`ENABLE ALWAYS`, so also in replica mode) raise an error on `UPDATE`, `DELETE` and `TRUNCATE`, even for
+the table owner. Migrations run under another role. A table becomes [F] by calling `club_append_only()` in its migration
+(ADR 0018), and the server refuses to start if a registered [F] table lost its triggers.
 
 **Provenance columns.** Every money [F] row includes: `branch_id`, `shift_id`, `register_id`,
 `actor_type` (operator / customer / system), `operator_id` (nullable), `device_id` (nullable), `app`
@@ -71,6 +73,7 @@ erDiagram
   branches |o--o{ operator_assignments : limits
   permission_sets ||--o{ permission_set_items : contains
   operators ||--o{ operator_sessions : signs_in
+  operator_sessions ||--o{ operator_session_retired_tokens : rotated_from
   outbox_events ||--|{ outbox_deliveries : fans_out
   organization {
     uuid id PK
@@ -95,6 +98,7 @@ erDiagram
     text pin_hash "nullable"
     text status "active or disabled"
     bool must_change_password
+    timestamptz must_change_by "nullable, temporary password expiry"
     int auth_version "bump drops cached access"
     int version
   }
@@ -115,18 +119,27 @@ erDiagram
     uuid branch_id FK "null means all branches"
   }
   operator_sessions {
-    uuid id PK
+    uuid id PK "the refresh-token family and the JWT sid"
     uuid operator_id FK
-    uuid family_id
-    text refresh_token_hash UK
-    uuid replaced_by_id "nullable"
-    text app
-    text device_label
-    timestamptz expires_at
+    text app "manager_web or manager_mobile"
+    text device_label "nullable"
+    text refresh_token_hash UK "current token only"
+    timestamptz created_at
+    timestamptz last_used_at
+    timestamptz expires_at "min(last use + 7 days, absolute)"
+    timestamptz absolute_expires_at "created_at + 30 days"
     timestamptz revoked_at "nullable"
+    text revoked_reason "nullable"
+    int password_change_failures
+  }
+  operator_session_retired_tokens {
+    text token_hash PK "a replaced refresh token"
+    uuid session_id FK
+    timestamptz retired_at
   }
   login_attempts {
     bigint id PK
+    text kind "login or password_change"
     text identifier_hash
     inet ip
     bool succeeded
@@ -141,6 +154,7 @@ erDiagram
     uuid entity_id
     uuid branch_id "nullable"
     text app
+    uuid device_id "nullable, FK added in Phase 2"
     jsonb changes "secrets removed"
     text reason "nullable"
     timestamptz occurred_at
@@ -148,7 +162,7 @@ erDiagram
   idempotency_keys {
     text scope PK "actor type and id"
     text key PK
-    text request_hash
+    text request_hash "HMAC-SHA-256, hex"
     int response_status
     jsonb response_body
     timestamptz created_at
@@ -173,7 +187,7 @@ erDiagram
     uuid id PK
     uuid branch_id "null means organization"
     text key
-    jsonb value
+    jsonb value "null for a secret"
     bytea encrypted_value "secrets only"
     int version
   }
@@ -183,15 +197,57 @@ Notes
 - `organization` holds exactly one row (unique index on a constant).
 - `operator_assignments`: unique on (operator, set, branch) with nulls treated as equal. An operator's
   allowed branches are the branches in their assignments. The last active owner cannot be removed.
-- `audit_log` is [F]; `operator_sessions` and `outbox_deliveries` are [W].
-- `operator_sessions` also needs `created_at`, `last_used_at` and `absolute_expires_at` (not drawn above): the
-  row is the refresh-token family, its `id` is the JWT `sid`, and the contract (P1-05) returns them.
-  `operators` also needs `must_change_by` (expiry of a temporary password). `refresh_token_hash` is the
-  SHA-256 of a 256-bit random token. `login_attempts.identifier_hash` is a keyed HMAC of the normalized username.
+- `audit_log` is [F]; `operator_sessions` and `outbox_deliveries` are [W]. `outbox_events` and
+  `operator_session_retired_tokens` are only added to (no UPDATE right), without an append-only trigger, so that a later
+  retention job can purge them.
+- **Session model** ([ADR 0018](../adr/0018-foundation-schema-decisions.md)): `operator_sessions` holds one row
+  per refresh-token **family**. Its `id` is the JWT `sid` and never changes. `refresh_token_hash` (SHA-256 of a
+  256-bit random token, hex) is the current token only. A rotation is one conditional `UPDATE ... WHERE
+  refresh_token_hash = $old AND revoked_at IS NULL AND expires_at > now()` that sets the new hash and
+  `last_used_at`/`expires_at`; a trigger files the old hash in `operator_session_retired_tokens` in the same transaction
+  (the service never inserts there). A token that is not
+  current but is retired means reuse: the family is revoked (`revoked_reason = 'refresh_reuse_detected'`). An unknown
+  hash is an ordinary 401. `expires_at` = min(`last_used_at` + 7 days, `absolute_expires_at`); `absolute_expires_at`
+  = `created_at` + 30 days and never changes. `GET /auth/sessions` lists the rows of the operator that are not revoked
+  and not expired: one entry per family. `password_change_failures` counts wrong current passwords of this session.
+- `operators` also needs `must_change_by` (expiry of a temporary password, only while `must_change_password`).
+  `login_attempts.identifier_hash` is a keyed HMAC-SHA-256 (hex) of the normalized username; `kind = 'password_change'`
+  rows count wrong current passwords per operator (identifier = HMAC of the operator id). `idempotency_keys.request_hash`
+  is an HMAC-SHA-256 (hex), never a plain hash; its `scope` is the caller, the method and the concrete path (for example
+  `operator:<id>:POST:/api/v1/operators`). Constraints the diagram cannot show: `settings_scope_key_key` is
+  `UNIQUE NULLS NOT DISTINCT (branch_id, key)`; `operator_session_retired_tokens_session_idx` serves the cascade and the
+  family lookup.
+- `permission_sets` holds one system row, `owner`, inserted by the migration with no items: the Owner set is every key
+  of the catalogue, computed when needed. A row with `system_key` cannot be updated or deleted (trigger).
+- Case-insensitive uniqueness uses unique indexes on `lower(...)`: `operators.username`, `branches.code`,
+  `permission_sets.name`. `organization.id` and `currency`, `branches.code`, `operators.id` and the identity columns of
+  sessions and settings cannot be changed (trigger).
 - Indexes: `operator_sessions(operator_id) WHERE revoked_at IS NULL`;
   `login_attempts(identifier_hash, attempted_at)` and `(ip, attempted_at)`;
-  `audit_log(entity_type, entity_id, occurred_at)`, `(actor_id, occurred_at)`, `(branch_id, occurred_at)`;
-  `outbox_deliveries(consumer, next_attempt_at) WHERE status = 'pending'`.
+  `audit_log(entity_type, entity_id, occurred_at)`, `(actor_id, occurred_at)`, `(branch_id, occurred_at)`, and
+  `(occurred_at DESC, id DESC)` for the unfiltered list;
+  `outbox_deliveries(consumer, next_attempt_at) WHERE status = 'pending'`;
+  `idempotency_keys(created_at)` for the 24 hour purge; `operator_assignments(permission_set_id)` and
+  `(branch_id) WHERE branch_id IS NOT NULL` for the "in use" checks.
+- **Rights of the application role** (exact; nothing gets TRUNCATE, TRIGGER or REFERENCES):
+
+  | Table | SELECT | INSERT | UPDATE | DELETE |
+  |---|---|---|---|---|
+  | organization, branches, operators, operator_sessions, outbox_deliveries | yes | yes | yes | no |
+  | permission_sets, settings | yes | yes | yes | yes |
+  | permission_set_items, operator_assignments | yes | yes | no | yes |
+  | login_attempts, idempotency_keys, audit_log [F], outbox_events | yes | yes | no | no |
+  | operator_session_retired_tokens (written by a trigger) | yes | no | no | no |
+
+  `login_attempts` (90 days) and `idempotency_keys` (24 hours) are purged only through `purge_login_attempts()` and
+  `purge_idempotency_keys()`, which never delete newer rows. Routine and anonymous events (failed logins, repeated reuse
+  of a revoked family) go to `login_attempts`; only state transitions are audited (ADR 0018, audit volume).
+- **The append-only guard**: `club_append_only('public.table')` (migration 0002) adds a row trigger for
+  UPDATE and DELETE and a statement trigger for TRUNCATE, both `ENABLE ALWAYS`, and takes UPDATE, DELETE, TRUNCATE,
+  TRIGGER and REFERENCES from every role except the owner. The owner is stopped by the trigger. Details and the
+  pattern for later migrations: [server README](../../apps/server/README.md) and ADR 0018.
+- **Migration 0004 additions** (ADR 0018, "Second hardening round"): `audit_log.changes` is checked at every depth for secret-looking keys and string values (`audit_log_changes_keys_v2_check`); a `settings` key whose last segment names a secret needs `encrypted_value` unless it ends in `_ttl`, `_ttl_seconds`, `_days`, `_seconds`, `_minutes`, `_enabled` or `_count`; no session can be created for a disabled operator, and a refresh token hash that was retired cannot be set again; names also refuse soft hyphens, invisible operators, Hangul fillers, variation selectors, tag characters and two white-space characters in a row; the idempotency body cap counts `octet_length(response_body::text)`. The start-up check verifies the 12 security triggers (ENABLE ALWAYS) and 14 functions (source hash, definer flag, `search_path`) and the key CHECK.
+- **Migration 0005 additions** (ADR 0018, "Third hardening round"): a session insert locks the operator row `FOR SHARE`, so a concurrent disable cannot leave a live session; `audit_log.changes` uses `club_audit_changes_ok_3` (keys that name a secret but are allowed by their last word hold only boolean, number, null or a timestamp; more secret value shapes); `settings` keys are tested in every segment; the start-up check also verifies trigger fingerprints (17 triggers), CHECK definition hashes, the SECURITY DEFINER allow-list and the EXECUTE rights of the application role.
 - `document_counters(branch_id, kind, next_value)` arrives in Phase 3.
 
 ## 4. Places, devices and sessions (Phase 2)

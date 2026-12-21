@@ -30,7 +30,9 @@ export class DatabaseStartupError extends Error {
       | 'migrations_unapplied'
       | 'migrations_checksum_mismatch'
       | 'migrations_database_ahead'
-      | 'migrations_invalid',
+      | 'migrations_invalid'
+      | 'append_only_unprotected'
+      | 'security_guards_unprotected',
     message: string,
   ) {
     super(message);

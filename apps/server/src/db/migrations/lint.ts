@@ -9,6 +9,16 @@
  * When the scanner is not sure (anything left open) the file is refused.
  */
 
+import {
+  ALLOWED_TRIGGER_NAMES,
+  APPEND_ONLY_REGISTRY,
+  GRANT_PROTECTED_TABLES,
+  GUARD_FUNCTION_NAMES,
+  SECURITY_DEFINER_ALLOWED,
+  SUPERSEDED_CONSTRAINTS,
+  TRIGGER_PROTECTED_TABLES,
+} from '../guards.js';
+
 const WORD = /[A-Za-z0-9_$\u0080-\uffff]/;
 const TAG = /^\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$/;
 
@@ -174,6 +184,128 @@ const STATEMENT_RULES: readonly (readonly [(text: string) => boolean, string])[]
   ],
 ];
 
+/**
+ * The [F] tables (the registry in src/db/guards.ts), the guard functions and the security triggers
+ * are not to be weakened by a later migration. This is a review aid, not a barrier: the lint cannot
+ * see inside a DO block or a function body, and the migration role could skip it. The start-up check
+ * (src/db/startup-check.ts) is the barrier. For a statement that names a registered table it refuses:
+ * UPDATE, DELETE, TRUNCATE, MERGE, GRANT, REVOKE, DROP, CREATE RULE, CREATE TRIGGER, CREATE POLICY,
+ * INHERITS, PARTITION OF, ON CONFLICT DO UPDATE, WITH and EXPLAIN statements that contain a
+ * DELETE, UPDATE, TRUNCATE or MERGE, and any ALTER TABLE in which one of the comma-separated actions
+ * is not an ADD (except the DROP of a superseded CHECK listed in SUPERSEDED_CONSTRAINTS; so no DISABLE or ENABLE TRIGGER, ENABLE or DISABLE ROW LEVEL SECURITY, ALTER COLUMN
+ * TYPE, DROP COLUMN, RENAME, OWNER, INHERIT or SET). A mention that comes only after REFERENCES (a
+ * foreign key of another table) is not a mention. GRANT and REVOKE are also refused on
+ * operator_session_retired_tokens. For every guard function (GUARD_FUNCTION_NAMES) it refuses CREATE
+ * OR REPLACE, DROP and ALTER: a stricter rule is a new function plus a new trigger or CHECK. For the
+ * tables with security triggers (TRIGGER_PROTECTED_TABLES) it refuses DROP TRIGGER and DISABLE or
+ * ENABLE TRIGGER, except ENABLE ALWAYS TRIGGER. `SELECT club_append_only('public.t')` and
+ * `club_app_privileges` calls hold the name in a string, which is not scanned.
+ */
+const GUARD_FUNCTIONS = new RegExp(`\\b(${GUARD_FUNCTION_NAMES.join('|')})\\b`);
+
+/** The actions of an ALTER TABLE, split at the commas that are not inside brackets. */
+function alterActions(rest: string): string[] {
+  const actions: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of rest) {
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth -= 1;
+    if (ch === ',' && depth === 0) {
+      actions.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  actions.push(current.trim());
+  return actions;
+}
+
+/** An ADD, or the DROP of a CHECK that a later migration replaced (SUPERSEDED_CONSTRAINTS). */
+function allowedAlterAction(action: string): boolean {
+  if (/^add\b/.test(action)) return true;
+  const drop = /^drop\s+constraint\s+(?:if\s+exists\s+)?(\w+)$/.exec(action);
+  return drop?.[1] !== undefined && SUPERSEDED_CONSTRAINTS.includes(drop[1]);
+}
+
+function mentions(text: string, table: string): boolean {
+  return new RegExp(`\\b${table}\\b`).test(text);
+}
+
+/** A registered table keeps the original wording. */
+function describe(table: string, text: string): string {
+  const registered = APPEND_ONLY_REGISTRY.some((entry) => entry.tables.includes(table));
+  return registered ? `changes the append-only table ${table}` : text;
+}
+
+function protectedTableProblem(raw: string): string | undefined {
+  if (
+    /^(create\s+or\s+replace|drop|alter)\s+(function|procedure|routine)\b/.test(raw) &&
+    GUARD_FUNCTIONS.test(raw)
+  ) {
+    return 'changes a guard function (append-only and security guards are replaced only by a new function)';
+  }
+  const created = /^create\s+(?:or\s+replace\s+)?(?:function|procedure)\s+(?:\w+\.)?(\w+)/.exec(
+    raw,
+  );
+  if (created?.[1] !== undefined && /\bsecurity\s+definer\b/.test(raw)) {
+    if (!SECURITY_DEFINER_ALLOWED.includes(created[1])) {
+      return `creates the SECURITY DEFINER function ${created[1]}, which is not in the allow-list (src/db/guards.ts)`;
+    }
+  }
+  if (
+    /^alter\s+(function|procedure|routine)\b/.test(raw) &&
+    /\b(owner\s+to|security\s+definer)\b/.test(raw)
+  ) {
+    return 'changes the owner or the SECURITY DEFINER setting of a function';
+  }
+  const newTrigger = /^create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+(\w+)/.exec(raw);
+  if (newTrigger?.[1] !== undefined && !ALLOWED_TRIGGER_NAMES.includes(newTrigger[1])) {
+    const onProtected = TRIGGER_PROTECTED_TABLES.find((table) =>
+      new RegExp(`\\bon\\s+(?:public\\.)?${table}\\b`).test(raw),
+    );
+    if (onProtected !== undefined) {
+      return describe(
+        onProtected,
+        `creates the trigger ${newTrigger[1]} on ${onProtected}, which is not in the allow-list (src/db/guards.ts)`,
+      );
+    }
+  }
+  // A foreign key of another table that points at a protected table is not a change to it.
+  const text = raw.replace(/\breferences\s+(public\.)?\w+(\s*\([^)]*\))?/g, 'references');
+  const grantTable = GRANT_PROTECTED_TABLES.find((table) => mentions(text, table));
+  if (grantTable !== undefined && /^(grant|revoke)\b/.test(text)) {
+    return describe(grantTable, `changes the rights on ${grantTable}`);
+  }
+  const triggerTable = TRIGGER_PROTECTED_TABLES.find((table) => mentions(text, table));
+  if (
+    triggerTable !== undefined &&
+    (/^drop\s+trigger\b/.test(text) ||
+      (/^alter\s+table\b/.test(text) &&
+        /\b(disable\s+trigger|enable\s+(replica\s+)?trigger|enable\s+replica\b)/.test(text)))
+  ) {
+    return describe(triggerTable, `drops or switches off a trigger on ${triggerTable}`);
+  }
+  const mentioned = APPEND_ONLY_REGISTRY.flatMap((entry) => entry.tables).find((table) =>
+    mentions(text, table),
+  );
+  if (mentioned === undefined) return undefined;
+  const alter = new RegExp(
+    `^alter\\s+table\\s+(if\\s+exists\\s+)?(only\\s+)?(public\\.)?${mentioned}\\s+(.*)$`,
+  ).exec(text);
+  const refused =
+    /^(update|delete|truncate|merge|grant|revoke|drop)\b/.test(text) ||
+    /^create\s+(or\s+replace\s+)?(rule|trigger|constraint\s+trigger|policy)\b/.test(text) ||
+    /\b(inherits|partition\s+of)\b/.test(text) ||
+    /\bdo\s+update\b/.test(text) ||
+    (/^(with|explain)\b/.test(text) && /\b(delete|update|truncate|merge)\b/.test(text)) ||
+    (/^alter\b/.test(text) &&
+      (alter === null ||
+        !alterActions(alter[4] ?? '').every((action) => allowedAlterAction(action))));
+  return refused ? `changes the append-only table ${mentioned}` : undefined;
+}
+
 /** Returns what is wrong with the file as a fixed text, or undefined when it is acceptable. */
 export function lintMigration(sql: string): string | undefined {
   if (sql.includes('\r')) return 'contains a carriage return (CR); use LF line endings';
@@ -201,6 +333,8 @@ export function lintMigration(sql: string): string | undefined {
     for (const [pattern, what] of FORBIDDEN) {
       if (pattern.test(text)) return `uses ${what} (statement ${index + 1})`;
     }
+    const protectedProblem = protectedTableProblem(text);
+    if (protectedProblem !== undefined) return `${protectedProblem} (statement ${index + 1})`;
     for (const [test, what] of STATEMENT_RULES) {
       if (test(text)) return `uses ${what} (statement ${index + 1})`;
     }

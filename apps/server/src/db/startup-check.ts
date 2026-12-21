@@ -1,5 +1,15 @@
 import { MIGRATIONS_TABLE } from './constants.js';
 import { DatabaseStartupError } from './errors.js';
+import {
+  APPEND_ONLY_GUARD_FUNCTION,
+  APPEND_ONLY_GUARD_SOURCE_SHA256,
+  APPEND_ONLY_REGISTRY,
+  SECURITY_DEFINER_ALLOWED,
+  SECURITY_CHECKS,
+  SECURITY_FUNCTIONS,
+  SECURITY_MIGRATION,
+  SECURITY_TRIGGERS,
+} from './guards.js';
 import type { MigrationFile } from './migrations/files.js';
 import { assessMigrations } from './migrations/plan.js';
 import { readAppliedMigrations, sqlStateOf } from './migrations/runner.js';
@@ -31,6 +41,108 @@ SELECT (SELECT bool_or(has_any_column_privilege(current_user, 'public.${MIGRATIO
            FROM unnest(ARRAY['DELETE','TRUNCATE','TRIGGER']) AS p) AS can_change,
        (SELECT c.relowner = r.oid FROM pg_class c, pg_roles r
         WHERE c.oid = 'public.${MIGRATIONS_TABLE}'::regclass AND r.rolname = current_user) AS owns_it`;
+
+/**
+ * For each registered [F] table, as the application role. tgtype bits: 1 row, 2 before, 8 delete,
+ * 16 update, 32 truncate. A missing table is reported like a missing trigger.
+ *  - rows_guarded, truncate_guarded: a trigger of the guard function for UPDATE/DELETE per row and for
+ *    TRUNCATE per statement, both ENABLE ALWAYS (tgenabled 'A'), without a WHEN condition or column list.
+ *  - trigger_count: the table has no other trigger (one could change or skip the guard's effect).
+ *  - function_ok: the guard function is plpgsql, not SECURITY DEFINER, with search_path pg_catalog only,
+ *    and its source text is the one of migration 0002 (compared by SHA-256, $2).
+ *  - plain_table: an ordinary table (not a view, partitioned table or partition), with no rewrite rule
+ *    (a rule could turn a DELETE into something else) and no inheritance parent or child.
+ *  - can_change: this role holds UPDATE, DELETE, TRUNCATE, TRIGGER or REFERENCES.
+ */
+const APPEND_ONLY_QUERY = `
+SELECT t.name AS table_name,
+       coalesce((SELECT bool_or((g.tgtype & 27) = 27) FROM pg_trigger g
+                 WHERE g.tgrelid = c.oid AND NOT g.tgisinternal AND g.tgenabled = 'A'
+                   AND g.tgqual IS NULL AND g.tgattr::text = ''
+                   AND g.tgfoid = to_regproc('${APPEND_ONLY_GUARD_FUNCTION}')), false) AS rows_guarded,
+       coalesce((SELECT bool_or((g.tgtype & 35) = 34) FROM pg_trigger g
+                 WHERE g.tgrelid = c.oid AND NOT g.tgisinternal AND g.tgenabled = 'A'
+                   AND g.tgqual IS NULL AND g.tgattr::text = ''
+                   AND g.tgfoid = to_regproc('${APPEND_ONLY_GUARD_FUNCTION}')), false) AS truncate_guarded,
+       (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid = c.oid AND NOT g.tgisinternal) AS trigger_count,
+       coalesce((SELECT NOT p.prosecdef AND l.lanname = 'plpgsql'
+                        AND p.proconfig = ARRAY['search_path=pg_catalog']::text[]
+                        AND encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex') = $2
+                 FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+                 WHERE p.oid = to_regproc('${APPEND_ONLY_GUARD_FUNCTION}')), false) AS function_ok,
+       coalesce(c.relkind = 'r' AND NOT c.relispartition
+                AND NOT EXISTS (SELECT 1 FROM pg_rewrite r WHERE r.ev_class = c.oid)
+                AND NOT EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = c.oid OR i.inhparent = c.oid), false) AS plain_table,
+       c.oid IS NOT NULL AND (
+         has_any_column_privilege(current_user, c.oid, 'UPDATE')
+         OR has_any_column_privilege(current_user, c.oid, 'REFERENCES')
+         OR has_table_privilege(current_user, c.oid, 'DELETE')
+         OR has_table_privilege(current_user, c.oid, 'TRUNCATE')
+         OR has_table_privilege(current_user, c.oid, 'TRIGGER')) AS can_change
+FROM unnest($1::text[]) AS t(name)
+LEFT JOIN pg_class c ON c.oid = to_regclass(format('public.%I', t.name))`;
+
+/**
+ * The security triggers, functions and CHECKs of migrations 0002-0005 (src/db/guards.ts). One row per
+ * expected item with ok = true or false; items are strings joined with '|'.
+ *  - trigger: table|name|function|fingerprint: exists, calls the function, ENABLE ALWAYS, and the
+ *    fingerprint (tgtype, WHEN expression, UPDATE OF columns, arguments) is the recorded one.
+ *  - function: name|sha256|definer|language|exec: source hash, SECURITY DEFINER or not, language,
+ *    search_path exactly pg_catalog, and whether the application role (current_user) may execute it.
+ *  - check: table|name|sha256: exists, validated, and the definition (without 'public.') has the hash.
+ *  - definer: a SECURITY DEFINER function of any schema outside the system ones that is not in the
+ *    allow-list ($4). Always a failing row.
+ *  - execute: a function of the public schema that the application role (current_user) may execute
+ *    although it is not one of the registered functions ($5; the registered ones are checked above).
+ *    Always a failing row.
+ * Not covered: the text of other CHECKs, columns, grants on tables, and what happens inside a DO block
+ * run by the migration role (see ADR 0018, residual risks).
+ */
+const SECURITY_QUERY = `
+SELECT 'trigger' AS kind, e.item,
+       EXISTS (SELECT 1 FROM pg_trigger g
+               WHERE g.tgrelid = to_regclass(format('public.%I', split_part(e.item, '|', 1)))
+                 AND g.tgname = split_part(e.item, '|', 2) AND NOT g.tgisinternal AND g.tgenabled = 'A'
+                 AND g.tgfoid = to_regproc(format('public.%I', split_part(e.item, '|', 3)))
+                 AND encode(sha256(convert_to(concat_ws('|', g.tgtype::text,
+                       coalesce(substring(pg_get_triggerdef(g.oid) from ' WHEN (.*) EXECUTE '), ''), g.tgattr::text,
+                       encode(g.tgargs, 'hex')), 'UTF8')), 'hex') = split_part(e.item, '|', 4)) AS ok
+FROM unnest($1::text[]) AS e(item)
+UNION ALL
+SELECT 'function', e.item,
+       coalesce((SELECT p.prosecdef = (split_part(e.item, '|', 3) = 'definer')
+                        AND l.lanname = split_part(e.item, '|', 4)
+                        AND p.proconfig = ARRAY['search_path=pg_catalog']::text[]
+                        AND encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex') = split_part(e.item, '|', 2)
+                        AND has_function_privilege(current_user, p.oid, 'EXECUTE') = (split_part(e.item, '|', 5) = 'exec')
+                 FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+                 WHERE p.oid = to_regproc(format('public.%I', split_part(e.item, '|', 1)))), false)
+FROM unnest($2::text[]) AS e(item)
+UNION ALL
+SELECT 'check', e.item,
+       coalesce((SELECT k.convalidated
+                        AND encode(sha256(convert_to(replace(pg_get_constraintdef(k.oid), 'public.', ''), 'UTF8')), 'hex') = split_part(e.item, '|', 3)
+                 FROM pg_constraint k
+                 WHERE k.conrelid = to_regclass(format('public.%I', split_part(e.item, '|', 1)))
+                   AND k.conname = split_part(e.item, '|', 2) AND k.contype = 'c'), false)
+FROM unnest($3::text[]) AS e(item)
+UNION ALL
+SELECT 'definer', p.proname::text, false
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE p.prosecdef AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
+  AND NOT p.proname = ANY($4::text[])
+UNION ALL
+SELECT 'execute', p.proname::text, false
+FROM pg_proc p
+WHERE p.pronamespace = 'public'::regnamespace
+  AND has_function_privilege(current_user, p.oid, 'EXECUTE')
+  AND NOT p.proname = ANY($5::text[])`;
+
+const SECURITY_UNPROTECTED =
+  'A security trigger, function or constraint of the schema is missing, switched off or changed. Check the database against the migrations.';
+
+const APPEND_ONLY_UNPROTECTED =
+  'A table that must be append-only is not protected: a trigger is missing or disabled, or the database role of this server may change its rows. Check the database against the migrations.';
 
 const ROLE_UNSAFE =
   'The database role of this server may change the schema or has rights beyond the application role. It must not be a superuser, create databases or roles, create objects in the schema or the database, own anything, be a member of another role, have role settings (ALTER ROLE ... SET), or change the migrations table. Check DATABASE_URL and run the role set-up.';
@@ -91,6 +203,60 @@ export async function assertReadyForService(
         'migrations_unapplied',
         'The database has migrations that are not applied yet. Run the database migrations first.',
       );
+    }
+    const tables = APPEND_ONLY_REGISTRY.filter((entry) =>
+      files.some((f) => f.version === entry.migration.version && f.name === entry.migration.name),
+    ).flatMap((entry) => entry.tables);
+    if (tables.length > 0) {
+      const { rows } = await db.query(APPEND_ONLY_QUERY, [tables, APPEND_ONLY_GUARD_SOURCE_SHA256]);
+      const protectedTables = new Set(
+        rows
+          .filter(
+            (r) =>
+              r.rows_guarded === true &&
+              r.truncate_guarded === true &&
+              Number(r.trigger_count) === 2 &&
+              r.function_ok === true &&
+              r.plain_table === true &&
+              r.can_change === false,
+          )
+          .map((r) => r.table_name),
+      );
+      if (tables.some((table) => !protectedTables.has(table))) {
+        throw new DatabaseStartupError('append_only_unprotected', APPEND_ONLY_UNPROTECTED);
+      }
+    }
+    if (
+      files.some(
+        (f) => f.version === SECURITY_MIGRATION.version && f.name === SECURITY_MIGRATION.name,
+      )
+    ) {
+      const items = {
+        triggers: SECURITY_TRIGGERS.map((t) =>
+          [t.table, t.name, t.function, t.fingerprint].join('|'),
+        ),
+        functions: SECURITY_FUNCTIONS.map((f) =>
+          [
+            f.name,
+            f.sha256,
+            f.definer ? 'definer' : 'invoker',
+            f.language,
+            f.appExecute ? 'exec' : 'none',
+          ].join('|'),
+        ),
+        checks: SECURITY_CHECKS.map((k) => [k.table, k.name, k.sha256].join('|')),
+      };
+      const { rows } = await db.query(SECURITY_QUERY, [
+        items.triggers,
+        items.functions,
+        items.checks,
+        SECURITY_DEFINER_ALLOWED,
+        SECURITY_FUNCTIONS.map((f) => f.name),
+      ]);
+      const expected = items.triggers.length + items.functions.length + items.checks.length;
+      if (rows.length !== expected || rows.some((r) => r.ok !== true)) {
+        throw new DatabaseStartupError('security_guards_unprotected', SECURITY_UNPROTECTED);
+      }
     }
   } catch (err) {
     if (err instanceof DatabaseStartupError) throw err;
