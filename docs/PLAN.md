@@ -67,11 +67,11 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | St
 - [ ] Dependency audit and secret scanning run
 
 #### P1-07 Database access layer and migration runner
-Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-10 | Status: approved
-- [ ] `pnpm db:migrate` applies numbered SQL files once, in order, and refuses an edited one
-- [ ] Migrations use a separate role; the app role cannot change the schema
-- [ ] The transaction helper retries deadlocks and serialization failures, with a limit
-- [ ] The server refuses to start if migrations are missing
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-10 | Status: done (2026-12-21)
+- [x] `pnpm db:migrate` applies numbered SQL files once, in order, and refuses an edited one
+- [x] Migrations use a separate role; the app role cannot change the schema
+- [x] The transaction helper retries deadlocks and serialization failures, with a limit
+- [x] The server refuses to start if migrations are missing
 
 #### P1-08 Foundation migration and append-only guard
 Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: approved

@@ -170,10 +170,11 @@ most often get wrong:
 # install
 pnpm install
 # run everything locally
-docker compose up -d && pnpm dev
+pnpm stack:up && pnpm dev   # stack:up starts Docker with .env and .env.admin; plain "docker compose up" refuses
 # checks that CI runs
 pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e
 # database
+pnpm db:bootstrap-roles   # once per machine: creates the migration and app roles
 pnpm db:migrate
 pnpm db:seed          # demo club with zones, tariffs, products, members, season, tournament
 # Windows apps (run on Windows)
