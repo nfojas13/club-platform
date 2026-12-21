@@ -94,3 +94,75 @@ describe('assertReadyForService', () => {
     expect((error as Error).message).not.toContain('p4ssw0rd');
   });
 });
+
+describe('assertReadyForService: append-only tables', () => {
+  const foundation = parseMigrationFiles([
+    { filename: '0001_a.sql', sql: 'one' },
+    { filename: '0002_foundation.sql', sql: 'two' },
+  ]);
+  const appliedBoth = foundation.map((f) => ({
+    version: f.version,
+    name: f.name,
+    checksum: f.checksum,
+  }));
+  const protectedRow = {
+    table_name: 'audit_log',
+    rows_guarded: true,
+    truncate_guarded: true,
+    trigger_count: 2,
+    function_ok: true,
+    plain_table: true,
+    can_change: false,
+  };
+
+  function db(guardRows: Record<string, unknown>[]): Queryable {
+    return {
+      query: (text: string) => {
+        if (text.includes('pg_shdepend')) return Promise.resolve({ rows: [safeRole] });
+        if (text.includes('club_append_only_guard')) return Promise.resolve({ rows: guardRows });
+        if (text.includes('has_table_privilege')) {
+          return Promise.resolve({ rows: [safeMigrationsRights] });
+        }
+        return Promise.resolve({ rows: appliedBoth });
+      },
+    };
+  }
+
+  async function code(guardRows: Record<string, unknown>[]): Promise<string | undefined> {
+    try {
+      await assertReadyForService(db(guardRows), foundation);
+      return undefined;
+    } catch (err) {
+      expect(err).toBeInstanceOf(DatabaseStartupError);
+      return (err as DatabaseStartupError).code;
+    }
+  }
+
+  it('passes when audit_log has both triggers and the role cannot change it', async () => {
+    expect(await code([protectedRow])).toBeUndefined();
+  });
+
+  it.each([
+    [{ ...protectedRow, rows_guarded: false }],
+    [{ ...protectedRow, truncate_guarded: false }],
+    [{ ...protectedRow, can_change: true }],
+    [{ ...protectedRow, trigger_count: 3 }],
+    [{ ...protectedRow, function_ok: false }],
+    [{ ...protectedRow, plain_table: false }],
+    [{ table_name: 'something_else' }],
+  ])('refuses to start when audit_log is not protected: %j', async (row) => {
+    expect(await code([row])).toBe('append_only_unprotected');
+  });
+
+  it('refuses to start when the table is missing from the answer', async () => {
+    expect(await code([])).toBe('append_only_unprotected');
+  });
+
+  it('keeps the message fixed and free of names and values', async () => {
+    try {
+      await assertReadyForService(db([]), foundation);
+    } catch (err) {
+      expect((err as Error).message).not.toContain('audit_log');
+    }
+  });
+});

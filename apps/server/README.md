@@ -61,17 +61,17 @@ password or connection string.
 
 ### Roles
 
-| Role                   | Used by                   | May                                                                                                                                                                     |
-| ---------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| superuser (`postgres`) | `db:bootstrap-roles` only | everything; the server refuses to start as a superuser                                                                                                                  |
-| `club_migrator`        | `db:migrate`              | connect, USAGE and CREATE on schema `public`; owns the tables; not a superuser, no CREATEDB or CREATEROLE                                                               |
-| `club_app`             | API and worker            | connect, USAGE on schema `public`; SELECT, INSERT, UPDATE, DELETE on tables the migration role creates later (default privileges); no CREATE, no TRUNCATE, owns nothing |
+| Role                   | Used by                   | May                                                                                                                                                                                                       |
+| ---------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| superuser (`postgres`) | `db:bootstrap-roles` only | everything; the server refuses to start as a superuser                                                                                                                                                    |
+| `club_migrator`        | `db:migrate`              | connect, USAGE and CREATE on schema `public`; owns the tables; not a superuser, no CREATEDB or CREATEROLE                                                                                                 |
+| `club_app`             | API and worker            | connect, USAGE on schema `public`; SELECT, INSERT on tables the migration role creates later (default privileges; each migration states the exact rights per table); no CREATE, no TRUNCATE, owns nothing |
 
-A table is append-only for `club_app` until its migration says otherwise: a migration that needs UPDATE or DELETE writes
-`GRANT UPDATE, DELETE ON that_table TO <app role>` itself, and a [F] table (03 section 1) gets no grant at all. Default
+A table is append-only for `club_app` until its migration says otherwise: a migration that needs UPDATE or DELETE says so with
+`club_app_privileges` (below; a file cannot name the role), and a [F] table (03 section 1) gets no grant at all. Default
 privileges are not a tool for tightening: they apply to tables created **after** the command runs, never to existing
-ones, so re-running `db:bootstrap-roles` cannot undo what a migration set on a table. P1-08 must `REVOKE` explicitly per
-table. `test/integration/invariants.ts` (`appendOnlyViolations`) checks the catalog for a list of tables: no UPDATE,
+ones, so re-running `db:bootstrap-roles` cannot undo what a migration set on a table. `0002_foundation.sql` revokes and grants
+explicitly per table. `test/integration/invariants.ts` (`appendOnlyViolations`) checks the catalog for a list of tables: no UPDATE,
 DELETE, TRUNCATE, TRIGGER or REFERENCES for the app role, on the table or on a single column, from any source.
 
 PUBLIC has nothing: `db:bootstrap-roles` revokes CONNECT and TEMPORARY on the database and USAGE and CREATE on schema
@@ -109,6 +109,35 @@ anything but SELECT on `schema_migrations` (also per column).
   statements of a file wait at most 5 s for a lock and the file is tried again up to three times. The migration connection has a
   statement timeout and an idle-in-transaction timeout.
 - Forward only. A mistake in an applied migration is fixed by the next migration.
+- **Rights and the application role.** A file cannot name the application role, so the runner sets the transaction setting
+  `club.app_role` (from `DATABASE_URL`) before each file, and the helpers of `0002_foundation.sql` read it. Every
+  migration that creates a table ends with `SELECT club_app_privileges('public.t', 'SELECT, INSERT, UPDATE');`: it revokes
+  everything the role had and grants exactly the list (only SELECT, INSERT, UPDATE, DELETE can be listed; never
+  TRUNCATE, TRIGGER or REFERENCES). A table without that call has the default SELECT and INSERT. Running `migrate()`
+  without an application role makes `0002` fail instead of granting nothing. A function that is not meant to be called by the server
+  (a trigger function, a helper) is closed with `SELECT club_app_lock_function('public.f()'::regprocedure);`.
+- **An [F] (append-only) table** (03 section 1, ADR 0003, ADR 0018) is made in the migration that creates it:
+
+  ```sql
+  CREATE TABLE ledger (...);
+  SELECT club_append_only('public.ledger');                       -- triggers + revokes
+  SELECT club_app_privileges('public.ledger', 'SELECT, INSERT');  -- exact rights
+  ```
+
+  plus one line in `src/db/guards.ts` (`APPEND_ONLY_REGISTRY`) in the same change, so that the start-up check covers it and the
+  integration test proves it. The helper adds a row trigger (UPDATE, DELETE) and a statement trigger (TRUNCATE), both
+  `ENABLE ALWAYS` (they fire when `session_replication_role = replica` and for the owner), raising SQLSTATE `CG001`; and
+  takes UPDATE, DELETE, TRUNCATE, TRIGGER and REFERENCES from every role but the owner. Other guards: `CG002` (an immutable
+  column was changed), `CG003` (a system row). The table name may have at most 40 characters.
+  `DROP TRIGGER`, `DISABLE TRIGGER` and `DROP TABLE` stay possible for the owner; the server refuses to start
+  (`append_only_unprotected`) when a registered table has lost its triggers or the application role has gained a right.
+
+- **Drizzle and the database** must match: the tables are defined in `src/db/schema/*.ts` next to the SQL. `pnpm db:migrate && pnpm db:check`
+  compares the migrated database with them (columns, types, NOT NULL, defaults, keys, indexes, names of CHECKs) and exits 1 with a
+  list of differences. The integration test does the same on a fresh database and plants drift on both sides. Change the SQL and the
+  Drizzle file in the same commit; a new migration that changes a table needs the Drizzle change too. Limits: the check compares names and shapes, not the text of CHECK constraints or of partial-index predicates, and not triggers, functions, grants or comments (the integration tests cover those); a default that is an SQL expression is compared by presence only. Limits: the check
+  compares names and shapes, not the text of CHECK constraints or of partial-index predicates, and not triggers, functions,
+  grants or comments (the integration tests cover those); a default that is an SQL expression is compared by presence only.
 - Packaging: the folder is found next to `src` or `dist` (`apps/server/migrations`); a deployment image must copy it.
 
 ### Connection rules
@@ -130,6 +159,21 @@ these two parameters.
 - `schema_migrations` can be edited by the migration role (or the superuser). The checksum check finds an edited file, not a
   rewritten history.
 - Passwords of the three roles must differ, so that one leak does not open the others.
+
+### Rules for services
+
+The database enforces these; a service that breaks them gets an error (CG004 or 42501), not silent success. Details: ADR 0018.
+
+- **`club.keep_session`** is set only in the self-service change-password path (the session that changes its own password stays signed in, all others end), with `set_config('club.keep_session', <session id>, true)` inside the transaction (`is_local` is **true**). Never `set_config(..., false)`, never `SET` without `LOCAL`: a connection pool would carry the setting to the next request. A test fails if server source does this. After the change the service issues a new token pair (`auth_version` rose).
+- **Never insert into `operator_session_retired_tokens`.** The database files the old hash by itself when `refresh_token_hash` changes; the application role has SELECT only. Reuse of a retired token is detected by a lookup; setting a hash that is retired is refused.
+- **No session for a disabled operator** and no UPDATE of a revoked session (CG004); disabling an operator or changing its password ends its sessions by trigger.
+- **Audit keys** (`audit_log.changes`): name fields, never secrets. Refused at any depth: password, secret, token, hash, apikey, credential, authorization, cookie, bearer, jwt, otp, cvv and the word pin (`newPin`), and any string value that looks like an Argon2 hash, a token hash, a Bearer value or a JWT. Allowed: flags and counters that end in failures, count, at, by, changed, required or enabled (`passwordChangeFailures`, `mustChangePassword`). Use `credentialChanged: true` rather than the value.
+- **Audit field names, v3**: avoid names that contain password, secret, token, hash, apikey, credential, authorization, cookie, bearer, jwt, otp, cvv or the word pin. If you must record that something happened, use a name that ends in `Changed`, `ChangedAt`, `At`, `By`, `Count`, `Failures`, `Required` or `Enabled` (`credentialChanged: true`, `passwordChangedAt`). Such a key, and everything under it, may hold only a boolean, a number, null or an ISO-8601 timestamp string; any other string is refused. Never put a hash, token, Argon2 string, `Bearer ...` value, JWT, long hex or long base64 string in any value.
+- **Disabling an operator**: run it in one transaction that first locks the row (`SELECT id FROM operators WHERE id = $1 FOR UPDATE`) and then updates the status. The database also guarantees that no session is created for an operator that is being disabled, but the lock keeps the service's own reads consistent.
+- **Settings**: a key with any dot segment that names a secret noun (secret, password, passphrase, api_key, private_key, access_key, signing_key, hmac, credential, token, cookie, jwt, bearer, otp, pin) needs `encrypted_value`. A suffix `_ttl`, `_ttl_seconds`, `_days`, `_seconds`, `_minutes`, `_enabled` or `_count` excuses only the noun it follows (`auth.access_token_ttl_seconds` is plain, `token.ttl` is not).
+- **Purging**: the application role cannot DELETE from `login_attempts` or `idempotency_keys`. Call `SELECT purge_login_attempts(interval '90 days')` and `SELECT purge_idempotency_keys(interval '24 hours')` from the retention job; the database enforces a minimum age whatever is passed.
+- **Money and audit rows** are never updated or deleted: a correction is a new row.
+- **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
 
 ### Encoding, collation and time
 
@@ -158,4 +202,4 @@ parameter, so it is never passed on.
   (`club_it_<run>_<n>`, `it<run>_<n>_app`) and removes them; the development database and its roles are not touched. After the
   run it checks that none are left. They log in through the published port as the real roles.
 
-These folders arrive with later tasks: `src/modules` (from P1-11), `seed` (P1-20), `test` (P1-32). The tables come with P1-08.
+These folders arrive with later tasks: `src/modules` (from P1-11), `seed` (P1-20), `test` (P1-32). The foundation tables (03 section 3) are in `0002_foundation.sql`.

@@ -112,12 +112,12 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-
 - [x] The server refuses to start if migrations are missing
 
 #### P1-08 Foundation migration and append-only guard
-Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: approved
-- [ ] Creates exactly the tables, constraints and indexes of 03 section 3
-- [ ] A reusable guard makes `audit_log` append-only by both trigger and grants
-- [ ] `UPDATE`, `DELETE` and `TRUNCATE` on it fail as the app role
-- [ ] A second `organization` row is refused
-- [ ] Drizzle schema and database match, checked in CI
+Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: done (2026-12-22); CI part waits for P1-06
+- [x] Creates exactly the tables, constraints and indexes of 03 section 3
+- [x] A reusable guard makes `audit_log` append-only by both trigger and grants
+- [x] `UPDATE`, `DELETE` and `TRUNCATE` on it fail as the app role
+- [x] A second `organization` row is refused
+- [ ] Drizzle schema and database match, checked in CI (`pnpm db:check` exists and passes; wiring it into CI is part of P1-06)
 
 #### P1-09 Domain primitives: money, rounding and time
 Owner: backend-builder | Rules: 5, 11 | High-risk: yes | Depends on: P1-02 | Status: done (2026-12-21)

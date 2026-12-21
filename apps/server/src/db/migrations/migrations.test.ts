@@ -272,7 +272,7 @@ describe('lintMigration: rules about the runner and about rights', () => {
     'GRANT UPDATE, DELETE ON items TO club_app;',
     'GRANT USAGE ON SCHEMA public TO club_app;',
     'REVOKE ALL ON items FROM PUBLIC;',
-    "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS 'SELECT 1';",
+    "CREATE FUNCTION purge_login_attempts() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS 'SELECT 1';",
     "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY INVOKER AS 'SELECT 1';",
     '-- the runner keeps schema_migrations\nSELECT 1;',
   ])('accepts %j', (sql) => {

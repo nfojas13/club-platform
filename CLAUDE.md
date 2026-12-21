@@ -176,6 +176,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e
 # database
 pnpm db:bootstrap-roles   # once per machine: creates the migration and app roles
 pnpm db:migrate
+pnpm db:check         # fails if the database and the Drizzle schema differ
 pnpm db:seed          # demo club with zones, tariffs, products, members, season, tournament
 # Windows apps (run on Windows)
 dotnet build apps/client-shell && dotnet test apps/client-shell

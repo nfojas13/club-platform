@@ -190,6 +190,12 @@ async function applyNext(
       await client.query('COMMIT');
       return { rows: applied.length };
     }
+    // A migration cannot name the application role (it differs per environment), so the runner
+    // hands it over as a setting that lasts for this transaction only. The helper functions of
+    // migration 0002 read it (`club_app_privileges`).
+    if (appRole !== undefined) {
+      await client.query(`SELECT set_config('club.app_role', $1, true)`, [appRole]);
+    }
     const before = await client.query('SELECT txid_current()::text AS id');
     // No parameters: PostgreSQL then accepts several statements in one string.
     await client.query(file.sql);
