@@ -2,7 +2,7 @@ import { runWorker } from './bootstrap/run.js';
 import { redactString } from './common/logging/redact.js';
 
 try {
-  await runWorker({ env: process.env, proc: process });
+  await runWorker({ env: process.env, proc: process, withDatabase: true });
 } catch (err) {
   // The logger may not exist yet. Credentials in the message, such as a connection string, are masked.
   const message =

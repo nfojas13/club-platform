@@ -1,0 +1,249 @@
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import type { Logger } from 'pino';
+import type { AppConfig } from '../common/config/config.js';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+import { parsePostgresUrl, pgConnection } from '../common/config/connection-url.js';
+import { DatabaseQueryError, TransactionAbortedError, TransactionConflictError } from './errors.js';
+import type { Queryable } from './sql-format.js';
+import { backoffDelayMs, retryableSqlState } from './retry.js';
+
+export type IsolationLevel = 'read committed' | 'repeatable read' | 'serializable';
+
+/** Fixed texts only: nothing from the caller is ever put into the BEGIN statement. */
+const BEGIN: Readonly<Record<IsolationLevel, string>> = {
+  'read committed': 'BEGIN ISOLATION LEVEL READ COMMITTED',
+  'repeatable read': 'BEGIN ISOLATION LEVEL REPEATABLE READ',
+  serializable: 'BEGIN ISOLATION LEVEL SERIALIZABLE',
+};
+
+export interface TransactionOptions {
+  /** Required: every transaction states what it needs, there is no hidden default. */
+  readonly isolation: IsolationLevel;
+  readonly readOnly?: boolean;
+  /** Overrides `DB_TX_MAX_ATTEMPTS` for this transaction (1 means: never retry). */
+  readonly maxAttempts?: number;
+  /** Longest the transaction may take in all, retries and waits included. Overrides `DB_TX_BUDGET_MS`. */
+  readonly budgetMs?: number;
+}
+
+/** What a repository gets inside a transaction. All its statements run on one connection. */
+export interface Transaction {
+  readonly db: NodePgDatabase;
+}
+
+/** The part of `pg.Pool` that Database uses, so that unit tests can supply a fake. */
+export type PoolLike = Pick<Pool, 'connect' | 'end' | 'query' | 'on'>;
+
+export interface DatabaseDeps {
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly random?: () => number;
+  readonly now?: () => number;
+  /** Default budget of a transaction in milliseconds. */
+  readonly budgetMs?: number;
+}
+
+const MAX_ATTEMPTS_LIMIT = 10;
+
+/**
+ * The application's connection to PostgreSQL. Only repositories use it; Drizzle and `pg` are
+ * imported nowhere else (eslint enforces this outside `src/db`).
+ */
+export class Database {
+  readonly #pool: PoolLike;
+  readonly #logger: Logger;
+  readonly #defaultAttempts: number;
+  readonly #sleep: (ms: number) => Promise<void>;
+  readonly #random: () => number;
+  readonly #now: () => number;
+  readonly #budgetMs: number;
+  #closed = false;
+
+  constructor(pool: PoolLike, logger: Logger, defaultAttempts: number, deps: DatabaseDeps = {}) {
+    this.#pool = pool;
+    this.#logger = logger;
+    this.#defaultAttempts = defaultAttempts;
+    this.#sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.#random = deps.random ?? Math.random;
+    this.#now = deps.now ?? Date.now;
+    this.#budgetMs = deps.budgetMs ?? 30_000;
+    queryables.set(this, pool);
+    // An idle client can fail (the server restarted). Without a listener that crashes the process.
+    this.#pool.on('error', (err) => {
+      this.#logger.warn({ err }, 'idle database connection failed');
+    });
+  }
+
+  static fromConfig(config: AppConfig, logger: Logger): Database {
+    const settings = config.database;
+    const pool = new Pool({
+      // Field by field, so that nothing in the URL can add a setting of its own.
+      ...pgConnection(parsePostgresUrl(config.databaseUrl)),
+      max: settings.poolMax,
+      idleTimeoutMillis: settings.idleTimeoutMs,
+      connectionTimeoutMillis: settings.connectionTimeoutMs,
+      statement_timeout: settings.statementTimeoutMs,
+      lock_timeout: settings.lockTimeoutMs,
+      idle_in_transaction_session_timeout: settings.idleInTransactionTimeoutMs,
+      application_name: 'club-server',
+      // Money and time are UTC in the database; the session never uses a local zone.
+      options: '-c TimeZone=UTC -c search_path=public',
+    });
+    return new Database(pool, logger, settings.transactionMaxAttempts, {
+      budgetMs: settings.transactionBudgetMs,
+    });
+  }
+
+  /**
+   * Runs `work` in one transaction and commits when it returns. A deadlock (40P01) or a
+   * serialization failure (40001) rolls back and runs `work` again, up to the attempt limit, after
+   * a random wait that grows with each attempt. Any other error rolls back and is thrown as it is.
+   * When the limit is reached, a TransactionConflictError says so, without SQL or values.
+   *
+   * `work` may run more than once, so it must not have effects outside the database (no HTTP call,
+   * no message sent) and must not keep state from an earlier run.
+   */
+  async withTransaction<T>(
+    options: TransactionOptions,
+    work: (tx: Transaction) => Promise<T>,
+  ): Promise<T> {
+    const begin = BEGIN[options.isolation] as string | undefined;
+    if (begin === undefined) throw new TypeError('Unknown transaction isolation level');
+    const maxAttempts = Math.min(
+      MAX_ATTEMPTS_LIMIT,
+      Math.max(1, Math.trunc(finiteOr(options.maxAttempts, this.#defaultAttempts))),
+    );
+    const budgetMs = finiteOr(options.budgetMs, this.#budgetMs);
+    const startedAt = this.#now();
+    const statement = options.readOnly === true ? `${begin} READ ONLY` : begin;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.#runOnce(statement, work);
+      } catch (err) {
+        const sqlState = retryableSqlState(err);
+        if (sqlState === undefined) throw safeError(err);
+        if (attempt >= maxAttempts) {
+          this.#logger.error({ sqlState, attempts: attempt }, 'transaction conflict, giving up');
+          throw new TransactionConflictError(sqlState, attempt);
+        }
+        const waitMs = backoffDelayMs(attempt, this.#random);
+        if (this.#now() - startedAt + waitMs >= budgetMs) {
+          this.#logger.error(
+            { sqlState, attempts: attempt },
+            'transaction budget used up, giving up',
+          );
+          throw new TransactionConflictError(sqlState, attempt);
+        }
+        this.#logger.warn({ sqlState, attempt, waitMs }, 'transaction conflict, retrying');
+        await this.#sleep(waitMs);
+      }
+    }
+  }
+
+  async #runOnce<T>(begin: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    const client = await this.#pool.connect();
+    // Set when the connection may be in an unknown state: it is then closed, not reused.
+    let discard: Error | undefined;
+    // A checked-out client that loses its connection (for example when PostgreSQL ends an idle
+    // transaction) emits 'error'. Without a listener that would crash the process.
+    const onError = (err: Error) => {
+      discard = err;
+      this.#logger.warn({ err }, 'database connection failed during a transaction');
+    };
+    client.on('error', onError);
+    try {
+      try {
+        await client.query(begin);
+      } catch (err) {
+        discard = asError(err);
+        throw err;
+      }
+      try {
+        const result = await work({ db: drizzle({ client }) });
+        const committed = await client.query('COMMIT');
+        // Work that catches a failed statement and goes on leaves the transaction aborted, and
+        // PostgreSQL then answers COMMIT with ROLLBACK. Nothing was saved: that is a failure.
+        if ((committed as { command?: unknown } | undefined)?.command === 'ROLLBACK') {
+          throw new TransactionAbortedError();
+        }
+        return result;
+      } catch (err) {
+        try {
+          // After a failed COMMIT, or a deadlock, PostgreSQL has already rolled back: this is then a no-op.
+          await client.query('ROLLBACK');
+        } catch (rollbackError) {
+          discard = asError(rollbackError);
+        }
+        throw err;
+      }
+    } finally {
+      client.off('error', onError);
+      client.release(discard);
+    }
+  }
+
+  /**
+   * `SELECT 1` with a timeout, for the readiness check. Resolves false when it fails or is slow.
+   * A slow query is not cancelled here; the statement timeout of the pool ends it.
+   */
+  async ping(timeoutMs = 1500): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const timeout = new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      });
+      const answer = this.#pool.query('SELECT 1').then(() => true as const);
+      return await Promise.race([answer, timeout]);
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Waits for running queries and closes every connection. Calling it again does nothing. */
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    this.#closed = true;
+    await this.#pool.end();
+  }
+}
+
+const queryables = new WeakMap<Database, Pick<Pool, 'query'>>();
+
+/**
+ * A plain query on the pool, outside any transaction, for the start-up checks and for tests.
+ * Deliberately not a method of Database and not exported from the index: repositories use
+ * `withTransaction`.
+ */
+export function queryableOf(db: Database): Queryable {
+  const pool = queryables.get(db);
+  if (pool === undefined) throw new Error('unknown database');
+  return {
+    query: (text, values) => pool.query(text, values),
+  };
+}
+
+/** The value, or the fallback when it is missing, NaN or infinite. */
+const finiteOr = (value: number | undefined, fallback: number): number =>
+  value !== undefined && Number.isFinite(value) ? value : fallback;
+
+const asError = (err: unknown): Error => (err instanceof Error ? err : new Error('database error'));
+
+interface PgErrorFields {
+  readonly code?: unknown;
+  readonly constraint?: unknown;
+  readonly table?: unknown;
+}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+
+/** Replaces Drizzle's query error, which carries SQL and parameters, with a DatabaseQueryError. */
+function safeError(err: unknown): unknown {
+  if (!(err instanceof DrizzleQueryError)) return err;
+  const pg = (
+    typeof err.cause === 'object' && err.cause !== null ? err.cause : {}
+  ) as PgErrorFields;
+  return new DatabaseQueryError(text(pg.code) ?? 'unknown', text(pg.constraint), text(pg.table));
+}

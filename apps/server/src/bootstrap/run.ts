@@ -1,5 +1,10 @@
 import 'reflect-metadata';
-import type { INestApplication, INestApplicationContext, Type } from '@nestjs/common';
+import type {
+  DynamicModule,
+  INestApplication,
+  INestApplicationContext,
+  Type,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
@@ -8,6 +13,7 @@ import { writeProblem } from '../common/errors/problem.filter.js';
 import { problemFor } from '../common/errors/problem.js';
 import { ApiModule, WorkerModule } from '../app.module.js';
 import { ConfigError, loadConfig, type AppConfig } from '../common/config/config.js';
+import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { HealthService } from '../modules/health/index.js';
@@ -19,6 +25,12 @@ export type Env = Readonly<Record<string, string | undefined>>;
 
 export interface RunDeps {
   readonly env: Env;
+  /**
+   * Whether this process uses the database. Production entry points say true: the process then
+   * refuses to start unless the database is reachable and fully migrated. Required, so that
+   * leaving it out is a compile error and not a process that quietly runs without a check.
+   */
+  readonly withDatabase: boolean;
   readonly proc: ProcessLike;
   /** Receives the message for a configuration error. Defaults to standard error. */
   readonly stderr?: (text: string) => void;
@@ -40,7 +52,7 @@ export interface RunningWorker {
 export async function createApiApp(
   config: AppConfig,
   logger: Logger,
-  extraModules: readonly Type[] = [],
+  extraModules: readonly (Type | DynamicModule)[] = [],
 ): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(
     ApiModule.register({ config, logger }, extraModules),
@@ -59,6 +71,16 @@ export async function createApiApp(
     writeProblem(res, problemFor(404));
   });
   return app;
+}
+
+/** A database that is not ready ends the process like a configuration error does: fixed text, exit 1. */
+function refuseStart(err: unknown, deps: RunDeps): undefined {
+  if (!(err instanceof DatabaseStartupError)) throw err;
+  (deps.stderr ?? ((text) => process.stderr.write(text)))(
+    `Database check failed (${err.code}): ${err.message}\n`,
+  );
+  deps.proc.exit(1);
+  return undefined;
 }
 
 function readConfig(deps: RunDeps): AppConfig | undefined {
@@ -81,7 +103,12 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
   if (config === undefined) return undefined;
   const logger = createLogger({ level: config.logLevel, service: 'api' });
 
-  const app = await createApiApp(config, logger);
+  let app: NestExpressApplication;
+  try {
+    app = await createApiApp(config, logger, deps.withDatabase ? [DatabaseModule.register()] : []);
+  } catch (err) {
+    return refuseStart(err, deps);
+  }
   const health = app.get(HealthService);
   installShutdown({
     close: () => app.close(),
@@ -106,13 +133,21 @@ export async function runWorker(deps: RunDeps): Promise<RunningWorker | undefine
   if (config === undefined) return undefined;
   const logger = createLogger({ level: config.logLevel, service: 'worker' });
 
-  const app = await NestFactory.createApplicationContext(
-    WorkerModule.register({ config, logger }),
-    {
-      logger: new NestLogger(logger),
-      abortOnError: false,
-    },
-  );
+  let app: INestApplicationContext;
+  try {
+    app = await NestFactory.createApplicationContext(
+      WorkerModule.register(
+        { config, logger },
+        deps.withDatabase ? [DatabaseModule.register()] : [],
+      ),
+      {
+        logger: new NestLogger(logger),
+        abortOnError: false,
+      },
+    );
+  } catch (err) {
+    return refuseStart(err, deps);
+  }
   installShutdown({
     close: () => app.close(),
     timeoutMs: config.shutdownTimeoutMs,

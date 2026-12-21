@@ -1,27 +1,28 @@
 import { z } from 'zod';
+import { checkUrl } from './connection-url.js';
 import { Secret } from '../secret.js';
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
-const absent = (v: unknown): boolean => v === undefined || v === '';
+export const absent = (v: unknown): boolean => v === undefined || v === '';
 
 /** An environment value that is optional: an empty string counts as not set. */
-const optional = <T extends z.ZodType>(schema: T, fallback: z.input<T>) =>
+export const optional = <T extends z.ZodType>(schema: T, fallback: z.input<T>) =>
   z.preprocess((v) => (absent(v) ? fallback : v), schema);
 
 /** A required value. Every message here is a fixed text: a message must never repeat the value. */
-const required = <T extends z.ZodType>(schema: T) =>
+export const required = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (absent(v) ? undefined : v), schema);
 
-const integer = (min: number, max: number, message: string) =>
+export const integer = (min: number, max: number, message: string) =>
   z
     .string({ error: message })
     .regex(/^\d{1,10}$/, { error: message })
     .transform(Number)
     .refine((n) => n >= min && n <= max, { error: message });
 
-const connectionUrl = (protocols: readonly string[], message: string) =>
+export const connectionUrl = (protocols: readonly string[], message: string) =>
   z
     .string({ error: message })
     .refine(
@@ -68,7 +69,51 @@ const envSchema = z.object({
     connectionUrl(['postgres:', 'postgresql:'], 'must be a postgres:// or postgresql:// URL'),
   ),
   REDIS_URL: required(connectionUrl(['redis:', 'rediss:'], 'must be a redis:// or rediss:// URL')),
+  DB_POOL_MAX: optional(integer(1, 100, 'must be a whole number from 1 to 100'), '10'),
+  DB_IDLE_TIMEOUT_MS: optional(
+    integer(1000, 600_000, 'must be a whole number from 1000 to 600000'),
+    '30000',
+  ),
+  DB_CONNECT_TIMEOUT_MS: optional(
+    integer(100, 60_000, 'must be a whole number from 100 to 60000'),
+    '5000',
+  ),
+  DB_STATEMENT_TIMEOUT_MS: optional(
+    integer(100, 600_000, 'must be a whole number from 100 to 600000'),
+    '30000',
+  ),
+  // PostgreSQL ends a statement that waits longer than this for a lock, and a transaction that sits idle longer than the second one.
+  DB_LOCK_TIMEOUT_MS: optional(
+    integer(100, 60_000, 'must be a whole number from 100 to 60000'),
+    '5000',
+  ),
+  DB_IDLE_IN_TX_TIMEOUT_MS: optional(
+    integer(1000, 600_000, 'must be a whole number from 1000 to 600000'),
+    '10000',
+  ),
+  // Longest a transaction may take in all, with retries and waits (checked between attempts).
+  DB_TX_BUDGET_MS: optional(
+    integer(1000, 300_000, 'must be a whole number from 1000 to 300000'),
+    '30000',
+  ),
+  // Whole transaction runs, so 1 means "never retry".
+  DB_TX_MAX_ATTEMPTS: optional(integer(1, 10, 'must be a whole number from 1 to 10'), '4'),
 });
+
+/** Pool and transaction settings of the application's database connection. */
+export interface DatabaseSettings {
+  readonly poolMax: number;
+  readonly idleTimeoutMs: number;
+  readonly connectionTimeoutMs: number;
+  /** PostgreSQL cancels a statement that runs longer than this. */
+  readonly statementTimeoutMs: number;
+  readonly lockTimeoutMs: number;
+  readonly idleInTransactionTimeoutMs: number;
+  /** Default wall-clock budget of withTransaction, retries included. */
+  readonly transactionBudgetMs: number;
+  /** How often a transaction runs at most when it meets a deadlock or a serialization failure. */
+  readonly transactionMaxAttempts: number;
+}
 
 export interface AppConfig {
   readonly nodeEnv: 'development' | 'test' | 'production';
@@ -78,11 +123,19 @@ export interface AppConfig {
   readonly shutdownTimeoutMs: number;
   /** After a stop signal the API reports not ready for this long before it closes, so that the proxy stops sending requests. */
   readonly shutdownGraceMs: number;
-  /** Not used until P1-07. The value is wrapped so that it cannot be logged by accident. */
+  /** The application role, which cannot change the schema. Wrapped so that it cannot be logged by accident. */
   readonly databaseUrl: Secret;
+  readonly database: DatabaseSettings;
   /** Not used until a later task. Wrapped like `databaseUrl`. */
   readonly redisUrl: Secret;
 }
+
+/** Credentials of the superuser and the migration role. Only the `pnpm db:*` commands may see them. */
+export const ADMIN_VARIABLES = [
+  'POSTGRES_SUPERUSER',
+  'POSTGRES_SUPERUSER_PASSWORD',
+  'MIGRATION_DATABASE_URL',
+] as const;
 
 export class ConfigError extends Error {
   constructor(readonly problems: readonly string[]) {
@@ -92,11 +145,14 @@ export class ConfigError extends Error {
 }
 
 /**
- * Reads and checks the environment. On failure it throws a ConfigError that names each variable
- * and what is wrong with it, and never contains a value.
+ * Checks `env` against `schema`. On failure it throws a ConfigError that names each variable and
+ * what is wrong with it, and never contains a value.
  */
-export function loadConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
-  const result = envSchema.safeParse(env);
+export function parseEnv<T extends z.ZodType>(
+  schema: T,
+  env: Readonly<Record<string, string | undefined>>,
+): z.output<T> {
+  const result = schema.safeParse(env);
   if (!result.success) {
     const problems = result.error.issues.map((issue) => {
       const name = String(issue.path[0] ?? 'environment');
@@ -106,7 +162,25 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     });
     throw new ConfigError(problems);
   }
-  const v = result.data;
+  return result.data;
+}
+
+/**
+ * Reads and checks the environment. On failure it throws a ConfigError that names each variable
+ * and what is wrong with it, and never contains a value.
+ */
+export function loadConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
+  const v = parseEnv(envSchema, env);
+  const production = v.NODE_ENV === 'production';
+  const problems = checkUrl('DATABASE_URL', v.DATABASE_URL, production).problems;
+  if (production) {
+    // The running server must not be able to reach the credentials that change the schema.
+    for (const name of ADMIN_VARIABLES) {
+      if (!absent(env[name]))
+        problems.push(`${name}: must not be set for the API or the worker in production`);
+    }
+  }
+  if (problems.length > 0) throw new ConfigError(problems);
   // The grace period is part of the timeout, so it must be shorter. A default always is.
   const graceMs = v.SHUTDOWN_GRACE_MS ?? Math.min(1000, Math.floor(v.SHUTDOWN_TIMEOUT_MS / 2));
   if (graceMs >= v.SHUTDOWN_TIMEOUT_MS) {
@@ -120,6 +194,16 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     shutdownTimeoutMs: v.SHUTDOWN_TIMEOUT_MS,
     shutdownGraceMs: graceMs,
     databaseUrl: v.DATABASE_URL,
+    database: {
+      poolMax: v.DB_POOL_MAX,
+      idleTimeoutMs: v.DB_IDLE_TIMEOUT_MS,
+      connectionTimeoutMs: v.DB_CONNECT_TIMEOUT_MS,
+      statementTimeoutMs: v.DB_STATEMENT_TIMEOUT_MS,
+      lockTimeoutMs: v.DB_LOCK_TIMEOUT_MS,
+      idleInTransactionTimeoutMs: v.DB_IDLE_IN_TX_TIMEOUT_MS,
+      transactionBudgetMs: v.DB_TX_BUDGET_MS,
+      transactionMaxAttempts: v.DB_TX_MAX_ATTEMPTS,
+    },
     redisUrl: v.REDIS_URL,
   };
 }

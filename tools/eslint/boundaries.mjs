@@ -25,6 +25,9 @@ export const ALLOWED_IMPORTS = {
 };
 
 const UI_PLATFORM_PACKAGE = /^(react-dom|react-native|expo|@react-native|@expo)([-/]|$)/;
+/** The database driver and Drizzle belong to the data layer, `apps/server/src/db`. Tests may use them. */
+const DATA_LAYER_PACKAGE = /^(pg|pg-[a-z-]+|drizzle-orm|drizzle-kit)(\/|$)/;
+const DATA_LAYER_FILE = /^apps\/server\/(src\/db\/|test\/|[^/]+\.config\.[cm]?[jt]s$)/;
 const MODULE_INDEX = /^index(\.[cm]?[jt]sx?)?$/;
 
 const DOMAIN_TEST = /(\.(test|spec)\.[cm]?[jt]sx?$)|(^packages\/domain\/(.+\/)?test\/)/;
@@ -77,6 +80,13 @@ function findProblem(filename, rawSpecifier) {
       return 'packages/domain source may not import its test or config files, which are exempt from its rules.';
     }
     return (to && checkWorkspace(from, to)) || checkServerModule(filename, target);
+  }
+  if (
+    from === 'apps/server' &&
+    DATA_LAYER_PACKAGE.test(specifier) &&
+    !DATA_LAYER_FILE.test(segments(filename).join('/'))
+  ) {
+    return `Import '${specifier}' only in apps/server/src/db. Other code uses the repositories of the data layer.`;
   }
   if (from === 'packages/domain') {
     const file = segments(filename).join('/');
