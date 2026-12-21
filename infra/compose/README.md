@@ -7,9 +7,11 @@ production setup for a club.
 ## Start
 
 1. Start Docker Desktop.
-2. Copy `.env.example` to `.env` and fill in the two passwords. The file shows how to generate them.
-3. Run `docker compose up -d --wait`. Without `--wait` it also works, but returns before the
-   services are ready.
+2. Copy `.env.example` to `.env` and `.env.admin.example` to `.env.admin`, and fill in the passwords. The files show
+   how to generate them. The superuser password is in `.env.admin` on purpose: the API and the worker read only
+   `.env`.
+3. Run `pnpm stack:up` (it is `docker compose --env-file .env --env-file .env.admin up -d --wait`). Plain
+   `docker compose up -d` does not see `.env.admin` and stops with a message. `pnpm stack:down` is the matching `down`.
 
 `docker compose ps` should then show three services as `healthy`.
 
@@ -48,7 +50,7 @@ The containers do not start again by themselves after a reboot; run `docker comp
 
 ## Good to know
 
-- **After any change to `.env`**, run `docker compose up -d`. `docker compose restart` does not read it.
+- **After any change to `.env` or `.env.admin`**, run `pnpm stack:up`. `docker compose restart` does not read it.
 - **Changing the PostgreSQL password.** PostgreSQL stores the password when the database is first
   created. After editing `.env`, either reset, or also run
   `docker compose exec postgres psql -U postgres -c "\password"` and type the same password as in
@@ -57,9 +59,9 @@ The containers do not start again by themselves after a reboot; run `docker comp
   through the published port, not with `docker compose exec`.
 - **Secrets in output.** `docker compose config` and `docker inspect` show passwords. Do not paste their
   output into issues or CI logs.
-- **Database roles.** `postgres` is a superuser and ignores table permissions. P1-07 adds the migration
-  and application roles. They should come from a command that can be run again, not from the image's
-  first-start scripts, which are skipped when the database already exists.
+- **Database roles.** `postgres` is a superuser and ignores table permissions. The migration and application roles
+  come from `pnpm db:bootstrap-roles`, which can be run again, and not from the image's first-start scripts, which are
+  skipped when the database already exists. See `apps/server/README.md`.
 - **Several copies of the repository.** Git worktrees share one stack, because the project name
   `club-platform` is fixed. For a separate one, set `COMPOSE_PROJECT_NAME` and different ports in that
   copy's `.env`.

@@ -28,6 +28,7 @@ async function deps(overrides: Record<string, string> = {}) {
       ...overrides,
     },
     proc,
+    withDatabase: false,
     stderr: (text) => stderr.push(text),
   };
   return { proc, port, stderr, value };
@@ -111,7 +112,7 @@ describe('API process', () => {
   it('refuses to start when the configuration is missing', async () => {
     const proc = new FakeProcess();
     const stderr: string[] = [];
-    await runApi({ env: {}, proc, stderr: (t) => stderr.push(t) });
+    await runApi({ env: {}, proc, withDatabase: false, stderr: (t) => stderr.push(t) });
     expect(proc.exits).toEqual([1]);
     expect(stderr.join('')).toContain('DATABASE_URL: is required but not set');
   });
@@ -138,6 +139,7 @@ describe('worker process', () => {
     await runWorker({
       env: { REDIS_URL: validEnv.REDIS_URL },
       proc,
+      withDatabase: false,
       stderr: (t) => stderr.push(t),
     });
     expect(proc.exits).toEqual([1]);

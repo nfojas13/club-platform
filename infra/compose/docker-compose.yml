@@ -7,10 +7,10 @@ services:
     # killed, it takes that for a crash and drops every connection.
     init: true
     environment:
-      # "postgres" is a superuser, for administration only. P1-07 adds the separate migration and
-      # application roles; the server must never connect as this user.
+      # "postgres" is a superuser, for administration only. `pnpm db:bootstrap-roles` creates the separate
+      # migration and application roles; the server must never connect as this user.
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?copy .env.example to .env and fill it in}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?copy .env.admin.example to .env.admin, fill it in and start with pnpm stack:up}
       POSTGRES_DB: club_platform
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'

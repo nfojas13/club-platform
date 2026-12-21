@@ -9,7 +9,10 @@
     "start:worker": "node --env-file-if-exists=../../.env dist/main-worker.js",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:migrate": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.admin dist/db/cli/migrate.js",
+    "db:bootstrap-roles": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.admin dist/db/cli/bootstrap-roles.js",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@club/contracts": "workspace:*",
@@ -17,6 +20,8 @@
     "@nestjs/common": "12.7.3",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
     "pino": "10.4.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
@@ -24,6 +29,7 @@
   },
   "devDependencies": {
     "@types/express": "5.0.6",
+    "@types/pg": "8.23.1",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1"
   }

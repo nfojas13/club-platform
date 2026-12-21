@@ -31,8 +31,11 @@ export class CoreModule {
 /** The HTTP process. Feature modules are added to `imports` as tasks arrive. */
 @Module({})
 export class ApiModule {
-  /** `extraModules` is for tests, which add a controller that is not shipped. */
-  static register(options: CoreOptions, extraModules: readonly Type[] = []): DynamicModule {
+  /** `extraModules` holds the database module, and for tests a controller that is not shipped. */
+  static register(
+    options: CoreOptions,
+    extraModules: readonly (Type | DynamicModule)[] = [],
+  ): DynamicModule {
     return {
       module: ApiModule,
       imports: [CoreModule.register(options), HealthModule, ...extraModules],
@@ -44,10 +47,13 @@ export class ApiModule {
 /** The background process: no HTTP server. Job handlers register here from P1-11 on. */
 @Module({})
 export class WorkerModule {
-  static register(options: CoreOptions): DynamicModule {
+  static register(
+    options: CoreOptions,
+    extraModules: readonly (Type | DynamicModule)[] = [],
+  ): DynamicModule {
     return {
       module: WorkerModule,
-      imports: [CoreModule.register(options)],
+      imports: [CoreModule.register(options), ...extraModules],
       providers: [WorkerService],
     };
   }
