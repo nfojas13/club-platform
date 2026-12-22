@@ -182,6 +182,11 @@ erDiagram
     text status
     int attempts
     timestamptz next_attempt_at
+    uuid lease_token "fences the result; null when not leased"
+    timestamptz leased_until
+    text last_error "class and code only"
+    timestamptz delivered_at
+    timestamptz failed_at
   }
   settings {
     uuid id PK

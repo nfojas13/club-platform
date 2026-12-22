@@ -14,6 +14,8 @@ import { problemFor } from '../common/errors/problem.js';
 import { ApiModule, WorkerModule } from '../app.module.js';
 import { ConfigError, loadConfig, type AppConfig } from '../common/config/config.js';
 import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
+import { JobQueueModule } from '../db/jobs/index.js';
+import { OutboxModule } from '../outbox/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { HealthService } from '../modules/health/index.js';
@@ -135,10 +137,18 @@ export async function runWorker(deps: RunDeps): Promise<RunningWorker | undefine
 
   let app: INestApplicationContext;
   try {
+    // One module instance, so that the outbox and the job queue share the process's connection pool.
+    const database = DatabaseModule.register();
     app = await NestFactory.createApplicationContext(
       WorkerModule.register(
         { config, logger },
-        deps.withDatabase ? [DatabaseModule.register()] : [],
+        deps.withDatabase
+          ? [
+              database,
+              OutboxModule.forWorker({ imports: [database] }),
+              JobQueueModule.register({ imports: [database], supervise: true }),
+            ]
+          : [],
       ),
       {
         logger: new NestLogger(logger),
