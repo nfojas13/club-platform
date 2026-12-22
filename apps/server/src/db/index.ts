@@ -37,3 +37,12 @@ export {
   keyNamesSecret,
   type IdempotencyActor,
 } from './idempotency-request.js';
+export {
+  permissionRepository,
+  targetOperatorRepository,
+  permissionSetRepository,
+  type PermissionSetRecord,
+  type TargetOperatorRecord,
+  type AssignmentRecord,
+  type OperatorAccessRecord,
+} from './permission-repository.js';

@@ -2,6 +2,7 @@
 // transaction, the way every later service must. Not part of the build.
 import { randomUUID } from 'node:crypto';
 import { Controller, Get, Inject, Injectable, Module, type DynamicModule } from '@nestjs/common';
+import { Public } from '../src/auth/permissions/index.js';
 import { sql } from 'drizzle-orm';
 import { Database } from '../src/db/index.js';
 import { auditRepository } from '../src/db/audit-repository.js';
@@ -89,6 +90,7 @@ class ProbeController {
 
   /** A request whose reason holds a secret: the answer must be a clear 422. */
   @Get('secret-reason')
+  @Public()
   async secretReason(): Promise<never> {
     await this.probe.createBranch(`R${Date.now().toString(36).toUpperCase().slice(-8)}`, {
       reason: 'my password is hunter2',
@@ -97,6 +99,7 @@ class ProbeController {
   }
 
   @Get('db-failure')
+  @Public()
   async dbFailure(): Promise<never> {
     await this.database.withTransaction({ isolation: 'read committed' }, async (tx) => {
       // Skips the service on purpose, so that the constraint is the one that fires.

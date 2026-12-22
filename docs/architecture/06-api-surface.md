@@ -149,7 +149,7 @@ Host messages report facts about the PC. None can change time, money, XP or a ma
 
 Keys are `area.action`. Each endpoint declares its permission; a start-up check fails if one has none.
 Checks use the operator's assignments **for the branch of the data**, read from the database through a
-short cache that `operators.auth_version` invalidates, so a removed permission stops working at once.
+database read on every request (the P1-16 implementation deliberately has no cache, so staleness is zero), so a removed permission stops working at once. `operators.auth_version` and the session row are checked in the same read.
 
 | Area | Keys |
 |---|---|

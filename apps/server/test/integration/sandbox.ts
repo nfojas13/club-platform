@@ -11,6 +11,22 @@ import { runId, serverTarget } from './env.js';
 
 let counter = 0;
 
+/** Polls for the advisory lock and gives up after two minutes, so a stuck run cannot hang the others. */
+async function acquireBootstrapLock(client: Client): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    const { rows } = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [
+      BOOTSTRAP_LOCK_KEY,
+    ]);
+    if ((rows[0] as { ok: boolean }).ok) return;
+    if (Date.now() > deadline) throw new Error('timed out waiting for the bootstrap lock');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+/** Arbitrary constant shared by every test run on this PostgreSQL server. */
+const BOOTSTRAP_LOCK_KEY = 7_160_001;
+
 const url = (host: string, port: number, user: string, password: string, database: string) =>
   `postgres://${user}:${password}@${host}:${port}/${database}`;
 
@@ -66,8 +82,30 @@ export class Sandbox {
     };
   }
 
-  bootstrap(overrides: { appPassword?: string } = {}): Promise<void> {
-    return bootstrapRoles(this.bootstrapConfig(overrides));
+  /**
+   * Test harness only. bootstrapRoles revokes rights on the shared "postgres" database, and two
+   * test runs doing that at once fail with "tuple concurrently updated". An advisory lock (taken in
+   * the "postgres" database, released when its connection ends) serializes runs that share this
+   * harness, and a retry covers runs whose copy of the harness has no lock yet.
+   */
+  async bootstrap(overrides: { appPassword?: string } = {}): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      const lock = await this.superClient('postgres');
+      try {
+        await acquireBootstrapLock(lock);
+        await bootstrapRoles(this.bootstrapConfig(overrides));
+        return;
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? `${err.message} ${err.cause instanceof Error ? err.cause.message : ''}`
+            : '';
+        if (attempt >= 8 || !message.includes('tuple concurrently updated')) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 100 * attempt + Math.random() * 200));
+      } finally {
+        await lock.end();
+      }
+    }
   }
 
   appUrl(password = this.appPassword): string {

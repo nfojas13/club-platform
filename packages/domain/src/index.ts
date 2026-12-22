@@ -1,5 +1,21 @@
 export { DomainError, type DomainErrorCode } from './errors.js';
 export { Money } from './money.js';
+export {
+  OWNER_SYSTEM_KEY,
+  branchesWithPermission,
+  buildGrants,
+  canEditPermissionSet,
+  canManageOperator,
+  canGrantSet,
+  covers,
+  hasPermission,
+  holdsPermissionAnywhere,
+  type AssignmentRow,
+  type BranchScope,
+  type GrantScope,
+  type PermissionGrants,
+  type PermissionSetUsage,
+} from './permissions.js';
 export { divideHalfUp, type ExactInteger } from './rounding.js';
 export {
   DEFAULT_OUTBOX_RETRY,

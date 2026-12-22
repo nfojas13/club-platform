@@ -9,6 +9,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../src/bootstrap/run.js';
 import { loadConfig } from '../../src/common/config/config.js';
 import { ProblemException } from '../../src/common/errors/problem.js';
+import {
+  NoPrincipalSource,
+  type AuthenticatedPrincipal,
+  type PrincipalSource,
+} from '../../src/auth/permissions/index.js';
+import { loadContractOperations } from '../../src/auth/permissions/contract-operations.js';
+import { op, pub } from '../access-probe.module.js';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
 import {
   Database,
@@ -63,32 +70,75 @@ interface Running {
 }
 const running: Running[] = [];
 
+/** The real contract, plus the two test-only routes of the probe. */
+const contract = [
+  ...loadContractOperations(),
+  op('GET', '/test-only/audit/secret-reason', pub()),
+  op('GET', '/test-only/audit/db-failure', pub()),
+];
+
+let seeded = 0;
+/**
+ * A signed-in operator with a live session, holding `key` in every branch (`'all'`) or in the
+ * given branches. Returns the principal source that signs every request in as that operator.
+ */
+async function signedInAs(scope: AuditScope, key: string): Promise<new () => PrincipalSource> {
+  const operatorId = randomUUID();
+  const sessionId = randomUUID();
+  const setId = randomUUID();
+  const n = ++seeded;
+  await sandbox.as(sandbox.superUrl(), async (c) => {
+    await c.query(
+      `INSERT INTO operators (id, username, display_name, password_hash, status, must_change_password)
+       VALUES ($1, $2, 'Op', $3, 'active', false)`,
+      [
+        operatorId,
+        `auditor${n}`,
+        '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$aGFzaGhhc2hoYXNoaGFzaA',
+      ],
+    );
+    await c.query(
+      `INSERT INTO operator_sessions (id, operator_id, app, refresh_token_hash, created_at, last_used_at, expires_at, absolute_expires_at)
+       VALUES ($1, $2, 'manager_web', $3, now(), now(), now() + interval '1 day', now() + interval '2 days')`,
+      [sessionId, operatorId, `${randomUUID()}${randomUUID()}`.replaceAll('-', '')],
+    );
+    await c.query('INSERT INTO permission_sets (id, name) VALUES ($1, $2)', [setId, `audit${n}`]);
+    await c.query('INSERT INTO permission_set_items VALUES ($1, $2)', [setId, key]);
+    for (const branchId of scope === 'all' ? [null] : scope.branchIds) {
+      await c.query(
+        'INSERT INTO operator_assignments (id, operator_id, permission_set_id, branch_id) VALUES ($1, $2, $3, $4)',
+        [randomUUID(), operatorId, setId, branchId],
+      );
+    }
+  });
+  return class implements PrincipalSource {
+    principalOf(): Promise<AuthenticatedPrincipal | undefined> {
+      return Promise.resolve({ operatorId, sessionId, authVersion: 1 });
+    }
+  };
+}
+
 async function startApp(
-  options: {
-    placeholderAccess?: 'denied' | 'open-for-tests';
-    placeholderScope?: AuditScope;
-    nodeEnv?: string;
-  } = {},
+  options: { signedIn?: boolean; scope?: AuditScope; key?: string } = {},
 ): Promise<Running> {
   const { capture, logger } = captureLogger();
   const config = loadConfig({
     ...validEnv,
     DATABASE_URL: sandbox.appUrl(),
-    NODE_ENV: options.nodeEnv ?? 'test',
+    NODE_ENV: 'test',
     LOG_LEVEL: 'debug',
   });
-  const audit = AuditModule.register({
-    clock: () => clockNow,
-    placeholderAccess: options.placeholderAccess ?? 'open-for-tests',
-    ...(options.placeholderScope === undefined
-      ? {}
-      : { placeholderScope: options.placeholderScope }),
-  });
-  const app = await createApiApp(config, logger, [
-    DatabaseModule.register(),
-    audit,
-    ProbeModule.with(audit),
-  ]);
+  const audit = AuditModule.register({ clock: () => clockNow });
+  const principalSource =
+    options.signedIn === false
+      ? NoPrincipalSource
+      : await signedInAs(options.scope ?? 'all', options.key ?? 'audit.view');
+  const app = await createApiApp(
+    config,
+    logger,
+    [DatabaseModule.register(), audit, ProbeModule.with(audit)],
+    { principalSource, contract },
+  );
   await app.listen(0, '127.0.0.1');
   const started = { app, base: `http://127.0.0.1:${addressOf(app).port}/api/v1`, capture };
   running.push(started);
@@ -501,15 +551,18 @@ describe('GET /audit-log', () => {
     }
   });
 
-  it('is closed until the permission guard exists (placeholder answers 401)', async () => {
-    const closed = await startApp({ placeholderAccess: 'denied' });
+  it('answers 401 without a signed-in operator', async () => {
+    const closed = await startApp({ signedIn: false });
     const res = await get('', closed.base);
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ status: 401, code: 'unauthenticated' });
   });
 
-  it('refuses to open the placeholder outside NODE_ENV=test', async () => {
-    await expect(startApp({ nodeEnv: 'development' })).rejects.toThrow(/NODE_ENV=test/);
+  it('answers 403 to an operator who does not hold audit.view', async () => {
+    const other = await startApp({ key: 'branches.view' });
+    const res = await get('', other.base);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ status: 403, code: 'forbidden' });
   });
 
   describe('branch scope', () => {
@@ -857,7 +910,7 @@ describe('ties in occurred_at', () => {
 });
 
 describe('the endpoint with a narrower scope on the real controller', () => {
-  it('applies branch filtering and 404 to the scope the guard set', async () => {
+  it('applies branch filtering and 404 to the branches the caller holds audit.view in', async () => {
     const a = randomUUID();
     const b = randomUUID();
     await asSuper(async (c) => {
@@ -883,7 +936,7 @@ describe('the endpoint with a narrower scope on the real controller', () => {
         }),
       );
     }
-    const narrow = await startApp({ placeholderScope: { branchIds: [a] } });
+    const narrow = await startApp({ scope: { branchIds: [a] } });
     const url = (q: string) => `${narrow.base}/audit-log?entityType=scoperow${q}`;
     const listed = (await (await fetch(url(''))).json()) as { items: { branchId?: string }[] };
     expect(listed.items.map((i) => i.branchId)).toEqual([a]);

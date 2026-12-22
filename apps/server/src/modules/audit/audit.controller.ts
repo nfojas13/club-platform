@@ -1,6 +1,6 @@
-import { Controller, Get, Header, Inject, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Inject, Query } from '@nestjs/common';
+import { RequirePermission } from '../../auth/permissions/index.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
-import { AuditViewPlaceholderGuard } from './audit-view.guard.js';
 import { auditListQuerySchema, type AuditListQueryInput } from './audit-query.js';
 import { CallerAuditScope } from './audit-scope.js';
 import { AuditService, type AuditPageView, type AuditScope } from './audit.service.js';
@@ -9,12 +9,9 @@ import { AuditService, type AuditPageView, type AuditScope } from './audit.servi
 export class AuditController {
   constructor(@Inject(AuditService) private readonly audit: AuditService) {}
 
-  /**
-   * Contract `listAuditLog`. TEMPORARY: the guard is a placeholder until P1-16, which supplies the
-   * real `audit.view` check and sets the caller's branches as the scope on the request.
-   */
+  /** Contract `listAuditLog`. The scope is the branches the caller holds `audit.view` in. */
   @Get()
-  @UseGuards(AuditViewPlaceholderGuard)
+  @RequirePermission('audit.view', 'branch-filtered', { list: true })
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   list(
