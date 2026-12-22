@@ -155,8 +155,11 @@ describe('loadBootstrapConfig', () => {
   });
 });
 
+const HMAC_KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => i * 7 + 1)).toString('base64');
+
 describe('production rules for database URLs', () => {
-  const production = { NODE_ENV: 'production' };
+  // Production also needs the idempotency HMAC key (32 bytes, several distinct values).
+  const production = { NODE_ENV: 'production', IDEMPOTENCY_HMAC_KEY: HMAC_KEY };
   const remote = (user: string, pw: string, query = '') =>
     `postgres://${user}:${pw}@db.example.com:5432/club_platform${query}`;
 
@@ -220,7 +223,12 @@ describe('the server and the admin credentials', () => {
 
   it('ignores them when they are empty in production', () => {
     expect(() =>
-      loadConfig({ ...validEnv, NODE_ENV: 'production', MIGRATION_DATABASE_URL: '' }),
+      loadConfig({
+        ...validEnv,
+        NODE_ENV: 'production',
+        IDEMPOTENCY_HMAC_KEY: HMAC_KEY,
+        MIGRATION_DATABASE_URL: '',
+      }),
     ).not.toThrow();
   });
 });
