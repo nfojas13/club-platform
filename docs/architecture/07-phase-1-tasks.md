@@ -136,17 +136,17 @@ Owner: backend-builder | Rules: none | High-risk: no | Depends on: P1-04 | Statu
 
 #### P1-11 Audit log
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-08 | Status: approved
-- [ ] Services record actor, action, entity, branch, app, device and reason in the same transaction as the change
-- [ ] If the change rolls back, no audit row remains, and the reverse
-- [ ] Secret fields are removed from the recorded changes
-- [ ] `GET /audit-log` is filtered and paged (its permission check is completed in P1-16)
+- [x] Services record actor, action, entity, branch, app, device and reason in the same transaction as the change
+- [x] If the change rolls back, no audit row remains, and the reverse
+- [x] Secret fields are removed from the recorded changes
+- [x] `GET /audit-log` is filtered and paged (its permission check is completed in P1-16)
 
 #### P1-12 Idempotency
 Owner: backend-builder | Rules: 11 | High-risk: yes | Depends on: P1-08 | Status: approved
-- [ ] The key and response are stored in the same transaction as the operation
-- [ ] A repeat returns the first response; a changed body gets 422; a missing required key gets 400
-- [ ] 20 simultaneous requests with one key perform the operation once
-- [ ] Keys are separate per actor; a failed operation can be retried with the same key
+- [x] The key and response are stored in the same transaction as the operation
+- [x] A repeat returns the first response; a changed body gets 422; a missing required key gets 400
+- [x] 20 simultaneous requests with one key perform the operation once
+- [x] Keys are separate per actor; a failed operation can be retried with the same key
 
 #### P1-13 Outbox and worker dispatcher
 Owner: backend-builder | Rules: 11 | High-risk: no | Depends on: P1-08 | Status: approved
