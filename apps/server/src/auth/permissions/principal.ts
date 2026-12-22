@@ -1,4 +1,8 @@
 import type { Request } from 'express';
+// The leaf file, not the module index: the index imports this folder's decorators, which would make a
+// load-time cycle. The leaf imports nothing from here at run time (types only).
+// eslint-disable-next-line club/import-boundaries -- see above
+import { AccessTokenPrincipalSource } from '../../modules/auth/access-token-principal.source.js';
 import type { PermissionSnapshot } from './permission.service.js';
 
 /**
@@ -61,9 +65,19 @@ export class NoPrincipalSource implements PrincipalSource {
  * here, in code review, on purpose. Anything else (a header-driven test source, a stub) stops the
  * start when NODE_ENV is production.
  */
-const PRODUCTION_SOURCES: readonly unknown[] = Object.freeze([NoPrincipalSource]);
+/**
+ * Built on each call, not at load time: the token-verifying class comes from a module that imports
+ * this one. Nothing outside this function can add to the list.
+ */
+function productionSources(): readonly unknown[] {
+  return Object.freeze([
+    NoPrincipalSource,
+    // P1-14: verifies the access token's signature, audience and expiry. P1-15 replaces it.
+    AccessTokenPrincipalSource,
+  ]);
+}
 
-/** True for a class on the production allow-list (a frozen private list: nothing can add to it at run time). */
+/** True for a class on the production allow-list (a private list: nothing can add to it at run time). */
 export function isProductionPrincipalSource(source: unknown): boolean {
-  return PRODUCTION_SOURCES.includes(source);
+  return productionSources().includes(source);
 }

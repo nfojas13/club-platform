@@ -20,6 +20,7 @@ import { OutboxModule } from '../outbox/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { AuditModule } from '../modules/audit/index.js';
+import { AccessTokenPrincipalSource, AuthModule, loadAuthConfig } from '../modules/auth/index.js';
 import { HealthService } from '../modules/health/index.js';
 import { installShutdown, type ProcessLike } from './shutdown.js';
 
@@ -35,6 +36,11 @@ export interface RunDeps {
    * leaving it out is a compile error and not a process that quietly runs without a check.
    */
   readonly withDatabase: boolean;
+  /**
+   * Whether the API serves operator sign-in. The production entry point says true: the process
+   * then refuses to start without strong signing keys. Needs `withDatabase`.
+   */
+  readonly withAuth?: boolean;
   readonly proc: ProcessLike;
   /** Receives the message for a configuration error. Defaults to standard error. */
   readonly stderr?: (text: string) => void;
@@ -99,6 +105,18 @@ function readConfig(deps: RunDeps): AppConfig | undefined {
   }
 }
 
+/** Like readConfig, for the sign-in keys and limits: a wrong value ends the process with exit code 1. */
+function readAuthConfig(deps: RunDeps) {
+  try {
+    return loadAuthConfig(deps.env);
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    (deps.stderr ?? ((text) => process.stderr.write(text)))(`${err.message}\n`);
+    deps.proc.exit(1);
+    return undefined;
+  }
+}
+
 /**
  * Entry point of the API process. A configuration error is printed and ends the process with
  * code 1 before anything starts.
@@ -110,10 +128,22 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
 
   let app: NestExpressApplication;
   try {
+    const authConfig = deps.withAuth === true ? readAuthConfig(deps) : undefined;
+    if (deps.withAuth === true && authConfig === undefined) return undefined;
     app = await createApiApp(
       config,
       logger,
-      deps.withDatabase ? [DatabaseModule.register(), AuditModule.register()] : [],
+      deps.withDatabase
+        ? [
+            DatabaseModule.register(),
+            AuditModule.register(),
+            ...(authConfig === undefined ? [] : [AuthModule.register({ config: authConfig })]),
+          ]
+        : [],
+      // With sign-in, the guard learns who calls from the access token.
+      authConfig === undefined || !deps.withDatabase
+        ? undefined
+        : { principalSource: AccessTokenPrincipalSource },
     );
   } catch (err) {
     return refuseStart(err, deps);

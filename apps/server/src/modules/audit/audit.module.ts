@@ -15,6 +15,8 @@ export class AuditModule {
   static register(options: AuditModuleOptions = {}): DynamicModule {
     return {
       module: AuditModule,
+      // Global: feature modules register their actions with the one registry and inject the one service.
+      global: true,
       controllers: [AuditController],
       providers: [
         AuditService,
