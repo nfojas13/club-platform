@@ -1,6 +1,6 @@
 # 0018 - Foundation schema: sessions, grants and the append-only guard
 
-- Status: Proposed (P1-08 built and hardened by migrations 0003 to 0005; the **HUMAN** items below need an answer)
+- Status: Accepted (2026-12-22). P1-08 built and hardened by migrations 0003 to 0005; the human confirmed the decisions below, including the session model, the Owner row, the strict audit-key rules and the audit retention recommendation.
 - Date: 2026-12-21
 
 ## Context
