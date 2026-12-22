@@ -31,6 +31,83 @@ variable and never prints its value.
 | `SHUTDOWN_GRACE_MS`                                                           | `1000`                   | After a stop signal, `/health/ready` fails for this long before the API closes (0 to 30000). Counts in the timeout                                |
 | `NODE_ENV`                                                                    | `development`            | `development`, `test` or `production`                                                                                                             |
 
+## Operator sign-in (P1-14)
+
+`src/modules/auth`. Only `src/main-api.ts` turns it on (`withAuth: true`): the API then refuses to start without the two keys
+below, and in production without `TRUST_PROXY`. Make each key with `openssl rand -base64 48` (43 or more base64 characters, not
+a repeating or ascending pattern, not the same as the other key, no placeholder words). None may be committed or logged.
+
+| Variable                                                                     | Default           | Notes                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_JWT_SIGNING_KEY`                                                       | required          | HMAC key of the access tokens (HS256 pinned in code; `kid` is `AUTH_JWT_KEY_ID`, default `k1`)                                                                                                                                     |
+| `AUTH_IDENTIFIER_HMAC_KEY`                                                   | required          | Keys the user names stored in `login_attempts`. Changing it forgets all counters                                                                                                                                                   |
+| `TRUST_PROXY`                                                                | see notes         | `false`, a hop count 1 to 10, or a comma list of proxy addresses or CIDR ranges (`true` and `/0` are refused). Unset means `false` and is **refused in production**                                                                |
+| `AUTH_ACCESS_TOKEN_TTL_SECONDS`                                              | `900`             | 60 to 3600                                                                                                                                                                                                                         |
+| `AUTH_ARGON2_MEMORY_KIB`, `AUTH_ARGON2_TIME_COST`, `AUTH_ARGON2_PARALLELISM` | `65536`, `3`, `1` | Argon2id: 64 MiB, 3 passes, 1 lane (RFC 9106 second option, above the OWASP minimum of 19 MiB and 2). Minimums 19456 and 2                                                                                                         |
+| `AUTH_HASH_CONCURRENCY`, `AUTH_HASH_QUEUE_MAX`                               | `2`, `32`         | Argon2id runs at once, and callers waiting for a turn; beyond that login answers 429 at once                                                                                                                                       |
+| `AUTH_LOGIN_IP_MAX_IN_FLIGHT`                                                | `4`               | Login requests of one client key in progress at once; the next answers 429 (Retry-After 1) before any database or hash work                                                                                                        |
+| `AUTH_LOGIN_MAX_DELAYED`, `AUTH_LOGIN_IP_MAX_DELAYED`                        | `1000`, `2`       | Requests asleep in a delay band at once, over all clients and per client key. When a cap is full a client **without failures of its own is served without the delay**; only a client that already has failures is refused with 429 |
+| `AUTH_LOGIN_AUDIT_MAX_FAILURES`                                              | `5`               | Failed logins of one operator audited per window (the first failure of a pair, until the cap); the detail stays in `login_attempts`                                                                                                |
+| `AUTH_REHASH_ON_LOGIN`                                                       | `true`            | Upgrade a hash that is weaker than the configured cost at the next successful login (see below)                                                                                                                                    |
+| `AUTH_MAX_SESSIONS_PER_OPERATOR`                                             | `20`              | Live sessions per operator; a new login ends the oldest ones with reason `session_limit`                                                                                                                                           |
+| `AUTH_LOGIN_PAIR_MAX_FAILURES`, `AUTH_LOGIN_PAIR_WINDOW_SECONDS`             | `5`, `900`        | Failures per (user name, client key) before that pair is refused                                                                                                                                                                   |
+| `AUTH_LOGIN_PAIR_BASE_WAIT_SECONDS`, `AUTH_LOGIN_PAIR_MAX_WAIT_SECONDS`      | `30`, `900`       | The refusal lasts 30 s after the fifth failure, doubling with each further failure, up to 15 minutes. The window must not be shorter than the longest wait                                                                         |
+| `AUTH_LOGIN_USER_MAX_FAILURES`, `AUTH_LOGIN_USER_WINDOW_SECONDS`             | `50`, `3600`      | Failures per user name over all addresses before logins for it are delayed (never refused). The first trip per window is logged as `login_throttle_user_band_tripped` and audited                                                  |
+| `AUTH_LOGIN_IP_MAX_FAILURES`, `AUTH_LOGIN_IP_WINDOW_SECONDS`                 | `200`, `900`      | Failures per client key over all user names before logins from it are delayed                                                                                                                                                      |
+| `AUTH_LOGIN_IP_REFUSE_MULTIPLIER`                                            | `5`               | At this many times the per-address limit, logins from that address are refused with 429 (Retry-After 60) before hashing and without writing a row                                                                                  |
+| `AUTH_LOGIN_DELAY_MS`                                                        | `5000`            | The delay of the two delay bands                                                                                                                                                                                                   |
+
+- **Passwords.** Argon2id PHC strings (`$argon2id$v=19$m=..,t=..,p=..$`); the parameters live in the string, so a hash made with
+  other settings still verifies. Passwords are NFKC-normalized before hashing. The library is `@node-rs/argon2` (MIT, prebuilt
+  binaries for Windows, Linux and macOS, no compiler). The dummy hash for unknown accounts is made at start-up.
+- **Hash upgrade.** After a successful login a hash that is below the configured cost in **any** dimension (memory, passes, lanes) is replaced in the same transaction by one that has the larger of the stored and the configured value in **every** dimension, so no cost is ever lowered and instances with different settings cannot flip a hash back and forth. The upgrade is skipped, silently, when no hash slot is free. The database treats the change like a password change: **the operator's other sessions end once and `auth_version` rises** (the new session is kept with `club.keep_session`). Tell operators before raising the Argon2 settings, or set `AUTH_REHASH_ON_LOGIN=false`.
+- **Client address.** Only `req.ip`, which Express derives from `TRUST_PROXY`: the peer address when it is `false`, otherwise
+  the address the named proxies saw. Nothing reads `X-Forwarded-For` itself. The throttle keys IPv4 per address and IPv6 by its
+  /64 network. A deployment must state its topology (`TRUST_PROXY=1` behind one reverse proxy, `false` when directly exposed).
+- **Audit and storage.** Failed logins of an unknown name are in `login_attempts` only. For an existing operator the audit gets
+  the first failure per (operator, address) window, the start of a lock (`operator.login_throttled`), the first trip of the
+  per-username band, and an owner's unlock (`operator.login_unlocked`). A correct password without `mobile.use` on the mobile
+  login is audited as `operator.login_failed` with cause `mobile_not_permitted`. The strike is written before the failure audit,
+  which runs in a savepoint: a failing audit cannot lose the strike. An unlock is a success row for the name at address
+  `0.0.0.0` in `login_attempts` (the application role cannot delete there).
+- **Retention.** `login_attempts` grows with every login. **`SELECT purge_login_attempts(interval '90 days')` must be scheduled in
+  the worker** (P1-13 owns the scheduler); until then the table is unbounded.
+- **Deployment: rate limit at the proxy.** The in-process limits protect one instance. The reverse proxy must also limit the
+  login routes per client address, for example nginx `limit_req_zone $binary_remote_addr zone=login:10m rate=5r/s;` with
+  `limit_req zone=login burst=10 nodelay;` on `/api/v1/auth/login`, `/api/v1/auth/mobile/login` and `/api/v1/auth/refresh`, and
+  `limit_req_status 429`. It is the only limit shared by several API instances. Key it on the client network, not on the raw address, so that IPv6 matches the server (IPv6 by its /64):
+  `map $remote_addr $login_key { ~^(?<net>([0-9a-f]{1,4}:){3}[0-9a-f]{1,4}): $net; default $remote_addr; }` and
+  `limit_req_zone $login_key zone=login:10m rate=5r/s;`. The pattern covers addresses written with four groups; a compressed
+  form such as `2001:db8::1` falls into its own key, so treat this as a coarse limit and keep the server's /64 keying as the rule.
+- **Residual risks to know.**
+  - _Shared club address._ Everyone on the club's Wi-Fi shares one client key. A customer who types five wrong passwords for
+    the manager's name locks that (name, address) pair for 15 minutes (30 s after the fifth failure, doubling). Until the
+    known-address exemption exists (human decision pending) the manager signs in from another network, or waits. The
+    owner unlock exists only as a service function (`UnlockService`); it has no endpoint yet.
+  - _Timing oracle._ An existing operator's first failure also writes an audit row after the strike, a millisecond or so
+    more than an unknown name costs, against tens of milliseconds of Argon2id. It is written after the strike and inside a
+    savepoint; no equal-cost dummy write is made, because that would write rows. A statistical comparison over many
+    attempts could in principle tell the two apart.
+  - _Change-password retries._ `POST /auth/change-password` has no stored idempotent response (a 204 with passwords in the
+    request must store nothing). A client retry after a lost response sees `current_password_incorrect` (the password
+    already changed) and counts one strike against the session. `withIdempotency` of P1-12 fixes the replay at merge.
+- **Rules for the P1-15, P1-16 and P1-17 merges.**
+  - P1-15 (refresh, logout): reuse `normalizeIp`, `LoginGate` and the savepoint pattern (`isolated`); refresh needs its own
+    in-flight cap and its own proxy rate limit; the refresh cookie constants are in `refresh-cookie.ts`.
+  - P1-16 (permission guard): replaces `OperatorBearerGuard` and enforces `passwordChangeOnly` on every route except
+    `/auth/me`, `/auth/logout` and `/auth/change-password`; the access token's `scp` is a hint, the database flag decides.
+  - P1-17 (operators API): the unlock endpoint (`POST /operators/{id}/unlock-login`) sits behind the owner permission and calls
+    `UnlockService`; a future known-address exemption may skip **only** the per-username band (`skipUserBand` in
+    `throttle.ts`), never the pair wait or the flood refusal.
+  - After P1-11: replace `InlineAuditWriter` with `AuditService` and register `AUTH_AUDIT_ACTIONS`. After P1-12: replace
+    `requireIdempotencyKey` with `withIdempotency`.
+  - Before production: schedule `purge_login_attempts` in the worker, set `TRUST_PROXY`, the proxy limits and both keys.
+- **Key rotation (`kid`).** Tokens carry the `kid` of the key that signed them and only that key is accepted today, so changing
+  `AUTH_JWT_SIGNING_KEY` ends all access tokens (at most 15 minutes; refresh tokens are unaffected). A later task adds a list
+  of verify-only keys; until then rotate at a quiet hour, or by raising `AUTH_JWT_KEY_ID` together with the key.
+- **Privacy.** `deviceLabel` is free text the user typed and may identify a person or a phone. It is stored on the session and in
+  the audit entry of the login, and shown in the session list; it is never logged. Advise operators not to put names in it.
+
 ## Conventions
 
 - Logs: one JSON object per line with `requestId`. Keys such as `password`, `token`, `authorization`, `cookie`
