@@ -145,6 +145,8 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-
 - [ ] Nobody can grant permissions they do not hold, or change their own assignments
 - [ ] The last active owner cannot be disabled or demoted, even by two simultaneous requests
 - [ ] Stale `version` gets 409; every change is audited
+- [ ] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
+- [ ] Every write re-checks the caller's session and `auth_version` inside its own transaction
 
 #### P1-18 Permission sets API
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
@@ -152,6 +154,8 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 |
 - [ ] The Owner set cannot be changed and always has every permission
 - [ ] Unknown permission keys are refused
 - [ ] Editing a set cannot add permissions the editor does not hold
+- [ ] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
+- [ ] Racing an assignment or removal against a set edit gives the result of one of the two serial orders
 
 #### P1-19 Organization and branches API
 Owner: backend-builder | Rules: 10, 11 | High-risk: no | Depends on: P1-12, P1-16 | Status: approved
