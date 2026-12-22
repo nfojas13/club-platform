@@ -134,10 +134,10 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-14 | Status
 
 #### P1-16 Permission guard and branch scope
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15 | Status: approved
-- [ ] The server does not start if a route has neither a permission nor an explicit public mark
-- [ ] The check uses the branch of the stored data, not one sent by the client
-- [ ] Another branch's record returns 404, and nothing else is revealed
-- [ ] Removing a permission takes effect without a new login
+- [x] The server does not start if a route has neither a permission nor an explicit public mark
+- [x] The check uses the branch of the stored data, not one sent by the client
+- [x] Another branch's record returns 404, and nothing else is revealed
+- [x] Removing a permission takes effect without a new login
 
 #### P1-17 Operators API
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
