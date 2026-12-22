@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { cp } from 'node:fs/promises';
+import { cp, readdir } from 'node:fs/promises';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
@@ -605,6 +605,20 @@ describe('F5: purge functions', () => {
         everyone: false,
         app: true,
       },
+      {
+        proname: 'purge_outbox',
+        prosecdef: true,
+        config: '{search_path=pg_catalog}',
+        everyone: false,
+        app: false,
+      },
+      {
+        proname: 'purge_outbox_2',
+        prosecdef: true,
+        config: '{search_path=pg_catalog}',
+        everyone: false,
+        app: true,
+      },
     ]);
   });
 });
@@ -786,8 +800,10 @@ describe('code review: the column-level revoke of club_append_only', () => {
     }
     const dir = await box.migrationsDir({});
     await cp(defaultMigrationsDir(), dir, { recursive: true });
+    // The number after the last file of the folder: later tasks add migrations of their own.
+    const cols = `${String((await readdir(dir)).length + 1).padStart(4, '0')}_cols.sql`;
     await box.writeFiles(dir, {
-      '0006_cols.sql': `
+      [cols]: `
 CREATE TABLE ledger_cols (id uuid PRIMARY KEY, note text);
 CREATE TABLE control_cols (id uuid PRIMARY KEY, note text);
 -- A role that holds only column-level rights (not in the table ACL), on the [F] table and on a control table.
