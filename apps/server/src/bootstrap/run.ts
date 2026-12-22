@@ -16,6 +16,7 @@ import { ConfigError, loadConfig, type AppConfig } from '../common/config/config
 import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
+import { AuditModule } from '../modules/audit/index.js';
 import { HealthService } from '../modules/health/index.js';
 import { installShutdown, type ProcessLike } from './shutdown.js';
 
@@ -105,7 +106,11 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
 
   let app: NestExpressApplication;
   try {
-    app = await createApiApp(config, logger, deps.withDatabase ? [DatabaseModule.register()] : []);
+    app = await createApiApp(
+      config,
+      logger,
+      deps.withDatabase ? [DatabaseModule.register(), AuditModule.register()] : [],
+    );
   } catch (err) {
     return refuseStart(err, deps);
   }

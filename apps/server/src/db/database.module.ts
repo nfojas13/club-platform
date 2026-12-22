@@ -66,6 +66,9 @@ export class DatabaseModule {
   static register(options: DatabaseModuleOptions = {}): DynamicModule {
     return {
       module: DatabaseModule,
+      // Global: every feature module injects `Database` without importing this module again, which
+      // would make a second pool.
+      global: true,
       imports: [HealthModule],
       providers: [
         {
