@@ -12,6 +12,7 @@ import type { Logger } from 'pino';
 import { writeProblem } from '../common/errors/problem.filter.js';
 import { problemFor } from '../common/errors/problem.js';
 import { ApiModule, WorkerModule } from '../app.module.js';
+import type { AccessControlModuleOptions } from '../auth/permissions/index.js';
 import { ConfigError, loadConfig, type AppConfig } from '../common/config/config.js';
 import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
@@ -53,9 +54,10 @@ export async function createApiApp(
   config: AppConfig,
   logger: Logger,
   extraModules: readonly (Type | DynamicModule)[] = [],
+  access?: AccessControlModuleOptions,
 ): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(
-    ApiModule.register({ config, logger }, extraModules),
+    ApiModule.register({ config, logger }, extraModules, access),
     {
       logger: new NestLogger(logger),
       abortOnError: false,

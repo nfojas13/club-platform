@@ -19,6 +19,9 @@ export const ProblemCodes = {
   unsupportedMediaType: 'unsupported_media_type', // (*)
   notReady: 'not_ready', // (*)
   badRequest: 'bad_request', // (*)
+  conflict: 'conflict', // (*) transaction conflict after every retry; the caller may try again
+  passwordChangeRequired: 'password_change_required',
+  temporaryPasswordExpired: 'temporary_password_expired',
 } as const;
 
 const TITLES: Readonly<Record<number, string>> = {

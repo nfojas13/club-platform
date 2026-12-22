@@ -4,7 +4,9 @@ import { Writable } from 'node:stream';
 import type { INestApplication, Type } from '@nestjs/common';
 import { loadConfig, type AppConfig } from '../src/common/config/config.js';
 import { createLogger, type Logger } from '../src/common/logging/logger.js';
+import { NoPrincipalSource } from '../src/auth/permissions/index.js';
 import { createApiApp } from '../src/bootstrap/run.js';
+import { op, pub, PROBE_CONTRACT } from './access-probe.module.js';
 
 /** A fake secret. Any test that can print configuration checks that this never appears. */
 export const FAKE_SECRET = 'S3cr3t-Passw0rd-do-not-print';
@@ -71,7 +73,18 @@ export interface TestApi {
 export async function startTestApi(extraModules: readonly Type[] = []): Promise<TestApi> {
   const { capture, logger } = captureLogger();
   const config = testConfig();
-  const app = await createApiApp(config, logger, extraModules);
+  // The routes of the test-only SampleModule are public; they are listed here so that the start-up
+  // check, which compares routes with the contract, accepts them.
+  const contract = [
+    ...PROBE_CONTRACT.slice(0, 2),
+    op('POST', '/test-only/things', pub()),
+    op('GET', '/test-only/boom', pub()),
+    op('GET', '/test-only/denied', pub()),
+  ];
+  const app = await createApiApp(config, logger, extraModules, {
+    principalSource: NoPrincipalSource,
+    contract,
+  });
   await app.listen(0, '127.0.0.1');
   const { port } = addressOf(app);
   return { app, base: `http://127.0.0.1:${port}`, capture };

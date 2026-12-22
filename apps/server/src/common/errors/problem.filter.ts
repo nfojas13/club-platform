@@ -8,6 +8,7 @@ import {
 import type { Problem } from '@club/contracts';
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
+import { TransactionConflictError } from '../../db/errors.js';
 import { LOGGER } from '../tokens.js';
 import { PROBLEM_CONTENT_TYPE, ProblemException, ProblemCodes, problemFor } from './problem.js';
 
@@ -54,6 +55,8 @@ export class ProblemFilter implements ExceptionFilter {
       res.end();
       return;
     }
+    // A transaction that lost every deadlock or serialization retry: nothing was saved, try again.
+    if (exception instanceof TransactionConflictError) res.setHeader('Retry-After', '1');
     writeProblem(res, problem);
   }
 
@@ -64,6 +67,9 @@ export class ProblemFilter implements ExceptionFilter {
         ...(exception.detail === undefined ? {} : { detail: exception.detail }),
         ...(exception.errors === undefined ? {} : { errors: exception.errors }),
       });
+    }
+    if (exception instanceof TransactionConflictError) {
+      return problemFor(409, { code: ProblemCodes.conflict });
     }
     // Nest wraps the errors of the body parser in an HttpException and keeps the original as cause.
     const fromMiddleware = statusOfMiddlewareError(

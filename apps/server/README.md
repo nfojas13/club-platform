@@ -203,3 +203,49 @@ parameter, so it is never passed on.
   run it checks that none are left. They log in through the published port as the real roles.
 
 These folders arrive with later tasks: `src/modules` (from P1-11), `seed` (P1-20), `test` (P1-32). The foundation tables (03 section 3) are in `0002_foundation.sql`.
+
+### Permission guard
+
+Code: `apps/server/src/auth/permissions/`. The global `PermissionGuard` and the start-up `RouteAccessVerifier` are part of `ApiModule`; no HTTP process runs without them.
+
+- **Every route** carries one of `@Public()` (method level only; a class-level one stops the start), `@AnyOperator()` or `@RequirePermission(key, scope, ...)`, matching the contract's `x-public`, `x-any-operator`, `x-required-permission`, `x-permission-scope` and `x-allowed-while-password-change`. A route that is unmarked, not in the contract, or different from it prevents start-up. A `branch-filtered` route declares exactly one of `resources` (records in the path; every path parameter must be covered; all records must lie in one branch), `branchFrom` (a branch id in body or query) or `list: true` (the handler filters with `caller.permissions.branchesFor`).
+- **Answers:** 401 (no sign-in, disabled operator, old `auth_version`, dead session), 403 `password_change_required` / `temporary_password_expired`, 403 (key missing everywhere; wins over 404), 404 (record missing, or in a branch where the key is not held: one identical body). The database is read on every request; there is no cache, so staleness is zero (a cache would need its own invalidation proof).
+- Rules for services and handlers:
+  1. **P1-15's `PrincipalSource`** must verify the token signature, audience and expiry, and the session, on every request, and take identity only from the verified token. It never reads a header or an earlier middleware's property. The guard then checks operator status, `auth_version` and the session row. A `testOnly` source is refused when NODE_ENV is production.
+  2. **Scope every query.** On a resource route use `caller.branchId` (the stored branch of the target) in the predicate, never a branch id from the request. On a list use `branchesFor` (`all` means every _active_ branch; archived branches are listed only on request). Resolvers must read an immutable branch column.
+  3. **Any id sent in a body** (branch, parent, target operator) is authorised by the handler against the snapshot, with the same 404 rule; child lookups are constrained by the authorised parent (`WHERE parent_id = $authorised`).
+  4. **Operator and permission-set management** re-loads the caller and the target inside the write transaction, under locks, with `PermissionService.loadForUpdateIn(tx, caller)` and `loadTargetGrantsIn(tx, target)` (never `loadIn`, which locks nothing), and runs the subset (`covers`), grant-escalation (`canGrantSet`, `canEditPermissionSet`), owner-required and last-owner checks there. The guard's earlier snapshot is not reused for a write.
+  5. **Every key or scope change** goes through `packages/contracts` first.
+  6. **A new transport** (WebSocket, queue consumer) needs its own deny-by-default guard that reuses `PermissionService`; the HTTP guard denies other contexts unless the handler is `@Public()`.
+  7. **No raw handlers:** `app.use`, `app.get`/`post`... and the HTTP adapter bypass the guard. A test allows only the request-id middleware and the final 404.
+  8. **Errors** have fixed text: no ids, SQL or key names.
+
+#### What P1-15 must do
+
+- Write a `PrincipalSource` that verifies the access token (signature, audience, expiry) on every request and returns `{ operatorId, sessionId, authVersion }` from the verified token only; never from a header or other request property.
+- Add its class to the private allow-list in `principal.ts` (read through `isProductionPrincipalSource`); a production process refuses any other source. Wire it through `createApiApp(..., { principalSource, imports })` in `runApi`, where `imports` provides what the source injects.
+- Keep `operator_sessions.expires_at` and `absolute_expires_at` true: the guard treats a session past either as dead (401).
+- The three routes allowed during a password change carry `allowedWhilePasswordChange`; the guard enforces the rest.
+
+#### What P1-17 / P1-18 must do
+
+Run every operator or permission-set write in a **READ COMMITTED** transaction (the loaders refuse any other level: a fixed snapshot would hide what a concurrent editor committed). Lock in exactly this order, each lock in its own statement before the rows it protects are read:
+
+1. The caller's operator row `FOR SHARE`, then the caller's permission-set rows `FOR SHARE` (own statement, ordered by id), then their items: `PermissionService.loadForUpdateIn(tx, caller)`. Run it first. Never reuse the guard's snapshot for a write.
+2. The target's operator row `FOR UPDATE`; then the target's set rows `FOR SHARE` (own statement), then items: `loadTargetGrantsIn(tx, target)`. It includes a disabled target and archived-branch assignments, returns the **canonical id of the database row**, and throws a 404 (the same as an invisible record) if the target is missing.
+3. The sets about to be granted `FOR SHARE` (own statement, before their items are read): `loadSetsForGrantIn(tx, setIds)`. A set missing from the result does not exist: refuse.
+4. The branch row `FOR SHARE` (`FOR UPDATE` when archiving), and re-read `branches.status` there: the guard does not know branch status, so a handler that writes to a branch refuses an archived one itself (`caller.branchArchived` says when the resolver knew it). A `list: true` route with `all: true` filters by branch status itself.
+5. A set edit or delete locks the set row `FOR UPDATE` and bumps `version`. Two writers that both hold a share lock and want the update lock deadlock (40P01); `withTransaction` retries and the loser then sees the winner's change. A writer that still loses every retry gets a 409 `conflict` with `Retry-After`.
+6. Ordinary writes (not operator or set management) also re-check the permission inside their own READ COMMITTED transaction with `loadForUpdateIn`, run first. `loadIn` takes no lock and is only for reads.
+
+Rules to apply on those in-transaction grants:
+
+- "Self" comes from ids: `canManageOperator(caller, target, { callerId: me.operatorId, targetId: target.operatorId })`, both taken from the database rows (canonical form), never a flag computed from request text (the same row can be written in upper case, with braces or without hyphens). Nobody edits their own assignments; only an Owner touches an Owner; the target must be covered.
+- Check with `canGrantSet`, `canEditPermissionSet` (scopes, assignees and usage read in the same transaction, archived branches included; `{ unused: true }` only when no assignment was found; a removal also needs `covers` on every assignee).
+- Refuse removing or disabling the last Owner under the lock (ADR 0017).
+- Audit every change in the same transaction. Disable, reset and revoke bump `auth_version` under the target lock (status, password and PIN changes already do it in the database).
+- Use `caller.branchId`, never an id from the request, in predicates; filter lists with `branchesFor`.
+- Only the operator-admin repository (`db/operator-admin-repository.ts`) may write `operator_assignments` or `permission_set_items`; a test fails if any other file does.
+- `list: true` is for GET only, and a write that names its branch with `branchFrom` must set `required: true`; the verifier refuses both mistakes.
+- Optional: lock the session row `FOR SHARE` as well if a write must not outlive a sign-out that happens mid-request; the guard already checked the session at the start.
+- Raw handlers: the scan test also looks for `getHttpServer()`, `.route(`, `Router(`, `createServer(`, `express(`, `.on('request'` and `.get(`/`.post(` on app-like receivers, in .ts, .js and .mjs files under `src`.
