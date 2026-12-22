@@ -175,6 +175,35 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Money and audit rows** are never updated or deleted: a correction is a new row.
 - **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
 
+### Idempotency
+
+`IdempotencyService.run({ scope, key, requestHash }, operation)` (`src/db/idempotency.ts`; the pure helpers are in `src/db/idempotency-request.ts`: `parseIdempotencyKey`, `idempotencyScope`, `IdempotencyHasher`). The key, the response and the operation commit in one READ COMMITTED transaction.
+
+- **In this process** a single flight per (scope, key) lets one request hold a connection; the others wait for it (`waitMs`, default 5 s, then 409) and replay. A burst of retries cannot drain the pool.
+- **Across processes** the transaction takes `pg_advisory_xact_lock` on a hash of (scope, key) with a short `lock_timeout` (2 s, this statement only). After the lock a fresh snapshot sees the winner's row: same HMAC replays, a different one gives 422 `idempotency_key_reused`. Only a timeout of that statement becomes 409 `idempotency_request_in_progress` (with `Retry-After: 1`); a lock timeout inside the operation propagates unchanged.
+- The row is inserted with `ON CONFLICT DO NOTHING` after the operation. Any error rolls everything back and stores nothing, so the key can be used again. Missing header: 400 `idempotency_key_missing`.
+- **Scope forgery**: `IdempotencyScope` instances are frozen and issued only by `idempotencyScope` (module-private WeakSet); a forged object, `new` or a changed value is refused. At most 32 requests wait behind a running one with the same key in a process; more get 409 at once.
+- **Status fields**: a key such as `authorizationStatus` or `tokenType` (authorization, token or hash, last word status, state or type) may hold a short enum-like string (letters, `_`, `-`, up to 32). The key rules and `club_audit_changes_ok_3` differ on purpose; a test pins the differences.
+- **The scope** is `actor:method:path`, built only by `idempotencyScope` from the matched route template (`/api/v1/operators/:id`) and the validated params, never from `req.url`. `withIdempotency` refuses a raw string. Methods: POST, PUT, PATCH, DELETE.
+- **The hash** is HMAC-SHA-256 over the scope, the canonical query and the canonical parsed body (sorted keys; NaN, Infinity, unsafe integers, BigInt and class instances give 400; an `undefined` value counts as an absent key). The key is `IDEMPOTENCY_HMAC_KEY` (base64, 32 bytes or more; required in production, the example value of `.env.example` is refused there; never logged). Rotation, not built yet: add `IDEMPOTENCY_HMAC_KEY_PREVIOUS`; when the current hash does not match, try the previous key's hash before answering 422; new rows use the current key; remove the previous key after 24 hours.
+- **What is stored**: only a 2xx response (`undefined` body is stored as null, for a 204), after `refuseToStore`: no key that names a secret by its words (password, token, hash, pin, otp, jwt, cvv, signature, card or account number, iban, email, phone, recovery code, ...; `hashtag` and `footprint` are fine; a key such as `tokenCount` holds only a flag, number, null or timestamp), no credential-shaped string at any depth (Argon2, JWT, `Bearer`, hex of 32 or more, base64 of 40 or more with a letter and a digit), no NUL or lone surrogate. Otherwise `IdempotencyResponseError` (reason in the log only; the API answers a generic 500), and the operation is rolled back. A response of 256 kB or more of `jsonb::text` is refused the same way, checked exactly before the insert. There is no database CHECK on the body: `club_audit_changes_ok_3` refuses any key containing `hash`, `token` or `authorization` as a substring and was built for audit field names, so it would refuse legitimate payment bodies; the size and shape CHECKs stay.
+- **Expiry**: a key is valid for 24 hours, but the row goes only when `purge()` runs (the application cannot delete). Until then a replay still answers; a key cannot be stored twice, so a late purge delays re-execution and never double-executes. `purge()` exists; the worker job that calls it is added with the dispatcher (P1-13). Alert if it has not run for more than 25 hours.
+
+### Rules for services (idempotency)
+
+1. **R1** Authentication, permission checks and DTO validation run before the idempotency lookup; the actor comes from the verified principal only.
+2. **R2** Idempotency is never the only guard on money: keys are purged after 24 hours, so use natural unique constraints and row locks as well.
+3. **R3** No provider call inside the operation. Create the intent row inside, call the provider afterwards (or through the outbox) with the intent id as the provider's own key. Webhooks de-duplicate on the provider's event id and do not use this helper.
+4. **R4** Never store a response that carries tokens, hashes, secrets, PINs, or card or wallet numbers. Login and refresh never use idempotency. Return redacted or id-only bodies. A temporary password is never stored.
+5. **R5** The operation uses only the transaction it is given (no second transaction) and has no HTTP, queue or file effect: it can run again after a deadlock retry.
+6. **R6** Everything that changes the result is in the hash or the scope (branch, device context). Hash the parsed raw body and the query.
+7. **R7** Build the scope only with `idempotencyScope`.
+8. **R8** Only 2xx responses are stored. A business refusal throws and rolls back, so a retry runs again.
+9. **R9** Clients retry with the same key for less than 24 hours and use a new key for a new intent.
+10. **R10** Keep the purge job running and alert when it does not. The job is scheduled in P1-13 and must alert after 25 hours without a run.
+11. **R11** The response DTOs of idempotent endpoints are id-only or redacted, and a unit test checks a sample of each against `refuseToStore`.
+12. **R12** Payment and webhook endpoints never rely on idempotency alone: de-duplicate on the provider's event id with a unique constraint.
+
 ### Encoding, collation and time
 
 UTF8, with the cluster's default collation (`en_US.utf8` in the local image); the baseline migration refuses another encoding. No

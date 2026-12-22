@@ -37,6 +37,23 @@ export const connectionUrl = (protocols: readonly string[], message: string) =>
     )
     .transform((value) => new Secret(value));
 
+/** Placeholder of .env.example. It is refused in production. */
+export const EXAMPLE_IDEMPOTENCY_HMAC_KEY =
+  'ZGV2LW9ubHktZmFrZS1rZXktZG8tbm90LXVzZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Njc4OQ==';
+
+/** At least 32 bytes after base64 decoding, and not a run of one repeated byte pattern. */
+const hmacKey = z
+  .string({ error: 'must be base64 text of at least 32 random bytes' })
+  .regex(/^[A-Za-z0-9+/]{43,}={0,2}$/, { error: 'must be base64 text of at least 32 random bytes' })
+  .refine(
+    (v) => {
+      const bytes = Buffer.from(v, 'base64');
+      return bytes.length >= 32 && new Set(bytes).size >= 8;
+    },
+    { error: 'must be base64 text of at least 32 random bytes' },
+  )
+  .transform((v) => new Secret(v));
+
 /** The environment variables the server reads. Anything else in the environment is ignored. */
 const envSchema = z.object({
   NODE_ENV: optional(
@@ -98,6 +115,8 @@ const envSchema = z.object({
   ),
   // Whole transaction runs, so 1 means "never retry".
   DB_TX_MAX_ATTEMPTS: optional(integer(1, 10, 'must be a whole number from 1 to 10'), '4'),
+  // Key of the idempotency request hash (HMAC-SHA-256). Required in production; see loadConfig.
+  IDEMPOTENCY_HMAC_KEY: z.preprocess((v) => (absent(v) ? undefined : v), hmacKey.optional()),
 });
 
 /** Pool and transaction settings of the application's database connection. */
@@ -128,6 +147,8 @@ export interface AppConfig {
   readonly database: DatabaseSettings;
   /** Not used until a later task. Wrapped like `databaseUrl`. */
   readonly redisUrl: Secret;
+  /** HMAC key of the idempotency request hash. Absent only outside production. Never log it. */
+  readonly idempotencyHmacKey: Secret | undefined;
 }
 
 /** Credentials of the superuser and the migration role. Only the `pnpm db:*` commands may see them. */
@@ -180,6 +201,19 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
         problems.push(`${name}: must not be set for the API or the worker in production`);
     }
   }
+  if (production) {
+    if (v.IDEMPOTENCY_HMAC_KEY === undefined) {
+      problems.push('IDEMPOTENCY_HMAC_KEY: is required but not set');
+    } else {
+      // Compare the decoded bytes: padding, or a missing one, does not make another key.
+      const bytes = Buffer.from(v.IDEMPOTENCY_HMAC_KEY.reveal(), 'base64');
+      if (bytes.equals(Buffer.from(EXAMPLE_IDEMPOTENCY_HMAC_KEY, 'base64'))) {
+        problems.push('IDEMPOTENCY_HMAC_KEY: must not be the example value');
+      } else if (bytes.every((b) => b >= 0x20 && b <= 0x7e)) {
+        problems.push('IDEMPOTENCY_HMAC_KEY: must be random bytes, not text');
+      }
+    }
+  }
   if (problems.length > 0) throw new ConfigError(problems);
   // The grace period is part of the timeout, so it must be shorter. A default always is.
   const graceMs = v.SHUTDOWN_GRACE_MS ?? Math.min(1000, Math.floor(v.SHUTDOWN_TIMEOUT_MS / 2));
@@ -205,5 +239,6 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
       transactionMaxAttempts: v.DB_TX_MAX_ATTEMPTS,
     },
     redisUrl: v.REDIS_URL,
+    idempotencyHmacKey: v.IDEMPOTENCY_HMAC_KEY,
   };
 }

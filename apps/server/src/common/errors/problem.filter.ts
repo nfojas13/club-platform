@@ -46,6 +46,14 @@ export class ProblemFilter implements ExceptionFilter {
     const req = http.getRequest<Request>();
 
     const problem = this.toProblem(exception);
+    // The same key is still being processed: tell the client when to try again.
+    if (
+      exception instanceof ProblemException &&
+      exception.code === ProblemCodes.idempotencyRequestInProgress &&
+      !res.headersSent
+    ) {
+      res.setHeader('Retry-After', '1');
+    }
     // An error raised on purpose (for example not_ready while draining) is not an unhandled error.
     if (problem.status >= 500 && !(exception instanceof ProblemException)) {
       this.logger.error({ err: exception, method: req.method, path: req.path }, 'unhandled error');

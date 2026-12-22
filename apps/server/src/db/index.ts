@@ -11,3 +11,26 @@ export {
   DatabaseStartupError,
   TransactionConflictError,
 } from './errors.js';
+export {
+  IdempotencyService,
+  IdempotencyResponseError,
+  withIdempotency,
+  purgeIdempotencyKeys,
+  type IdempotentResult,
+  type IdempotentOutcome,
+  type IdempotencyOptions,
+  type JsonValue,
+} from './idempotency.js';
+export {
+  IdempotencyCodes,
+  IdempotencyHasher,
+  IdempotencyScope,
+  IDEMPOTENCY_KEY_HEADER,
+  parseIdempotencyKey,
+  idempotencyScope,
+  computeRequestHash,
+  canonicalJson,
+  refuseToStore,
+  keyNamesSecret,
+  type IdempotencyActor,
+} from './idempotency-request.js';

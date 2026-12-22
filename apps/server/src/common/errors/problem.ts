@@ -19,6 +19,7 @@ export const ProblemCodes = {
   unsupportedMediaType: 'unsupported_media_type', // (*)
   notReady: 'not_ready', // (*)
   badRequest: 'bad_request', // (*)
+  idempotencyRequestInProgress: 'idempotency_request_in_progress', // (*)
 } as const;
 
 const TITLES: Readonly<Record<number, string>> = {
