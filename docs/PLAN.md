@@ -112,10 +112,10 @@ Owner: backend-builder | Rules: 11 | High-risk: yes | Depends on: P1-08 | Status
 
 #### P1-13 Outbox and worker dispatcher
 Owner: backend-builder | Rules: 11 | High-risk: no | Depends on: P1-08 | Status: approved
-- [ ] Events are stored only if the transaction commits
-- [ ] Each consumer gets every event at least once, even if the worker is killed
-- [ ] Failures retry with backoff and then stop in a visible failed state
-- [ ] Durable jobs (`pg-boss`) can be enqueued in the same transaction
+- [x] Events are stored only if the transaction commits
+- [x] Each consumer gets every event at least once, even if the worker is killed
+- [x] Failures retry with backoff and then stop in a visible failed state
+- [x] Durable jobs (`pg-boss`) can be enqueued in the same transaction
 
 #### P1-14 Operator login
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-11 | Status: approved
