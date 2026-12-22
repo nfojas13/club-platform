@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -9,7 +9,9 @@ import { createApiApp } from '../../src/bootstrap/run.js';
 import { loadConfig } from '../../src/common/config/config.js';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
 import { Database, DatabaseModule, DatabaseQueryError } from '../../src/db/index.js';
+import { AuditModule, AuditService } from '../../src/modules/audit/index.js';
 import {
+  AccessTokenPrincipalSource,
   AccessTokenService,
   AuthModule,
   LoginService,
@@ -17,7 +19,7 @@ import {
   UnlockService,
   loadAuthConfig,
 } from '../../src/modules/auth/index.js';
-import type { AuditPort } from '../../src/modules/auth/audit-port.js';
+import { ChangePasswordService } from '../../src/modules/auth/change-password.service.js';
 import { QueueFullError } from '../../src/modules/auth/semaphore.js';
 import { addressOf, captureLogger, validEnv, type LogCapture } from '../helpers.js';
 import { Sandbox, rowsOf, sqlStateOfFailure } from './sandbox.js';
@@ -46,6 +48,7 @@ const schema = (name: string) => {
 
 const KEY_A = 'Zk3vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMa';
 const KEY_B = 'Qx9vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMb';
+const KEY_C = 'Hd5vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMc';
 const authEnv = {
   AUTH_JWT_SIGNING_KEY: KEY_A,
   AUTH_IDENTIFIER_HMAC_KEY: KEY_B,
@@ -74,23 +77,29 @@ interface Running {
 }
 const running: Running[] = [];
 
-async function startApp(env: Record<string, string> = {}, audit?: AuditPort): Promise<Running> {
+async function startApp(env: Record<string, string> = {}): Promise<Running> {
   const { capture, logger } = captureLogger();
   const config = loadConfig({
     ...validEnv,
     DATABASE_URL: sandbox.appUrl(),
     NODE_ENV: 'test',
     LOG_LEVEL: 'debug',
+    // Any 32 bytes: change-password hashes its request for the idempotency layer.
+    IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),
   });
   const auth = AuthModule.register({
     config: loadAuthConfig({ ...authEnv, ...env }),
-    ...(audit === undefined ? {} : { audit }),
     sleep: (ms) => {
       sleeps.push(ms);
       return sleepGate ?? Promise.resolve();
     },
   });
-  const app = await createApiApp(config, logger, [DatabaseModule.register(), auth]);
+  const app = await createApiApp(
+    config,
+    logger,
+    [DatabaseModule.register(), AuditModule.register(), auth],
+    { principalSource: AccessTokenPrincipalSource },
+  );
   await app.listen(0, '127.0.0.1');
   const started: Running = {
     app,
@@ -605,7 +614,7 @@ describe('accounts that cannot sign in (criterion 4)', () => {
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
   });
 
-  it('refuses a change-password after the temporary password expired and ends the session', async () => {
+  it('refuses a change-password after the temporary password expired (the guard answers 403)', async () => {
     const who = await seedOperator(nextName('late'), {
       mustChange: true,
       mustChangeBy: new Date(Date.now() + 2000).toISOString(),
@@ -621,11 +630,41 @@ describe('accounts that cannot sign in (criterion 4)', () => {
     );
     expect(late.status).toBe(403);
     expect(late.json.code).toBe('temporary_password_expired');
+    // Nothing was changed, and the account cannot sign in again.
+    const [stored] = await rows('SELECT must_change_password FROM operators WHERE id = $1', [
+      who.id,
+    ]);
+    expect(stored!.must_change_password).toBe(true);
+    expect((await login(api, who.username)).status).toBe(401);
+  });
+
+  // Replaces the session assertion of the test above: since P1-16 the guard answers 403 before the
+  // service runs, so the service's own end-of-session is tested where it still applies, a request
+  // that passed the guard just before the deadline.
+  it('ends the session when the temporary password expires between the guard and the service', async () => {
+    const who = await seedOperator(nextName('latesvc'), {
+      mustChange: true,
+      mustChangeBy: new Date(Date.now() + 2000).toISOString(),
+    });
+    const res = await login(api, who.username);
+    expect(res.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 2200));
+    const [row] = await rows('SELECT auth_version FROM operators WHERE id = $1', [who.id]);
+    await expect(
+      api.app.get(ChangePasswordService).changePassword({
+        operatorId: who.id,
+        sessionId: res.json.operator.sessionId,
+        authVersion: row!.auth_version as number,
+        idempotencyKey: randomUUID(),
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+        ip: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ status: 403, code: 'temporary_password_expired' });
     const [session] = await rows('SELECT revoked_reason FROM operator_sessions WHERE id = $1', [
       res.json.operator.sessionId,
     ]);
     expect(session!.revoked_reason).toBe('temporary_password_expired');
-    expect((await login(api, who.username)).status).toBe(401);
   });
 });
 
@@ -1133,10 +1172,17 @@ describe('floods (H3, M1)', () => {
 
 describe('failure counting survives a failing audit (M4)', () => {
   it('keeps the strike and gives the same answer when the audit write throws', async () => {
-    const broken = await startApp(
-      {},
-      { record: () => Promise.reject(new Error('audit is down: secret-detail')) },
-    );
+    const broken = await startApp();
+    // The real audit service fails, and (as in production) poisons the transaction it was given.
+    const real = broken.app.get(AuditService);
+    const original = real.record.bind(real);
+    vi.spyOn(real, 'record').mockImplementation(async (tx, context, entry) => {
+      if (entry.action.startsWith('operator.login_')) {
+        await original(tx, context, { ...entry, action: 'no.such_action' }).catch(() => undefined);
+        throw new Error('audit is down: secret-detail');
+      }
+      return original(tx, context, entry);
+    });
     const who = await seedOperator(nextName('auditdown'));
     const answers: string[] = [];
     for (let i = 0; i < 5; i++) {
@@ -1409,5 +1455,225 @@ describe('re-audit round', () => {
     // A share lock followed by an update would deadlock (40P01) and be retried: that is logged.
     expect(wide.capture.text).not.toContain('transaction conflict');
     await stop(wide);
+  });
+});
+
+describe('merge with P1-11, P1-12 and P1-16: the guard, the principal source and the audit service', () => {
+  const change = (token: string, body: object, key: string = randomUUID()) =>
+    post(api, '/auth/change-password', body, {
+      authorization: `Bearer ${token}`,
+      'idempotency-key': key,
+    });
+
+  it('login and mobile login are public; change-password needs a token (the guard denies by default)', async () => {
+    const who = await seedOperator(nextName('pub'), { set: 'front' });
+    expect((await login(api, who.username)).status).toBe(200);
+    const none = await post(api, '/auth/change-password', {
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    expect(none.status).toBe(401);
+  });
+
+  it('answers 401 for a token with a wrong signature, audience or expiry', async () => {
+    const who = await seedOperator(nextName('badtoken'), { set: 'front' });
+    const res = await login(api, who.username);
+    const claims = { sub: who.id, sid: res.json.operator.sessionId, av: 1 };
+    const foreign = new AccessTokenService(
+      loadAuthConfig({ ...authEnv, AUTH_JWT_SIGNING_KEY: KEY_C }).jwtKey,
+      loadAuthConfig(authEnv).jwtKeyId,
+      900,
+    );
+    const body = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+    expect((await change(foreign.sign(claims, new Date()).token, body)).status).toBe(401);
+    expect(
+      (await change(api.tokens.sign(claims, new Date(Date.now() - 3600_000)).token, body)).status,
+    ).toBe(401);
+    // Wrong audience: same key, same layout, other audience.
+    const [h, p, s] = res.json.accessToken.split('.') as [string, string, string];
+    const payload = JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as object;
+    const forged = `${h}.${Buffer.from(JSON.stringify({ ...payload, aud: 'customer' })).toString('base64url')}.${s}`;
+    expect((await change(forged, body)).status).toBe(401);
+    // The identity comes from the token only: a header naming another operator changes nothing.
+    const other = await seedOperator(nextName('other'), { set: 'front' });
+    const spoofed = await post(api, '/auth/change-password', body, {
+      authorization: 'Bearer nonsense',
+      'x-operator-id': other.id,
+    });
+    expect(spoofed.status).toBe(401);
+  });
+
+  it('answers 401 for a revoked session and for a stale auth_version', async () => {
+    const who = await seedOperator(nextName('stale'), { set: 'front' });
+    const revoked = await login(api, who.username);
+    const stale = await login(api, who.username);
+    const body = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+    await asSuper((c) =>
+      c.query(
+        `UPDATE operator_sessions SET revoked_at = now(), revoked_reason = 'test' WHERE id = $1`,
+        [revoked.json.operator.sessionId],
+      ),
+    );
+    expect((await change(revoked.json.accessToken, body)).status).toBe(401);
+    await asSuper((c) =>
+      c.query('UPDATE operators SET auth_version = auth_version + 1 WHERE id = $1', [who.id]),
+    );
+    expect((await change(stale.json.accessToken, body)).status).toBe(401);
+  });
+
+  it('answers 401 for a disabled operator', async () => {
+    // An expired session cannot be made here (the database never moves expiry backwards); the guard's
+    // expiry check is tested in permissions.int.test.ts.
+    const who = await seedOperator(nextName('gone'), { set: 'front' });
+    const live = await login(api, who.username);
+    const body = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+    await asSuper((c) =>
+      c.query(`UPDATE operators SET status = 'disabled' WHERE id = $1`, [who.id]),
+    );
+    expect((await change(live.json.accessToken, body)).status).toBe(401);
+  });
+
+  it('stores the change-password key without a response body or a password, and replays a duplicate', async () => {
+    const who = await seedOperator(nextName('replay'), { set: 'front' });
+    const res = await login(api, who.username);
+    const key = randomUUID();
+    const body = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+    const [first, second] = await Promise.all([
+      change(res.json.accessToken, body, key),
+      change(res.json.accessToken, body, key),
+    ]);
+    // One request does the change. The other replays the 204, or is refused as stale (401) when it
+    // reached the guard after the change: never a second change, never a strike.
+    expect([first.status, second.status].filter((s) => s === 204).length).toBeGreaterThanOrEqual(1);
+    expect([first.status, second.status].every((s) => s === 204 || s === 401)).toBe(true);
+    const stored = await rows(
+      `SELECT response_status, response_body, request_hash FROM idempotency_keys WHERE scope LIKE $1`,
+      [`operator:${who.id}:%`],
+    );
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.response_status).toBe(204);
+    expect(stored[0]!.response_body).toBeNull();
+    expect(JSON.stringify(stored)).not.toContain(NEW_PASSWORD);
+    expect(JSON.stringify(stored)).not.toContain(PASSWORD);
+    expect(
+      await rows(
+        `SELECT 1 FROM audit_log WHERE action = 'operator.password_changed' AND entity_id = $1`,
+        [who.id],
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('refuses the same key with a different body (422) and lets a refused change use its key again', async () => {
+    const who = await seedOperator(nextName('reuse'), { set: 'front' });
+    const res = await login(api, who.username);
+    const key = randomUUID();
+    // A refusal (wrong current password) stores nothing: the key is free.
+    const wrong = await change(
+      res.json.accessToken,
+      { currentPassword: 'wrong wrong wrong', newPassword: NEW_PASSWORD },
+      key,
+    );
+    expect(wrong.status).toBe(403);
+    const ok = await change(
+      res.json.accessToken,
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      key,
+    );
+    expect(ok.status).toBe(204);
+    const fresh = await login(api, who.username, NEW_PASSWORD);
+    const different = await change(
+      fresh.json.accessToken,
+      { currentPassword: NEW_PASSWORD, newPassword: 'another new passphrase 2027' },
+      key,
+    );
+    expect(different.status).toBe(422);
+    expect(different.json.code).toBe('idempotency_key_reused');
+  });
+
+  it('registers its audit actions with the audit service and writes through it', async () => {
+    const service = api.app.get(AuditService);
+    const record = vi.spyOn(service, 'record');
+    const who = await seedOperator(nextName('viaservice'), { set: 'front' });
+    await login(api, who.username);
+    await login(api, who.username, 'wrong password!');
+    // Success is audited in the sign-in transaction, the failure in its own one after the strike.
+    expect(record.mock.calls.map((c) => c[2].action).sort()).toEqual([
+      'operator.login_failed',
+      'operator.login_succeeded',
+    ]);
+    const [entry] = await rows(
+      `SELECT actor_type, actor_id, app FROM audit_log WHERE action = 'operator.login_succeeded' AND entity_id = $1`,
+      [who.id],
+    );
+    expect(entry).toMatchObject({ actor_type: 'operator', actor_id: who.id, app: 'manager_web' });
+    const [failed] = await rows(
+      `SELECT actor_type, actor_id, app FROM audit_log WHERE action = 'operator.login_failed' AND entity_id = $1`,
+      [who.id],
+    );
+    expect(failed).toMatchObject({ actor_type: 'system', actor_id: null });
+    record.mockRestore();
+  });
+
+  it('rolls the whole sign-in back when the success audit fails (no session without an entry)', async () => {
+    const service = api.app.get(AuditService);
+    const record = vi.spyOn(service, 'record').mockRejectedValueOnce(new Error('audit down'));
+    const who = await seedOperator(nextName('auditfail'), { set: 'front' });
+    const res = await login(api, who.username);
+    expect(res.status).toBe(500);
+    expect(
+      await rows('SELECT 1 FROM operator_sessions WHERE operator_id = $1', [who.id]),
+    ).toHaveLength(0);
+    record.mockRestore();
+  });
+
+  it('lets at most 5 current-password verifications start for 30 parallel wrong requests, without starving other logins (M1)', async () => {
+    const who = await seedOperator(nextName('burstchange'), { set: 'front' });
+    const bystander = await seedOperator(nextName('bystander'), { set: 'front' });
+    const res = await login(api, who.username);
+    const verify = vi.spyOn(api.hasher, 'verify');
+    const wrong = { currentPassword: 'wrong wrong wrong', newPassword: NEW_PASSWORD };
+    const [replies, other] = await Promise.all([
+      Promise.all(Array.from({ length: 30 }, () => change(res.json.accessToken, wrong))),
+      login(api, bystander.username, PASSWORD, {}),
+    ]);
+    const statuses = replies.map((r) => r.status);
+    expect(verify.mock.calls.length - 1).toBeLessThanOrEqual(5);
+    expect(statuses.filter((c) => c === 403)).toHaveLength(5);
+    expect(statuses.every((c) => c === 403 || c === 429 || c === 401)).toBe(true);
+    // The refused requests cost no hashing, so another operator's login is not turned away.
+    expect(other.status).toBe(200);
+    verify.mockRestore();
+    // The five strikes are stored: the limit holds for the next call too.
+    const again = await login(api, who.username);
+    expect((await change(again.json.accessToken, wrong)).status).toBe(429);
+  });
+
+  it('does not burn the allowance for a right current password, even when the new one is refused', async () => {
+    const who = await seedOperator(nextName('rightpw'), { set: 'front' });
+    const res = await login(api, who.username);
+    for (let i = 0; i < 8; i++) {
+      const weak = await change(res.json.accessToken, {
+        currentPassword: PASSWORD,
+        newPassword: 'short',
+      });
+      expect(weak.status).toBe(422);
+    }
+    const ok = await change(res.json.accessToken, {
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    expect(ok.status).toBe(204);
+  });
+
+  it('keeps the audit cap exact when failures come from many addresses at once', async () => {
+    const who = await seedOperator(nextName('capped'), { set: 'front' });
+    await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        via(api, who.username, 'wrong password!', `203.0.113.${i + 1}`).catch(() => undefined),
+      ),
+    );
+    expect(
+      await auditCount(`action = 'operator.login_failed' AND entity_id = $1`, [who.id]),
+    ).toBeLessThanOrEqual(5);
   });
 });

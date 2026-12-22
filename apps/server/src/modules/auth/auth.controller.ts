@@ -8,19 +8,17 @@ import {
   Req,
   Res,
   UseFilters,
-  UseGuards,
 } from '@nestjs/common';
 import type { LoginResponse, MobileLoginResponse } from '@club/contracts';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { AnyOperator, Caller, Public, type CallerContext } from '../../auth/permissions/index.js';
+import { parseIdempotencyKey } from '../../db/index.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
 import { ChangePasswordService } from './change-password.service.js';
 import { LoginService, type LoginApp, type LoginResult } from './login.service.js';
-import { OperatorBearerGuard, type AuthenticatedRequest } from './operator-bearer.guard.js';
 import { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
-import { requireIdempotencyKey } from './idempotency-header.js';
 import { refreshCookie } from './refresh-cookie.js';
-import { unauthenticated } from './auth-errors.js';
 
 // Controls (C0, C1) and bidirectional controls are refused, as in the contract.
 // eslint-disable-next-line no-control-regex -- the contract refuses control characters on purpose
@@ -52,6 +50,7 @@ export class AuthController {
     @Inject(ChangePasswordService) private readonly passwords: ChangePasswordService,
   ) {}
 
+  @Public()
   @Post('login')
   @HttpCode(200)
   async login(
@@ -70,6 +69,7 @@ export class AuthController {
     };
   }
 
+  @Public()
   @Post('mobile/login')
   @HttpCode(200)
   async mobileLogin(
@@ -90,20 +90,22 @@ export class AuthController {
 
   @Post('change-password')
   @HttpCode(204)
-  @UseGuards(OperatorBearerGuard)
+  @AnyOperator({ allowedWhilePasswordChange: true })
   async changePassword(
     @Body(new ZodValidationPipe(changePasswordBody)) body: z.output<typeof changePasswordBody>,
-    @Req() req: AuthenticatedRequest,
+    @Caller() caller: CallerContext,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
   ): Promise<void> {
     setNoStore(res);
-    requireIdempotencyKey(idempotencyKey);
-    const auth = req.operatorAuth;
-    if (auth === undefined) throw unauthenticated();
+    // After the guard (who) and the body check (what), as the idempotency rules require (R1).
+    const key = parseIdempotencyKey(idempotencyKey);
     await this.passwords.changePassword({
-      operatorId: auth.operatorId,
-      sessionId: auth.sessionId,
+      operatorId: caller.principal.operatorId,
+      sessionId: caller.principal.sessionId,
+      authVersion: caller.principal.authVersion,
+      idempotencyKey: key,
       currentPassword: body.currentPassword,
       newPassword: body.newPassword,
       ip: req.ip,

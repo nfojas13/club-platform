@@ -55,8 +55,22 @@ const IDLE_MS = 7 * 24 * 3600 * 1000;
 const ABSOLUTE_MS = 30 * 24 * 3600 * 1000;
 
 type Cause = 'wrong_password' | 'disabled' | 'temporary_password_expired' | 'mobile_not_permitted';
+/**
+ * Audit entries of a failure are written after the recording transaction, in a transaction of
+ * their own (see `writeFailureAudits`). `capped` entries are checked again against the cap there.
+ */
+interface PendingAudit {
+  readonly entry: AuditEntry;
+  readonly capped: boolean;
+}
+interface FailureAudits {
+  readonly operatorId: string;
+  readonly entries: readonly PendingAudit[];
+}
 type Outcome =
-  { kind: 'ok'; result: LoginResult } | { kind: 'failed'; cause: Cause } | { kind: 'forbidden' };
+  | { kind: 'ok'; result: LoginResult }
+  | { kind: 'failed'; cause: Cause; audits?: FailureAudits }
+  | { kind: 'forbidden'; audits?: FailureAudits };
 
 /** Operator sign-in (P1-14). Refresh, rotation and logout are P1-15. */
 @Injectable()
@@ -150,14 +164,19 @@ export class LoginService {
           if (done.kind !== 'failed') return done;
           failure = done.cause;
         }
-        // The strike is written first and stays whatever the audit does (it is isolated below).
+        // The strike commits with this transaction. Its audit entries are written afterwards in a
+        // transaction of their own: a failed audit record poisons its transaction (P1-11), and
+        // that must never undo a strike.
         await authRepository.recordAttempt(tx, { identifierHash: idHash, ip, succeeded: false });
-        await this.auditFailure(tx, input, operator, failure, stats);
-        return { kind: 'failed', cause: failure };
+        const audits = await this.auditFailure(tx, input, operator, failure, stats);
+        return { kind: 'failed', cause: failure, ...(audits === undefined ? {} : { audits }) };
       },
     );
 
     if (outcome instanceof RateLimitedError) throw outcome;
+    if (outcome.kind !== 'ok' && outcome.audits !== undefined) {
+      await this.writeFailureAudits(outcome.audits);
+    }
     if (outcome.kind === 'ok') {
       this.logger.info(
         { event: 'login_succeeded', operatorId: outcome.result.operator.id, app: input.app },
@@ -172,7 +191,7 @@ export class LoginService {
   }
 
   /**
-   * Audit of a failed login. Volume is bounded by operator and window, not by pair (M-B): the first
+   * Decides which audit entries a failed login gets (see `writeFailureAudits` for the write). Volume is bounded by operator and window, not by pair (M-B): the first
    * failure of an (operator, address) pair is audited only while the operator has fewer than
    * `auditMaxFailures` audited failures in the window (or no failure at all in the window), plus the
    * start of a lock and the first trip of the per-username band. `login_attempts` keeps the detail.
@@ -183,7 +202,7 @@ export class LoginService {
     operator: OperatorRow | undefined,
     cause: Cause,
     stats: { pairFailures: number; userFailures: number },
-  ): Promise<void> {
+  ): Promise<FailureAudits | undefined> {
     const count = stats.pairFailures + 1;
     const t = this.config.throttle;
     // The band trips when this failure reaches the limit. For a known operator the trip is recorded
@@ -208,8 +227,8 @@ export class LoginService {
         );
       }
     }
-    if (operator === undefined) return;
-    const entries: AuditEntry[] = [];
+    if (operator === undefined) return undefined;
+    const entries: PendingAudit[] = [];
     if (stats.pairFailures === 0) {
       const audited =
         stats.userFailures === 0
@@ -221,13 +240,15 @@ export class LoginService {
               t.userWindowSeconds,
             );
       if (stats.userFailures === 0 || audited < this.config.auditMaxFailures) {
-        entries.push(
-          this.failureEntry(operator, 'operator.login_failed', input.app, {
+        entries.push({
+          entry: this.failureEntry(operator, 'operator.login_failed', input.app, {
             cause: { new: cause },
             attemptCount: { new: count },
             app: { new: input.app },
           }),
-        );
+          // The first failure of a window is always audited; later ones only below the cap.
+          capped: stats.userFailures > 0,
+        });
       }
     }
     if (count >= t.pairMaxFailures) {
@@ -236,23 +257,25 @@ export class LoginService {
         t,
         new Date(),
       );
-      entries.push(
-        this.failureEntry(operator, 'operator.login_throttled', input.app, {
+      entries.push({
+        entry: this.failureEntry(operator, 'operator.login_throttled', input.app, {
           attemptCount: { new: count },
           waitSeconds: { new: wait.kind === 'refuse' ? wait.retryAfterSeconds : 0 },
           app: { new: input.app },
         }),
-      );
+        capped: false,
+      });
     }
     if (bandTripped) {
-      entries.push(
-        this.failureEntry(operator, 'operator.login_throttle_user_band_tripped', input.app, {
+      entries.push({
+        entry: this.failureEntry(operator, 'operator.login_throttle_user_band_tripped', input.app, {
           attemptCount: { new: stats.userFailures + 1 },
           app: { new: input.app },
         }),
-      );
+        capped: false,
+      });
     }
-    await this.isolated(tx, entries);
+    return entries.length === 0 ? undefined : { operatorId: operator.id, entries };
   }
 
   private failureEntry(
@@ -271,18 +294,31 @@ export class LoginService {
   }
 
   /**
-   * Writes audit entries of failures inside a savepoint. If the audit fails, only the entries are
-   * undone: the strike already written stays, and the answer is the same as without the failure, so
-   * a broken audit cannot be used to find out anything.
+   * Writes the audit entries of a failure, after the strike was committed, in a transaction of its
+   * own. The audit service poisons a transaction when a record fails, so sharing the strike's
+   * transaction (or a savepoint in it) would let a broken audit undo the strike. If this fails,
+   * only the entries are lost: the strike stays, the answer is the same as without the failure, so a
+   * broken audit cannot be used to learn anything. The operator's advisory lock makes the cap exact
+   * for parallel failures from different addresses.
    */
-  private async isolated(tx: Transaction, entries: readonly AuditEntry[]): Promise<void> {
-    if (entries.length === 0) return;
-    await authRepository.savepoint(tx);
+  private async writeFailureAudits(audits: FailureAudits): Promise<void> {
     try {
-      for (const entry of entries) await this.audit.record(tx, entry);
-      await authRepository.releaseSavepoint(tx);
+      await this.database.withTransaction({ isolation: 'read committed' }, async (tx) => {
+        await authRepository.lockKey(tx, `login-audit:${audits.operatorId}`);
+        for (const { entry, capped } of audits.entries) {
+          if (capped) {
+            const audited = await authRepository.countAuditRows(
+              tx,
+              entry.action,
+              audits.operatorId,
+              this.config.throttle.userWindowSeconds,
+            );
+            if (audited >= this.config.auditMaxFailures) continue;
+          }
+          await this.audit.record(tx, entry);
+        }
+      });
     } catch {
-      await authRepository.rollbackToSavepoint(tx);
       this.logger.error({ event: 'audit_failed' }, 'a failed login could not be audited');
     }
   }
@@ -319,14 +355,22 @@ export class LoginService {
     const preview = buildProfile(current, '', data, catalogue);
     // Checked after the password, so that "no permission" cannot be used to guess passwords.
     if (input.app === 'manager_mobile' && !holdsPermission(preview, MOBILE_PERMISSION)) {
-      await this.isolated(tx, [
-        this.failureEntry(current, 'operator.login_failed', input.app, {
-          cause: { new: 'mobile_not_permitted' },
-          attemptCount: { new: 0 },
-          app: { new: input.app },
-        }),
-      ]);
-      return { kind: 'forbidden' };
+      return {
+        kind: 'forbidden',
+        audits: {
+          operatorId: current.id,
+          entries: [
+            {
+              entry: this.failureEntry(current, 'operator.login_failed', input.app, {
+                cause: { new: 'mobile_not_permitted' },
+                attemptCount: { new: 0 },
+                app: { new: input.app },
+              }),
+              capped: false,
+            },
+          ],
+        },
+      };
     }
 
     // At most N live sessions per operator: the oldest ones end (reason session_limit).

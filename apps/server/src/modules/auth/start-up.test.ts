@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { runApi } from '../../bootstrap/run.js';
 import { validEnv } from '../../../test/helpers.js';
@@ -29,7 +30,9 @@ describe('API start-up with sign-in', () => {
   });
 
   it('stops in production when TRUST_PROXY is not stated', async () => {
-    const r = await attempt({ ...validEnv, ...keys, NODE_ENV: 'production' });
+    // Production also needs the idempotency key (P1-12); a valid one, so that only TRUST_PROXY is missing.
+    const idempotency = { IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64') };
+    const r = await attempt({ ...validEnv, ...keys, ...idempotency, NODE_ENV: 'production' });
     expect(r.exits).toEqual([1]);
     expect(r.text).toContain('TRUST_PROXY: must be set in production');
     expect(r.text).not.toContain(keys.AUTH_JWT_SIGNING_KEY);

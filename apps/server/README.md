@@ -67,11 +67,18 @@ a repeating or ascending pattern, not the same as the other key, no placeholder 
 - **Audit and storage.** Failed logins of an unknown name are in `login_attempts` only. For an existing operator the audit gets
   the first failure per (operator, address) window, the start of a lock (`operator.login_throttled`), the first trip of the
   per-username band, and an owner's unlock (`operator.login_unlocked`). A correct password without `mobile.use` on the mobile
-  login is audited as `operator.login_failed` with cause `mobile_not_permitted`. The strike is written before the failure audit,
-  which runs in a savepoint: a failing audit cannot lose the strike. An unlock is a success row for the name at address
+  login is audited as `operator.login_failed` with cause `mobile_not_permitted`. All entries go through `AuditService` (P1-11);
+  `AuthModule` registers `AUTH_AUDIT_ACTIONS` with its registry at start-up (the audit module is global, so there is one
+  registry). The success entry and the password-change entry are written in the same transaction as the session or the new hash.
+  **A failed `AuditService.record` poisons its transaction** (it can never commit, a savepoint does not help), so the failure
+  entries are never written in the strike's transaction: the strike commits first, then a second transaction takes the
+  operator's advisory lock, re-checks the per-operator cap and writes the entries. If that fails, only the entries are lost
+  (logged as `audit_failed`) and the answer is the same as without the failure. An unlock is a success row for the name at address
   `0.0.0.0` in `login_attempts` (the application role cannot delete there).
-- **Retention.** `login_attempts` grows with every login. **`SELECT purge_login_attempts(interval '90 days')` must be scheduled in
-  the worker** (P1-13 owns the scheduler); until then the table is unbounded.
+- **Retention. NOT SCHEDULED YET.** `login_attempts` grows with every login, and nothing calls `purge_login_attempts` today (P1-13
+  built the outbox purger only). **Scheduling both `SELECT purge_login_attempts(interval '90 days')` and
+  `SELECT purge_idempotency_keys(interval '24 hours')` in the worker, with an alert when either has not run, is required before any
+  production deployment.** Until then both tables are unbounded.
 - **Deployment: rate limit at the proxy.** The in-process limits protect one instance. The reverse proxy must also limit the
   login routes per client address, for example nginx `limit_req_zone $binary_remote_addr zone=login:10m rate=5r/s;` with
   `limit_req zone=login burst=10 nodelay;` on `/api/v1/auth/login`, `/api/v1/auth/mobile/login` and `/api/v1/auth/refresh`, and
@@ -85,23 +92,35 @@ a repeating or ascending pattern, not the same as the other key, no placeholder 
     known-address exemption exists (human decision pending) the manager signs in from another network, or waits. The
     owner unlock exists only as a service function (`UnlockService`); it has no endpoint yet.
   - _Timing oracle._ An existing operator's first failure also writes an audit row after the strike, a millisecond or so
-    more than an unknown name costs, against tens of milliseconds of Argon2id. It is written after the strike and inside a
-    savepoint; no equal-cost dummy write is made, because that would write rows. A statistical comparison over many
+    more than an unknown name costs, against tens of milliseconds of Argon2id. It is written after the strike, in its own
+    transaction; no equal-cost dummy write is made, because that would write rows. A statistical comparison over many
     attempts could in principle tell the two apart.
-  - _Change-password retries._ `POST /auth/change-password` has no stored idempotent response (a 204 with passwords in the
-    request must store nothing). A client retry after a lost response sees `current_password_incorrect` (the password
-    already changed) and counts one strike against the session. `withIdempotency` of P1-12 fixes the replay at merge.
+  - _Password material in `idempotency_keys`._ Password change stores, in `idempotency_keys.request_hash`, a keyed HMAC-SHA-256 (key `IDEMPOTENCY_HMAC_KEY`) over the scope and both the old and the new password. No password, hash or response body is stored. To use it an attacker needs both read access to the database and the HMAC key, and would then still have to guess the password offline (the HMAC is fast, unlike Argon2id, so a weak password is guessable with both in hand). The owner accepted this for now, on the condition that the 24-hour purge is scheduled and running before production; until it runs, rows (and so these HMACs) stay.
+  - _Change-password limit._ The wrong-password limit (5 per operator per 15 minutes) is reserved before the password is checked: a short transaction under a per-operator advisory lock counts and writes the strike, then Argon2 runs with no transaction open. A right password writes a cancelling row (net count = failures minus successes), so it never burns the allowance; a crashed request's strike ages out with the window. Parallel requests beyond the limit get 429 without any hashing.
+  - _Change-password retries._ `POST /auth/change-password` uses the idempotency layer (P1-12): the scope is the operator and
+    the route, the request hash an HMAC over the two passwords, the stored response a 204 with no body, so no password and no
+    secret is stored. A successful change raises `auth_version`, so a retry with the same (old) token is a 401 before it
+    reaches the key: a lost 204 is not replayed to the client, the client signs in again. Only two requests that both passed
+    the guard before the change can meet at the key; the second replays the 204. The key is read and written only around the
+    final write: the wrong-password strikes, the policy check and the Argon2 work happen before it (a refusal inside the
+    operation would roll a strike back, and hashing inside it would hold a pool connection).
 - **Rules for the P1-15, P1-16 and P1-17 merges.**
-  - P1-15 (refresh, logout): reuse `normalizeIp`, `LoginGate` and the savepoint pattern (`isolated`); refresh needs its own
-    in-flight cap and its own proxy rate limit; the refresh cookie constants are in `refresh-cookie.ts`.
-  - P1-16 (permission guard): replaces `OperatorBearerGuard` and enforces `passwordChangeOnly` on every route except
-    `/auth/me`, `/auth/logout` and `/auth/change-password`; the access token's `scp` is a hint, the database flag decides.
+  - P1-15 (refresh, logout): reuse `normalizeIp` and `LoginGate`; refresh needs its own in-flight cap and its own proxy rate
+    limit; the refresh cookie constants are in `refresh-cookie.ts`. Write refusal-proof state (strikes) in its own transaction,
+    never together with an audit record (see above). Replace `AccessTokenPrincipalSource` (`access-token-principal.source.ts`)
+    with your own class and swap it in the allow-list in `auth/permissions/principal.ts`. Refresh must refuse an operator whose
+    temporary password expired (the guard answers 403 for every route, but it does not end the session).
+  - P1-16 (permission guard): in place. Login and mobile login are `@Public()`, change-password is
+    `@AnyOperator({ allowedWhilePasswordChange: true })`. `AccessTokenPrincipalSource` verifies the token (signature, issuer,
+    audience, type, key id, expiry) and returns `{ operatorId, sessionId, authVersion }` from it only; the guard checks the
+    operator, `auth_version` and the session row in the database on every request. The access token's `scp` is a hint, the
+    database flag decides.
   - P1-17 (operators API): the unlock endpoint (`POST /operators/{id}/unlock-login`) sits behind the owner permission and calls
     `UnlockService`; a future known-address exemption may skip **only** the per-username band (`skipUserBand` in
     `throttle.ts`), never the pair wait or the flood refusal.
-  - After P1-11: replace `InlineAuditWriter` with `AuditService` and register `AUTH_AUDIT_ACTIONS`. After P1-12: replace
-    `requireIdempotencyKey` with `withIdempotency`.
-  - Before production: schedule `purge_login_attempts` in the worker, set `TRUST_PROXY`, the proxy limits and both keys.
+  - Login and refresh never use idempotency (R4). Any new auth write that audits uses `AuthAuditWriter`, the only code that
+    makes an `AuditContext` in this module.
+  - Before production: schedule `purge_login_attempts` and `purge_idempotency_keys` in the worker with an alert (neither is scheduled today), set `TRUST_PROXY`, the proxy limits and both keys.
 - **Key rotation (`kid`).** Tokens carry the `kid` of the key that signed them and only that key is accepted today, so changing
   `AUTH_JWT_SIGNING_KEY` ends all access tokens (at most 15 minutes; refresh tokens are unaffected). A later task adds a list
   of verify-only keys; until then rotate at a quiet hour, or by raising `AUTH_JWT_KEY_ID` together with the key.
@@ -141,7 +160,7 @@ password or connection string.
 | Role                   | Used by                   | May                                                                                                                                                                                                       |
 | ---------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | superuser (`postgres`) | `db:bootstrap-roles` only | everything; the server refuses to start as a superuser                                                                                                                                                    |
-| `club_migrator`        | `db:migrate`              | connect, USAGE and CREATE on schema `public`; owns the tables; not a superuser, no CREATEDB or CREATEROLE                                                                                                 |
+| `club_migrator`        | `db:migrate`              | connect, USAGE and CREATE on schema `public`; owns the tables and the schema `pgboss` (made by `db:bootstrap-roles`); not a superuser, no CREATEDB or CREATEROLE                                          |
 | `club_app`             | API and worker            | connect, USAGE on schema `public`; SELECT, INSERT on tables the migration role creates later (default privileges; each migration states the exact rights per table); no CREATE, no TRUNCATE, owns nothing |
 
 A table is append-only for `club_app` until its migration says otherwise: a migration that needs UPDATE or DELETE says so with
@@ -165,6 +184,11 @@ At start-up (API and worker) the server checks the role it connected as and refu
 CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS; is a member of any role, directly or through a chain; has CREATE or TEMPORARY on the
 database or CREATE on `public`; owns any object in any schema (read from `pg_shdepend`: tables, functions, types, schemas); has role settings (`ALTER ROLE ... SET`, which an injected application could store for itself; the command clears them, and the pool sets `search_path=public` itself); or has
 anything but SELECT on `schema_migrations` (also per column).
+
+Once migration 0007 is among the files, the same check covers every schema that is not a system one (`security_guards_unprotected`): the role has no CREATE on any
+schema, may execute no function outside `public` and the system schemas except `pgboss.job_now` and `pgboss.create_queue` (whose source text is pinned like our own
+functions), may not insert, update, delete or truncate `pgboss.bam`, may not update `pgboss.queue.name/partition/table_name` or `pgboss.version.version`, and
+`pgboss.queue` still has its validated `queue_shared_table_check`. The list is `PGBOSS_*` and `OTHER_SCHEMA_EXECUTABLE` in `src/db/guards.ts`.
 
 ### Migrations
 
@@ -248,9 +272,79 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Audit field names, v3**: avoid names that contain password, secret, token, hash, apikey, credential, authorization, cookie, bearer, jwt, otp, cvv or the word pin. If you must record that something happened, use a name that ends in `Changed`, `ChangedAt`, `At`, `By`, `Count`, `Failures`, `Required` or `Enabled` (`credentialChanged: true`, `passwordChangedAt`). Such a key, and everything under it, may hold only a boolean, a number, null or an ISO-8601 timestamp string; any other string is refused. Never put a hash, token, Argon2 string, `Bearer ...` value, JWT, long hex or long base64 string in any value.
 - **Disabling an operator**: run it in one transaction that first locks the row (`SELECT id FROM operators WHERE id = $1 FOR UPDATE`) and then updates the status. The database also guarantees that no session is created for an operator that is being disabled, but the lock keeps the service's own reads consistent.
 - **Settings**: a key with any dot segment that names a secret noun (secret, password, passphrase, api_key, private_key, access_key, signing_key, hmac, credential, token, cookie, jwt, bearer, otp, pin) needs `encrypted_value`. A suffix `_ttl`, `_ttl_seconds`, `_days`, `_seconds`, `_minutes`, `_enabled` or `_count` excuses only the noun it follows (`auth.access_token_ttl_seconds` is plain, `token.ttl` is not).
-- **Purging**: the application role cannot DELETE from `login_attempts` or `idempotency_keys`. Call `SELECT purge_login_attempts(interval '90 days')` and `SELECT purge_idempotency_keys(interval '24 hours')` from the retention job; the database enforces a minimum age whatever is passed.
+- **Purging**: the application role cannot DELETE from `login_attempts` or `idempotency_keys`. Call `SELECT purge_login_attempts(interval '90 days')` and `SELECT purge_idempotency_keys(interval '24 hours')` from the retention job (neither call is scheduled yet, see the sign-in section); the database enforces a minimum age whatever is passed.
 - **Money and audit rows** are never updated or deleted: a correction is a new row.
 - **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
+
+### Idempotency
+
+`IdempotencyService.run({ scope, key, requestHash }, operation)` (`src/db/idempotency.ts`; the pure helpers are in `src/db/idempotency-request.ts`: `parseIdempotencyKey`, `idempotencyScope`, `IdempotencyHasher`). The key, the response and the operation commit in one READ COMMITTED transaction.
+
+- **In this process** a single flight per (scope, key) lets one request hold a connection; the others wait for it (`waitMs`, default 5 s, then 409) and replay. A burst of retries cannot drain the pool.
+- **Across processes** the transaction takes `pg_advisory_xact_lock` on a hash of (scope, key) with a short `lock_timeout` (2 s, this statement only). After the lock a fresh snapshot sees the winner's row: same HMAC replays, a different one gives 422 `idempotency_key_reused`. Only a timeout of that statement becomes 409 `idempotency_request_in_progress` (with `Retry-After: 1`); a lock timeout inside the operation propagates unchanged.
+- The row is inserted with `ON CONFLICT DO NOTHING` after the operation. Any error rolls everything back and stores nothing, so the key can be used again. Missing header: 400 `idempotency_key_missing`.
+- **Scope forgery**: `IdempotencyScope` instances are frozen and issued only by `idempotencyScope` (module-private WeakSet); a forged object, `new` or a changed value is refused. At most 32 requests wait behind a running one with the same key in a process; more get 409 at once.
+- **Status fields**: a key such as `authorizationStatus` or `tokenType` (authorization, token or hash, last word status, state or type) may hold a short enum-like string (letters, `_`, `-`, up to 32). The key rules and `club_audit_changes_ok_3` differ on purpose; a test pins the differences.
+- **The scope** is `actor:method:path`, built only by `idempotencyScope` from the matched route template (`/api/v1/operators/:id`) and the validated params, never from `req.url`. `withIdempotency` refuses a raw string. Methods: POST, PUT, PATCH, DELETE.
+- **The hash** is HMAC-SHA-256 over the scope, the canonical query and the canonical parsed body (sorted keys; NaN, Infinity, unsafe integers, BigInt and class instances give 400; an `undefined` value counts as an absent key). The key is `IDEMPOTENCY_HMAC_KEY` (base64, 32 bytes or more; required in production, the example value of `.env.example` is refused there; never logged). Rotation, not built yet: add `IDEMPOTENCY_HMAC_KEY_PREVIOUS`; when the current hash does not match, try the previous key's hash before answering 422; new rows use the current key; remove the previous key after 24 hours.
+- **What is stored**: only a 2xx response (`undefined` body is stored as null, for a 204), after `refuseToStore`: no key that names a secret by its words (password, token, hash, pin, otp, jwt, cvv, signature, card or account number, iban, email, phone, recovery code, ...; `hashtag` and `footprint` are fine; a key such as `tokenCount` holds only a flag, number, null or timestamp), no credential-shaped string at any depth (Argon2, JWT, `Bearer`, hex of 32 or more, base64 of 40 or more with a letter and a digit), no NUL or lone surrogate. Otherwise `IdempotencyResponseError` (reason in the log only; the API answers a generic 500), and the operation is rolled back. A response of 256 kB or more of `jsonb::text` is refused the same way, checked exactly before the insert. There is no database CHECK on the body: `club_audit_changes_ok_3` refuses any key containing `hash`, `token` or `authorization` as a substring and was built for audit field names, so it would refuse legitimate payment bodies; the size and shape CHECKs stay.
+- **Expiry**: a key is valid for 24 hours, but the row goes only when `purge()` runs (the application cannot delete). Until then a replay still answers; a key cannot be stored twice, so a late purge delays re-execution and never double-executes. `purge()` exists, but **no worker job calls it yet** (P1-13 scheduled only the outbox purger). Scheduling it in the worker, with an alert when it has not run for more than 25 hours, is required before any production deployment.
+
+### Rules for services (idempotency)
+
+1. **R1** Authentication, permission checks and DTO validation run before the idempotency lookup; the actor comes from the verified principal only.
+2. **R2** Idempotency is never the only guard on money: keys are purged after 24 hours, so use natural unique constraints and row locks as well.
+3. **R3** No provider call inside the operation. Create the intent row inside, call the provider afterwards (or through the outbox) with the intent id as the provider's own key. Webhooks de-duplicate on the provider's event id and do not use this helper.
+4. **R4** Never store a response that carries tokens, hashes, secrets, PINs, or card or wallet numbers. Login and refresh never use idempotency. Return redacted or id-only bodies. A temporary password is never stored.
+5. **R5** The operation uses only the transaction it is given (no second transaction) and has no HTTP, queue or file effect: it can run again after a deadlock retry.
+6. **R6** Everything that changes the result is in the hash or the scope (branch, device context). Hash the parsed raw body and the query.
+7. **R7** Build the scope only with `idempotencyScope`.
+8. **R8** Only 2xx responses are stored. A business refusal throws and rolls back, so a retry runs again.
+9. **R9** Clients retry with the same key for less than 24 hours and use a new key for a new intent.
+10. **R10** Keep the purge job running and alert when it does not. The job is **not scheduled yet**: scheduling it in the worker, with an alert after 25 hours without a run, is required before production.
+11. **R11** The response DTOs of idempotent endpoints are id-only or redacted, and a unit test checks a sample of each against `refuseToStore`.
+12. **R12** Payment and webhook endpoints never rely on idempotency alone: de-duplicate on the provider's event id with a unique constraint.
+
+### Audit module (`src/modules/audit`)
+
+For every service that changes something worth auditing (ADR 0018, task P1-11).
+
+- **Register an allow-list per action** at start-up: `auditService.registry.register({ action, entityType, fields })`. Only listed fields are
+  recorded, as `{ old?, new? }`; anything else is dropped (only a count is logged). A field name that the database CHECK refuses
+  (`newPassword`, `tokenHash`) cannot be listed. For a secret change list a flag (`credentialChanged: boolean`), never the value.
+  Field types: string (with a maximum), enum, uuid, timestamp, boolean, `integer` (whole numbers; use it for centavos and counters),
+  `decimal` (fractions; never for money).
+- **Allow-listed string fields are names, codes and enums, not free text.** A value that looks like a secret (token, key, hash,
+  JWT, `password is ...`) is stored as `[withheld]` (with `changed: true/false` when both sides were withheld), so a real name such as
+  "Bearer Bob" never fails the business change.
+- **Call `audit.record(tx, context, entry)` in the same `withTransaction` as the change, after the change.** Never catch its errors, never
+  call it in a second transaction, a queue or after the commit. `record` marks the transaction as failed before it throws, so even a
+  service that swallows the error gets `TransactionPoisonedError` and a rollback instead of an unaudited change.
+- **`context` (an `AuditContext`) is the only source of actor, app and device.** It comes from `AuditContexts.forPrincipal(...)`, called only by the
+  authentication code (`src/modules/auth/**`: P1-14 to P1-16 must call it after verifying the token, with the operator or customer id,
+  the `app` of the session and the device id) and from `SystemActor.for('job-name')` for jobs, webhooks and migrations, never for
+  work an operator asked for (`src/worker/**`). A repository test (`audit-context.test.ts`) fails when another source file uses the
+  factories. Tests may use them freely.
+- **`branchId` comes from the row the service changed**, read in the same transaction, never from the request.
+- Pass values the service has validated, never a raw request body. The `reason` is refused (`reason_not_allowed`) if it contains a
+  secret ("my password is hunter2", `token=...`, a key, a JWT, a long hex or base64 string, invisible characters are stripped first).
+- The scanner for `reason` and string fields is best-effort, not a guarantee. A refused reason reaches the client as `422 reason_not_allowed`
+  (field `/reason`); the UI should show the hint "Do not type passwords or codes" next to every reason field. The value after a
+  secret noun must hold a digit or symbol ("password hunter2" is refused, "OTP is expired" is not).
+- An audit row does not replace a ledger row: money and points changes still need their own append-only record.
+- Never log an `AuditEntryInput` or its `changes`.
+- Only `AuditService` writes to the table (an ESLint rule refuses imports of `db/audit-repository` elsewhere).
+- **`occurred_at` is the time of the action, not a position in a feed.** It is taken from the server clock before the commit, so a long transaction
+  can commit a row older than a cursor that was already handed out. `GET /audit-log` pages are stable for one reader walking back in
+  time, but do not build tailing, exports or a SIEM feed on `occurred_at`. A later task should add a commit-order key
+  (`txid xid8 DEFAULT pg_current_xact_id()` with reads bounded by `pg_snapshot_xmin(pg_current_snapshot())`) and may take
+  `occurred_at` from the database clock. Until then readers re-read an overlap window and deduplicate by `id`.
+- `GET /audit-log` filters such as `action` have no index of their own; the list query runs with `SET LOCAL statement_timeout = 5000`. Rate limits
+  and further hardening are not done yet.
+- `GET /audit-log` needs `audit.view` (`@RequirePermission`, `list: true`). `@CallerAuditScope()` turns the caller's grants into the scope:
+  `'all'` only for an assignment in every branch, otherwise the branches that hold the key.
+- **Contract proposals** (not edited here): add an optional query parameter `action` to `listAuditLog` (the server already accepts it; pattern as
+  `AuditEntry.action`), and an optional `deviceId` to `AuditEntry` (the column exists; the response omits it today).
 
 ### Encoding, collation and time
 
@@ -271,6 +365,86 @@ it does not start another attempt that would exceed it. A failed statement reach
 `DatabaseQueryError` (SQLSTATE in `code`, constraint and table names): Drizzle's own error repeats the SQL and every
 parameter, so it is never passed on.
 
+### Outbox
+
+Events are written with `OutboxPublisher.publish(tx, event)` (`src/outbox`) in the transaction of the change: the event and one
+`outbox_deliveries` row per consumer are stored only if that transaction commits. The worker's `OutboxDispatcher` delivers them
+(ADR 0006). Consumers are the names in `OUTBOX_CONSUMER_NAMES` (`src/outbox/consumer.ts`); a name is added in the same change as its
+handler, because a row for a consumer nobody runs is never delivered. Events carry ids, flags, statuses, timestamps and integer minor units, nothing else (`src/common/payload-rules.ts`, also applied to job data).
+The publisher refuses, with an `OutboxEventError` that names the key and never prints a value: keys with a secret word (the key is split into words, so
+`pinCode`, `new_pin`, `otpCode`, `pwd`, `masterKey`, `accessKey`, `signingKey`, `hmac`, `bearer`, `refreshHash`, `cvc`, `seed`, `mnemonic`, `token`, `secret`,
+`password`, `authorization`, `hash` all match), keys that name personal data (`email`, `phone`, `mobile`, `msisdn`, `tel`, `gcash`, `name`, `fullName`, `playerName`, `nickname`, `dob`, `birthDate`, `address`,
+`sessionId`, `card`), a bare `key`, keys that are not plain ASCII (`^[A-Za-z0-9_.-]{1,64}$`, also after NFKC), values shaped like an e-mail address, a phone number or a
+card number (10 to 19 digits), a `Basic` or `Bearer` header, and the singleton key of a job; string values shaped like a secret (`$argon2...`, 64+ hex, `Bearer ...`, a JWT, a long token), NUL characters, lone surrogates, numbers that
+are not safe integers (no NaN, Infinity or fractions: money is integer centavos), values that are not plain JSON (a `Date`, a class, `toJSON`), more than 8
+levels, and more than 64 KiB.
+
+- **At least once.** A round claims due rows with `FOR UPDATE SKIP LOCKED` (two workers do not wait for each other's rows) and a
+  lease (`lease_token`, `leased_until`, 60 s by default); the claim commits before the handler runs. The lease, not `SKIP LOCKED`, is what keeps a
+  delivery with one worker: a row stays claimed after the claim transaction ends because `leased_until` is in the future. A worker that dies leaves its claims; they become due again when the lease ends. Only the
+  holder of the current lease can record a result, so a late result of a dead worker changes nothing. Time is the database clock.
+- **A consumer must be idempotent** (`src/outbox/consumer.ts`): it can see an event twice and out of order. The dedupe key is `event.eventId`
+  with the consumer name; the usual way is a unique key and `INSERT ... ON CONFLICT DO NOTHING` in the transaction of the effect.
+- **Retries.** A failed delivery waits 5 s, 10 s, 20 s ... (capped at 15 min, with jitter; `packages/domain/src/outbox-retry.ts`), at most 10
+  tries; a try is counted when it is claimed, so a handler that kills the worker also runs out. Then `status` is `failed`, `failed_at` is set
+  and nothing picks it up again. A handler can throw `OutboxPermanentError` to fail at once, and one that runs longer than 30 s is failed.
+- **`last_error`** holds only the error class and its short code (`Error`, `DatabaseQueryError:23505`), never a message, SQL or a value. The
+  log has the same text.
+- **Failed deliveries**: `OutboxService.listFailed({ consumer })`, `retryFailed(eventId, consumer)` and `retryAllFailed(consumer)` put them back with
+  a fresh set of tries. There is no HTTP endpoint yet; when one is added it needs a permission and an audit record.
+- **One loop per consumer.** Each consumer has its own loop and its own cap of running handlers (`concurrencyPerConsumer`, 10), so a consumer that hangs or
+  is slow delays only itself. A handler that ignores its abort signal is failed at the timeout and the loop moves on.
+- **Shutdown**: `stop()` stops claiming and waits for running handlers (`stopTimeoutMs`); what does not finish is delivered again. If the wait times out, the
+  loops are still known and a `start()` before they end does nothing (never two sets of loops).
+- **Lag alert.** Every minute the worker looks for a consumer whose oldest due delivery is older than `maxPendingAgeMs` (5 min) and for due deliveries of a
+  consumer this process has no handler for (`OutboxDispatcher.checkLag`: an error log `outbox consumer is behind` and the `onLag` hook, which is where a metric goes).
+- **Retention.** `purge_outbox_2(retention, empty_event_retention, batch_limit)` (migration 0009, SECURITY DEFINER like `purge_idempotency_keys`, application role
+  only) deletes delivered deliveries older than the retention (never under 7 days) and then the events they leave empty. Never a pending or failed delivery.
+  An event that never had a delivery goes only after `empty_event_retention` (default 180 days, never under 30). It deletes at most one batch (100 to 50000 rows,
+  default 5000) per call; `OutboxPurger` calls it at worker start and daily (30 days / 180 days) and repeats until a call removes nothing (at most 100 calls), so a
+  large backlog never becomes one huge transaction. Running it twice or after downtime is harmless. The first version `purge_outbox` (0008) deleted
+  events without deliveries after 7 days; 0009 closed it to the application role and it is not used.
+  **Open question (human decision):** is the outbox a transient queue (events can go once delivered) or a replayable log (a new consumer can be backfilled from
+  old events)? Until it is decided the long retention for events without deliveries keeps the replayable option open.
+- **Delivery states.** A trigger (migration 0008, ENABLE ALWAYS) makes `delivered` final and lets `failed` go back to `pending` only as a fresh start (attempts 0, no lease,
+  no failure time), which is what the retry functions do.
+
+Rules for a consumer (a new one ships with all of them):
+
+1. It is idempotent by (consumer, `eventId`): events can arrive twice. 2. Order is not guaranteed, between events and between consumers. 3. The payload has ids,
+   flags and integer minor units: read anything else from the database, with the permissions of the consumer. 4. It honours its `AbortSignal`. 5. It ships with its
+   handler, with a backfill plan for events stored before its name existed (deliveries are created only for the names known at publish time, so the plan is a one-off
+   job that inserts the missing `outbox_deliveries` rows for old events, in a migration or a reviewed script) and with the lag alert above (deliveries for a name without
+   a handler show up as `no_handler`). 6. A pg-boss upgrade needs a reviewed migration that rechecks `pgboss.queue.table_name` before anything runs `job_table_run`.
+
+The retry service functions are the only code that may lower `attempts` or leave `failed`; the database guard allows it only as a fresh start, but no other
+caller should be written. Operator notes: a development database that applied the first version of migration 0007 or 0008 must be recreated (the checksum no longer
+matches, and applied migrations are never edited); the schema `pgboss` is created by `pnpm db:bootstrap-roles` with a superuser, so a managed PostgreSQL where the
+migration role cannot get that schema from a superuser needs it created by hand (`CREATE SCHEMA pgboss AUTHORIZATION <migration role>`) before `pnpm db:migrate`.
+
+Later (not done): an HTTP endpoint for the failed list and the retry needs permission `system.outbox.retry`, a reason, an audit record and a rate limit, and stays
+payload-free. Polling is every second per consumer; adaptive polling or LISTEN/NOTIFY can follow when the load needs it.
+
+### Durable jobs (pg-boss)
+
+Jobs in PostgreSQL (ADR 0002), added in the transaction of a change with `JobQueue.enqueue(tx, queue, data)` (`src/db/jobs`): the job exists
+only if the change commits. pg-boss is pinned to 12.43.0 and normally creates its own schema and runs DDL, which the application role
+cannot do and must not own, so:
+
+- `pnpm db:bootstrap-roles` (superuser) creates the empty schema `pgboss` and gives it to the migration role, because the migration role has
+  no CREATE on the database. Run it again after pulling migration 0007.
+- Migration `0007_pgboss_schema.sql` holds pg-boss's own construction plan (`getConstructionPlans('pgboss', { createSchema: false })`, without the
+  transaction lines) and the rights. `src/db/jobs/pgboss-migration.test.ts` compares it with the installed package: a version bump fails until a
+  new migration (from `getMigrationPlans`) is added. The application role gets USAGE on the schema and DML on the tables, read-only on
+  `pgboss.bam` (SQL that a migrating instance would run), and may call only `job_now` and `create_queue`.
+- pg-boss runs with `migrate: false`, `createSchema: false`, no reindex, no queue statistics, no schedules, and on the process's own pool
+  (so every pool limit applies). It checks at start that the schema is installed and not older. A queue with its own table
+  (`partition: true`) is refused by the database: a CHECK keeps `pgboss.queue.table_name` at `job_common` and the application role cannot update `name`, `partition`
+  or `table_name` (pg-boss's migration helpers run that name as SQL when the migration role upgrades it), nor `pgboss.version.version`. Queues are created with `JobQueue.ensureQueue` (policies: standard, short, singleton, stately, exclusive).
+- A job handler can run more than once: make it idempotent, and give money work its own idempotency key. Job data follows the outbox payload rules (ids, flags, integer
+  minor units); a failed job stores only the error class and code. Queues set `retentionSeconds` (14 days) and `deleteAfterSeconds` (7 days) themselves.
+- The worker starts it (`JobQueueModule`, with upkeep); the API can add `JobQueueModule.register({ supervise: false, ... })` when a feature enqueues.
+
 ### Tests
 
 - `pnpm test` needs no container and does not run the database tests.
@@ -280,3 +454,49 @@ parameter, so it is never passed on.
   run it checks that none are left. They log in through the published port as the real roles.
 
 These folders arrive with later tasks: `src/modules` (from P1-11), `seed` (P1-20), `test` (P1-32). The foundation tables (03 section 3) are in `0002_foundation.sql`.
+
+### Permission guard
+
+Code: `apps/server/src/auth/permissions/`. The global `PermissionGuard` and the start-up `RouteAccessVerifier` are part of `ApiModule`; no HTTP process runs without them.
+
+- **Every route** carries one of `@Public()` (method level only; a class-level one stops the start), `@AnyOperator()` or `@RequirePermission(key, scope, ...)`, matching the contract's `x-public`, `x-any-operator`, `x-required-permission`, `x-permission-scope` and `x-allowed-while-password-change`. A route that is unmarked, not in the contract, or different from it prevents start-up. A `branch-filtered` route declares exactly one of `resources` (records in the path; every path parameter must be covered; all records must lie in one branch), `branchFrom` (a branch id in body or query) or `list: true` (the handler filters with `caller.permissions.branchesFor`).
+- **Answers:** 401 (no sign-in, disabled operator, old `auth_version`, dead session), 403 `password_change_required` / `temporary_password_expired`, 403 (key missing everywhere; wins over 404), 404 (record missing, or in a branch where the key is not held: one identical body). The database is read on every request; there is no cache, so staleness is zero (a cache would need its own invalidation proof).
+- Rules for services and handlers:
+  1. **P1-15's `PrincipalSource`** must verify the token signature, audience and expiry, and the session, on every request, and take identity only from the verified token. It never reads a header or an earlier middleware's property. The guard then checks operator status, `auth_version` and the session row. A `testOnly` source is refused when NODE_ENV is production.
+  2. **Scope every query.** On a resource route use `caller.branchId` (the stored branch of the target) in the predicate, never a branch id from the request. On a list use `branchesFor` (`all` means every _active_ branch; archived branches are listed only on request). Resolvers must read an immutable branch column.
+  3. **Any id sent in a body** (branch, parent, target operator) is authorised by the handler against the snapshot, with the same 404 rule; child lookups are constrained by the authorised parent (`WHERE parent_id = $authorised`).
+  4. **Operator and permission-set management** re-loads the caller and the target inside the write transaction, under locks, with `PermissionService.loadForUpdateIn(tx, caller)` and `loadTargetGrantsIn(tx, target)` (never `loadIn`, which locks nothing), and runs the subset (`covers`), grant-escalation (`canGrantSet`, `canEditPermissionSet`), owner-required and last-owner checks there. The guard's earlier snapshot is not reused for a write.
+  5. **Every key or scope change** goes through `packages/contracts` first.
+  6. **A new transport** (WebSocket, queue consumer) needs its own deny-by-default guard that reuses `PermissionService`; the HTTP guard denies other contexts unless the handler is `@Public()`.
+  7. **No raw handlers:** `app.use`, `app.get`/`post`... and the HTTP adapter bypass the guard. A test allows only the request-id middleware and the final 404.
+  8. **Errors** have fixed text: no ids, SQL or key names.
+
+#### What P1-15 must do
+
+- Write a `PrincipalSource` that verifies the access token (signature, audience, expiry) on every request and returns `{ operatorId, sessionId, authVersion }` from the verified token only; never from a header or other request property.
+- Add its class to the private allow-list in `principal.ts` (read through `isProductionPrincipalSource`); a production process refuses any other source. Wire it through `createApiApp(..., { principalSource, imports })` in `runApi`, where `imports` provides what the source injects.
+- Keep `operator_sessions.expires_at` and `absolute_expires_at` true: the guard treats a session past either as dead (401).
+- The three routes allowed during a password change carry `allowedWhilePasswordChange`; the guard enforces the rest.
+
+#### What P1-17 / P1-18 must do
+
+Run every operator or permission-set write in a **READ COMMITTED** transaction (the loaders refuse any other level: a fixed snapshot would hide what a concurrent editor committed). Lock in exactly this order, each lock in its own statement before the rows it protects are read:
+
+1. The caller's operator row `FOR SHARE`, then the caller's permission-set rows `FOR SHARE` (own statement, ordered by id), then their items: `PermissionService.loadForUpdateIn(tx, caller)`. Run it first. Never reuse the guard's snapshot for a write.
+2. The target's operator row `FOR UPDATE`; then the target's set rows `FOR SHARE` (own statement), then items: `loadTargetGrantsIn(tx, target)`. It includes a disabled target and archived-branch assignments, returns the **canonical id of the database row**, and throws a 404 (the same as an invisible record) if the target is missing.
+3. The sets about to be granted `FOR SHARE` (own statement, before their items are read): `loadSetsForGrantIn(tx, setIds)`. A set missing from the result does not exist: refuse.
+4. The branch row `FOR SHARE` (`FOR UPDATE` when archiving), and re-read `branches.status` there: the guard does not know branch status, so a handler that writes to a branch refuses an archived one itself (`caller.branchArchived` says when the resolver knew it). A `list: true` route with `all: true` filters by branch status itself.
+5. A set edit or delete locks the set row `FOR UPDATE` and bumps `version`. Two writers that both hold a share lock and want the update lock deadlock (40P01); `withTransaction` retries and the loser then sees the winner's change. A writer that still loses every retry gets a 409 `conflict` with `Retry-After`.
+6. Ordinary writes (not operator or set management) also re-check the permission inside their own READ COMMITTED transaction with `loadForUpdateIn`, run first. `loadIn` takes no lock and is only for reads.
+
+Rules to apply on those in-transaction grants:
+
+- "Self" comes from ids: `canManageOperator(caller, target, { callerId: me.operatorId, targetId: target.operatorId })`, both taken from the database rows (canonical form), never a flag computed from request text (the same row can be written in upper case, with braces or without hyphens). Nobody edits their own assignments; only an Owner touches an Owner; the target must be covered.
+- Check with `canGrantSet`, `canEditPermissionSet` (scopes, assignees and usage read in the same transaction, archived branches included; `{ unused: true }` only when no assignment was found; a removal also needs `covers` on every assignee).
+- Refuse removing or disabling the last Owner under the lock (ADR 0017).
+- Audit every change in the same transaction. Disable, reset and revoke bump `auth_version` under the target lock (status, password and PIN changes already do it in the database).
+- Use `caller.branchId`, never an id from the request, in predicates; filter lists with `branchesFor`.
+- Only the operator-admin repository (`db/operator-admin-repository.ts`) may write `operator_assignments` or `permission_set_items`; a test fails if any other file does.
+- `list: true` is for GET only, and a write that names its branch with `branchFrom` must set `required: true`; the verifier refuses both mistakes.
+- Optional: lock the session row `FOR SHARE` as well if a write must not outlive a sign-out that happens mid-request; the guard already checked the session at the start.
+- Raw handlers: the scan test also looks for `getHttpServer()`, `.route(`, `Router(`, `createServer(`, `express(`, `.on('request'` and `.get(`/`.post(` on app-like receivers, in .ts, .js and .mjs files under `src`.

@@ -4,3 +4,4 @@ export { LoginService, type LoginInput, type LoginResult } from './login.service
 export { UnlockService } from './unlock.service.js';
 export { PasswordHasher } from './password-hasher.js';
 export { AccessTokenService, type AccessTokenClaims } from './access-token.js';
+export { AccessTokenPrincipalSource } from './access-token-principal.source.js';

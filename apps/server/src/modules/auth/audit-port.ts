@@ -1,9 +1,10 @@
 import type { Transaction } from '../../db/index.js';
+import type { AuditActionDefinition } from '../audit/index.js';
 
 /**
- * What the auth module needs from the audit log. The shape is that of `AuditService.record` of
- * P1-11, so after the merge `AuthModule` provides `{ provide: AUDIT_PORT, useExisting: AuditService }`,
- * registers `AUTH_AUDIT_ACTIONS` in its `AuditActionRegistry` and `inline-audit-writer.ts` is deleted.
+ * What the auth services need from the audit log: the shape of one entry. `AuthAuditWriter` turns
+ * it into a call of the audit service (P1-11), which is the only writer of `audit_log`. The
+ * allow-lists below are registered with the audit service when `AuthModule` starts.
  */
 export interface AuditEntry {
   readonly action: string;
@@ -16,25 +17,15 @@ export interface AuditEntry {
 }
 
 export interface AuditPort {
-  /** Writes in the caller's transaction, so the entry stays or goes with the change. */
+  /**
+   * Writes in the caller's transaction, so the entry stays or goes with the change. A failure
+   * poisons that transaction (P1-11): it can never commit afterwards, so a caller that must keep
+   * other writes does not share a transaction with the audit.
+   */
   record(tx: Transaction, entry: AuditEntry): Promise<unknown>;
 }
 
 export const AUDIT_PORT = Symbol('AUDIT_PORT');
-
-export type FieldSpec =
-  | { readonly type: 'string'; readonly maxLength: number }
-  | { readonly type: 'enum'; readonly values: readonly string[] }
-  | { readonly type: 'uuid' }
-  | { readonly type: 'number' }
-  | { readonly type: 'boolean' };
-
-/** Same shape as `AuditActionDefinition` of P1-11. Field names follow the key rules of ADR 0018. */
-export interface AuditActionSpec {
-  readonly action: string;
-  readonly entityType: string;
-  readonly fields: Readonly<Record<string, FieldSpec>>;
-}
 
 const APP = { type: 'enum', values: ['manager_web', 'manager_mobile'] } as const;
 
@@ -42,7 +33,7 @@ const APP = { type: 'enum', values: ['manager_web', 'manager_mobile'] } as const
  * Failed and throttled logins are audited for an operator that exists. Attempts on an unknown name
  * stay in `login_attempts` only (ADR 0018, F4). No field holds a name, address, password or token.
  */
-export const AUTH_AUDIT_ACTIONS: readonly AuditActionSpec[] = [
+export const AUTH_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   {
     action: 'operator.login_succeeded',
     entityType: 'operator',
@@ -65,19 +56,19 @@ export const AUTH_AUDIT_ACTIONS: readonly AuditActionSpec[] = [
           'mobile_not_permitted',
         ],
       },
-      attemptCount: { type: 'number' },
+      attemptCount: { type: 'integer' },
       app: APP,
     },
   },
   {
     action: 'operator.login_throttled',
     entityType: 'operator',
-    fields: { attemptCount: { type: 'number' }, waitSeconds: { type: 'number' }, app: APP },
+    fields: { attemptCount: { type: 'integer' }, waitSeconds: { type: 'integer' }, app: APP },
   },
   {
     action: 'operator.login_throttle_user_band_tripped',
     entityType: 'operator',
-    fields: { attemptCount: { type: 'number' }, app: APP },
+    fields: { attemptCount: { type: 'integer' }, app: APP },
   },
   { action: 'operator.login_unlocked', entityType: 'operator', fields: {} },
   {

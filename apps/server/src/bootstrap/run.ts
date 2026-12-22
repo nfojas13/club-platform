@@ -12,11 +12,15 @@ import type { Logger } from 'pino';
 import { writeProblem } from '../common/errors/problem.filter.js';
 import { problemFor } from '../common/errors/problem.js';
 import { ApiModule, WorkerModule } from '../app.module.js';
+import type { AccessControlModuleOptions } from '../auth/permissions/index.js';
 import { ConfigError, loadConfig, type AppConfig } from '../common/config/config.js';
 import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
+import { JobQueueModule } from '../db/jobs/index.js';
+import { OutboxModule } from '../outbox/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
-import { AuthModule, loadAuthConfig } from '../modules/auth/index.js';
+import { AuditModule } from '../modules/audit/index.js';
+import { AccessTokenPrincipalSource, AuthModule, loadAuthConfig } from '../modules/auth/index.js';
 import { HealthService } from '../modules/health/index.js';
 import { installShutdown, type ProcessLike } from './shutdown.js';
 
@@ -59,9 +63,10 @@ export async function createApiApp(
   config: AppConfig,
   logger: Logger,
   extraModules: readonly (Type | DynamicModule)[] = [],
+  access?: AccessControlModuleOptions,
 ): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(
-    ApiModule.register({ config, logger }, extraModules),
+    ApiModule.register({ config, logger }, extraModules, access),
     {
       logger: new NestLogger(logger),
       abortOnError: false,
@@ -125,10 +130,21 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
   try {
     const authConfig = deps.withAuth === true ? readAuthConfig(deps) : undefined;
     if (deps.withAuth === true && authConfig === undefined) return undefined;
-    app = await createApiApp(config, logger, [
-      ...(deps.withDatabase ? [DatabaseModule.register()] : []),
-      ...(authConfig === undefined ? [] : [AuthModule.register({ config: authConfig })]),
-    ]);
+    app = await createApiApp(
+      config,
+      logger,
+      deps.withDatabase
+        ? [
+            DatabaseModule.register(),
+            AuditModule.register(),
+            ...(authConfig === undefined ? [] : [AuthModule.register({ config: authConfig })]),
+          ]
+        : [],
+      // With sign-in, the guard learns who calls from the access token.
+      authConfig === undefined || !deps.withDatabase
+        ? undefined
+        : { principalSource: AccessTokenPrincipalSource },
+    );
   } catch (err) {
     return refuseStart(err, deps);
   }
@@ -158,10 +174,18 @@ export async function runWorker(deps: RunDeps): Promise<RunningWorker | undefine
 
   let app: INestApplicationContext;
   try {
+    // One module instance, so that the outbox and the job queue share the process's connection pool.
+    const database = DatabaseModule.register();
     app = await NestFactory.createApplicationContext(
       WorkerModule.register(
         { config, logger },
-        deps.withDatabase ? [DatabaseModule.register()] : [],
+        deps.withDatabase
+          ? [
+              database,
+              OutboxModule.forWorker({ imports: [database] }),
+              JobQueueModule.register({ imports: [database], supervise: true }),
+            ]
+          : [],
       ),
       {
         logger: new NestLogger(logger),

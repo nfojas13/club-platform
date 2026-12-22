@@ -150,20 +150,6 @@ export const authRepository = {
     return rows[0];
   },
 
-  /**
-   * A savepoint, so that a write which may fail (an audit entry) can be undone without losing the
-   * rows written before it in the same transaction.
-   */
-  async savepoint(tx: Transaction): Promise<void> {
-    await tx.db.execute(sql`SAVEPOINT audit_attempt`);
-  },
-  async rollbackToSavepoint(tx: Transaction): Promise<void> {
-    await tx.db.execute(sql`ROLLBACK TO SAVEPOINT audit_attempt`);
-  },
-  async releaseSavepoint(tx: Transaction): Promise<void> {
-    await tx.db.execute(sql`RELEASE SAVEPOINT audit_attempt`);
-  },
-
   /** Serializes the decisions about one throttle key until the transaction ends. */
   async lockKey(tx: Transaction, key: string): Promise<void> {
     await tx.db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
@@ -344,38 +330,55 @@ export const authRepository = {
       .where(and(eq(operatorSessions.id, sessionId), isNull(operatorSessions.revokedAt)));
   },
 
-  /** Failures of a kind other than sign-in, for example a wrong current password. */
-  async countRecentFailures(
-    tx: Transaction,
-    kind: 'password_change',
-    identifierHash: string,
-    seconds: number,
-  ): Promise<{ count: number; lastAt: Date | null; now: Date }> {
-    const result = await tx.db.execute<{
-      n: string | number;
-      last: Date | string | null;
-      now: Date | string;
-    }>(sql`
-      SELECT count(*) AS n, max(attempted_at) AS last, clock_timestamp() AS now FROM login_attempts
-      WHERE kind = ${kind} AND NOT succeeded AND identifier_hash = ${identifierHash}
-        AND attempted_at > clock_timestamp() - make_interval(secs => ${seconds})`);
-    const row = result.rows[0];
-    if (row === undefined) throw new Error('failure count returned no row');
-    return {
-      count: Number(row.n),
-      lastAt: row.last === null ? null : asDate(row.last),
-      now: asDate(row.now),
-    };
-  },
-
-  async recordPasswordChangeFailure(
+  /**
+   * Reserves one wrong-current-password attempt for an operator, atomically: under an advisory lock
+   * it counts the net failures of the window and, below the limit, writes the strike at once, before
+   * the password is checked. So parallel requests cannot all pass a check that none has counted yet.
+   * A strike whose password turns out correct is cancelled with `refundPasswordChange` (a success
+   * row; the net count is failures minus successes). A strike left by a crashed request ages out
+   * with the window. The lock is held for these statements only, never while Argon2 runs.
+   */
+  async reservePasswordChange(
     tx: Transaction,
     identifierHash: string,
     ip: string,
-  ): Promise<void> {
+    limit: number,
+    seconds: number,
+  ): Promise<{ reserved: true } | { reserved: false; retryAfterSeconds: number }> {
+    await tx.db.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'pwchange:' + identifierHash}, 0))`,
+    );
+    const result = await tx.db.execute<{
+      fails: string | number;
+      ok: string | number;
+      wait: string | number | null;
+    }>(sql`
+      SELECT count(*) FILTER (WHERE NOT succeeded) AS fails,
+             count(*) FILTER (WHERE succeeded) AS ok,
+             extract(epoch FROM (min(attempted_at) FILTER (WHERE NOT succeeded)
+               + make_interval(secs => ${seconds}) - clock_timestamp())) AS wait
+      FROM login_attempts
+      WHERE kind = 'password_change' AND identifier_hash = ${identifierHash}
+        AND attempted_at > clock_timestamp() - make_interval(secs => ${seconds})`);
+    const row = result.rows[0];
+    if (row === undefined) throw new Error('failure count returned no row');
+    if (Number(row.fails) - Number(row.ok) >= limit) {
+      return {
+        reserved: false,
+        retryAfterSeconds: Math.max(1, Math.min(seconds, Math.ceil(Number(row.wait ?? seconds)))),
+      };
+    }
     await tx.db.execute(sql`
       INSERT INTO login_attempts (kind, identifier_hash, ip, succeeded, attempted_at)
       VALUES ('password_change', ${identifierHash}, ${ip}::inet, false, clock_timestamp())`);
+    return { reserved: true };
+  },
+
+  /** Cancels one reserved strike: the current password was right (or could not be checked). */
+  async refundPasswordChange(tx: Transaction, identifierHash: string, ip: string): Promise<void> {
+    await tx.db.execute(sql`
+      INSERT INTO login_attempts (kind, identifier_hash, ip, succeeded, attempted_at)
+      VALUES ('password_change', ${identifierHash}, ${ip}::inet, true, clock_timestamp())`);
   },
 
   /** True when the operator holds the system Owner set for all branches. */
@@ -446,25 +449,5 @@ export const authRepository = {
       items,
       branches: branchRows,
     };
-  },
-
-  /** One audit row for events that have no other home; see AuditPort. */
-  async insertAuditRow(
-    tx: Transaction,
-    row: {
-      actorType: 'operator' | 'system';
-      actorId: string | null;
-      action: string;
-      entityType: string;
-      entityId: string;
-      app: string;
-      changes: Record<string, unknown>;
-      reason: string | null;
-    },
-  ): Promise<void> {
-    await tx.db.execute(sql`
-      INSERT INTO audit_log (id, actor_type, actor_id, action, entity_type, entity_id, app, changes, reason, occurred_at)
-      VALUES (uuidv7(), ${row.actorType}, ${row.actorId}, ${row.action}, ${row.entityType}, ${row.entityId},
-              ${row.app}, ${JSON.stringify(row.changes)}::jsonb, ${row.reason}, clock_timestamp())`);
   },
 };

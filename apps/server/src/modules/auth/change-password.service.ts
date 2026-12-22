@@ -3,7 +3,13 @@ import type { Logger } from 'pino';
 import { ProblemException } from '../../common/errors/problem.js';
 import { LOGGER } from '../../common/tokens.js';
 import { authRepository, type OperatorRow } from '../../db/auth-repository.js';
-import { Database } from '../../db/index.js';
+import {
+  Database,
+  IdempotencyHasher,
+  IdempotencyService,
+  idempotencyScope,
+  type Transaction,
+} from '../../db/index.js';
 import { AUDIT_PORT, type AuditPort } from './audit-port.js';
 import type { AuthConfig } from './auth.config.js';
 import { AUTH_CLOCK, AUTH_CONFIG, type AuthClock } from './auth.tokens.js';
@@ -20,6 +26,10 @@ const PASSWORD_CHANGE_WINDOW_SECONDS = 900;
 export interface ChangePasswordInput {
   readonly operatorId: string;
   readonly sessionId: string;
+  /** `auth_version` of the verified token. A change since then is a stale sign-in. */
+  readonly authVersion: number;
+  /** The `Idempotency-Key` header, already checked by `parseIdempotencyKey`. */
+  readonly idempotencyKey: string;
   readonly currentPassword: string;
   readonly newPassword: string;
   readonly ip: string | undefined;
@@ -39,6 +49,8 @@ export class ChangePasswordService {
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(PasswordHasher) private readonly hasher: PasswordHasher,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+    @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
     @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
@@ -49,21 +61,17 @@ export class ChangePasswordService {
 
     const first = await this.database.withTransaction(
       { isolation: 'read committed', readOnly: true },
-      async (tx) => ({
-        operator: await authRepository.findOperatorById(tx, input.operatorId),
-        recent: await authRepository.countRecentFailures(
-          tx,
-          'password_change',
-          idHash,
-          PASSWORD_CHANGE_WINDOW_SECONDS,
-        ),
-      }),
+      async (tx) => ({ operator: await authRepository.findOperatorById(tx, input.operatorId) }),
     );
     const operator = first.operator;
-    if (operator === undefined || operator.status !== 'active') throw unauthenticated();
-    if (first.recent.count >= PASSWORD_CHANGE_MAX_FAILURES && first.recent.lastAt !== null) {
-      const waited = (first.recent.now.getTime() - first.recent.lastAt.getTime()) / 1000;
-      throw new RateLimitedError(Math.max(1, Math.ceil(PASSWORD_CHANGE_WINDOW_SECONDS - waited)));
+    // The guard checked this a moment ago; a change in between (another password change, a disable)
+    // makes the token stale, and that must not be counted as a wrong password.
+    if (
+      operator === undefined ||
+      operator.status !== 'active' ||
+      operator.authVersion !== input.authVersion
+    ) {
+      throw unauthenticated();
     }
     const now = this.clock();
     if (operator.mustChangeBy !== null && operator.mustChangeBy.getTime() <= now.getTime()) {
@@ -73,14 +81,36 @@ export class ChangePasswordService {
       throw forbidden('temporary_password_expired');
     }
 
-    const correct = await this.guarded(() =>
-      this.hasher.verify(operator.passwordHash, input.currentPassword),
+    // The strike is reserved BEFORE the password is checked (short transaction, advisory lock), so a
+    // burst of parallel requests cannot all pass a limit that none has counted yet. At most the
+    // limit's worth of verifications can start per window; the rest get 429 without any hashing.
+    const reservation = await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+      authRepository.reservePasswordChange(
+        tx,
+        idHash,
+        ip,
+        PASSWORD_CHANGE_MAX_FAILURES,
+        PASSWORD_CHANGE_WINDOW_SECONDS,
+      ),
     );
+    if (!reservation.reserved) throw new RateLimitedError(reservation.retryAfterSeconds);
+
+    let correct: boolean;
+    try {
+      correct = await this.guarded(() =>
+        this.hasher.verify(operator.passwordHash, input.currentPassword),
+      );
+    } catch (err) {
+      // The password could not be checked (full hash queue): that is not a wrong password.
+      await this.refund(idHash, ip);
+      throw err;
+    }
+    // A right password never burns the allowance, whatever happens next (policy refusal, retry).
+    if (correct) await this.refund(idHash, ip);
     if (!correct) {
       const revoked = await this.database.withTransaction(
         { isolation: 'read committed' },
         async (tx) => {
-          await authRepository.recordPasswordChangeFailure(tx, idHash, ip);
           const failures = await authRepository.addPasswordChangeFailure(tx, input.sessionId);
           if (failures < PASSWORD_CHANGE_MAX_FAILURES) return false;
           await authRepository.revokeSession(tx, input.sessionId, 'password_change_failures');
@@ -103,49 +133,76 @@ export class ChangePasswordService {
     }
     const newHash = await this.guarded(() => this.hasher.hash(input.newPassword));
 
-    const outcome = await this.database.withTransaction<Outcome>(
-      { isolation: 'read committed' },
-      async (tx) => {
-        const locked: OperatorRow | undefined = await authRepository.lockOperatorForUpdate(
-          tx,
-          operator.id,
-        );
-        const session = await authRepository.findSession(tx, input.sessionId);
-        if (
-          locked === undefined ||
-          locked.status !== 'active' ||
-          locked.passwordHash !== operator.passwordHash ||
-          session === undefined ||
-          session.operatorId !== operator.id ||
-          session.revokedAt !== null
-        ) {
-          return { kind: 'gone' };
-        }
-        // The database ends every other session of the operator; this one stays (README, rules).
-        await authRepository.keepSessionDuringPasswordChange(tx, input.sessionId);
-        const replaced = await authRepository.replacePasswordHash(tx, {
-          operatorId: operator.id,
-          expectedHash: operator.passwordHash,
-          newHash,
-          clearMustChange: true,
-        });
-        if (!replaced) return { kind: 'gone' };
-        await authRepository.resetPasswordChangeFailures(tx, input.sessionId);
-        await this.audit.record(tx, {
-          action: 'operator.password_changed',
-          entity: { type: 'operator', id: operator.id },
-          actor: { type: 'operator', id: operator.id },
-          app: session.app === 'manager_mobile' ? 'manager_mobile' : 'manager_web',
-          changes: {
-            credentialChanged: { new: true },
-            mustChangePassword: { old: locked.mustChangePassword, new: false },
-          },
-        });
-        return { kind: 'changed' };
-      },
-    );
-    if (outcome.kind !== 'changed') throw unauthenticated();
+    // Everything above is read-only or counts failures and must survive a refusal, so it is outside
+    // the idempotent operation (a refusal there would roll it back). The request hash covers the
+    // passwords as an HMAC; the response is 204 without a body, so nothing secret is stored.
+    const scope = idempotencyScope({
+      actor: { type: 'operator', id: operator.id },
+      method: 'POST',
+      routeTemplate: '/api/v1/auth/change-password',
+    });
+    const requestHash = this.requestHasher.hash({
+      scope,
+      body: { currentPassword: input.currentPassword, newPassword: input.newPassword },
+    });
+    await this.idempotency.run({ scope, key: input.idempotencyKey, requestHash }, async (tx) => {
+      const outcome = await this.replace(tx, input, operator, newHash);
+      // Not a 2xx: nothing is stored and the key can be used again.
+      if (outcome.kind !== 'changed') throw unauthenticated();
+      return { status: 204 };
+    });
     this.logger.info({ event: 'password_changed', operatorId: operator.id }, 'password changed');
+  }
+
+  /** The write of the change, in the idempotent transaction. May run again after a deadlock. */
+  private async replace(
+    tx: Transaction,
+    input: ChangePasswordInput,
+    operator: OperatorRow,
+    newHash: string,
+  ): Promise<Outcome> {
+    const locked: OperatorRow | undefined = await authRepository.lockOperatorForUpdate(
+      tx,
+      operator.id,
+    );
+    const session = await authRepository.findSession(tx, input.sessionId);
+    if (
+      locked === undefined ||
+      locked.status !== 'active' ||
+      locked.passwordHash !== operator.passwordHash ||
+      session === undefined ||
+      session.operatorId !== operator.id ||
+      session.revokedAt !== null
+    ) {
+      return { kind: 'gone' };
+    }
+    // The database ends every other session of the operator; this one stays (README, rules).
+    await authRepository.keepSessionDuringPasswordChange(tx, input.sessionId);
+    const replaced = await authRepository.replacePasswordHash(tx, {
+      operatorId: operator.id,
+      expectedHash: operator.passwordHash,
+      newHash,
+      clearMustChange: true,
+    });
+    if (!replaced) return { kind: 'gone' };
+    await authRepository.resetPasswordChangeFailures(tx, input.sessionId);
+    await this.audit.record(tx, {
+      action: 'operator.password_changed',
+      entity: { type: 'operator', id: operator.id },
+      actor: { type: 'operator', id: operator.id },
+      app: session.app === 'manager_mobile' ? 'manager_mobile' : 'manager_web',
+      changes: {
+        credentialChanged: { new: true },
+        mustChangePassword: { old: locked.mustChangePassword, new: false },
+      },
+    });
+    return { kind: 'changed' };
+  }
+
+  private refund(idHash: string, ip: string): Promise<void> {
+    return this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+      authRepository.refundPasswordChange(tx, idHash, ip),
+    );
   }
 
   private async guarded<T>(work: () => Promise<T>): Promise<T> {

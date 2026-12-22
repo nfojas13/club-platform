@@ -140,6 +140,12 @@ export const SECURITY_TRIGGERS: readonly SecurityTrigger[] = [
   },
   {
     table: 'outbox_deliveries',
+    name: 'outbox_deliveries_guard',
+    function: 'club_outbox_delivery_guard',
+    fingerprint: '4761bf1a2ea0b474eeaad0a29273771e8322b017313544d4e1cd520ebac23cb1',
+  },
+  {
+    table: 'outbox_deliveries',
     name: 'outbox_deliveries_immutable',
     function: 'club_immutable_columns_guard',
     fingerprint: '7151a538744eeab3f7855275a305626915767877857940574e75795927cfd8eb',
@@ -274,6 +280,28 @@ export const SECURITY_FUNCTIONS: readonly SecurityFunction[] = [
     language: 'plpgsql',
     appExecute: true,
   },
+  {
+    name: 'club_outbox_delivery_guard',
+    sha256: '48e7b8d806c9fff2f5d5a7e02b9c449f8728ef36ed77949b4c15169cc0dd1957',
+    definer: false,
+    language: 'plpgsql',
+    appExecute: false,
+  },
+  {
+    name: 'purge_outbox',
+    sha256: 'dbc86b1e50dc00621880efaa6b8c401eb1fd25c2b476af7af137ba034432a759',
+    definer: true,
+    language: 'plpgsql',
+    // Closed to the application role by 0009: it deletes events without deliveries after 7 days.
+    appExecute: false,
+  },
+  {
+    name: 'purge_outbox_2',
+    sha256: '7283b42d9fb55e4f2bf0f8ec454cb77d92774f3be28b1e72c12f965687631622',
+    definer: true,
+    language: 'plpgsql',
+    appExecute: true,
+  },
 ];
 
 /**
@@ -294,6 +322,12 @@ export interface SecurityCheck {
 }
 
 export const SECURITY_CHECKS: readonly SecurityCheck[] = [
+  {
+    table: 'outbox_deliveries',
+    name: 'outbox_deliveries_delivered_check',
+    function: null,
+    sha256: 'bd16f6dcc4f9394d3094ee8adbf9e8106c798be301dc84e5eccc43b1af800337',
+  },
   {
     table: 'audit_log',
     name: 'audit_log_changes_keys_v3_check',
@@ -409,4 +443,76 @@ export const GRANT_PROTECTED_TABLES: readonly string[] = [
   ...APPEND_ONLY_REGISTRY.flatMap((r) => r.tables),
   'operator_session_retired_tokens',
   'operator_sessions',
+  // The outbox (0002, 0006, 0008, 0009) and pg-boss (0007): only the migration that owns a table sets
+  // its rights, through the club_app_* helpers (a plain GRANT or REVOKE is refused).
+  'outbox_events',
+  'outbox_deliveries',
+  ...[
+    'version',
+    'queue',
+    'schedule',
+    'subscription',
+    'job',
+    'job_common',
+    'job_dependency',
+    'warning',
+    'queue_stats',
+    'instance',
+    'bam',
+  ].map((t) => `pgboss.${t}`),
+];
+
+/**
+ * The pg-boss schema (migration 0007, ADR 0018 follow-up). Checked once that migration is among the files.
+ * The application role runs pg-boss's functions, so their text is pinned like our own; the schema is
+ * the one place where the application role writes rows that the migration role later runs as SQL
+ * (job_table_run), so the CHECK on pgboss.queue and the missing column rights are checked too.
+ */
+export const PGBOSS_MIGRATION = { version: 7, name: 'pgboss_schema' } as const;
+
+/** Functions of pgboss that the application role may execute: signature, source hash (SHA-256 of prosrc). */
+export const PGBOSS_FUNCTIONS: readonly { signature: string; sha256: string }[] = [
+  {
+    signature: 'pgboss.job_now()',
+    sha256: '0e1a7e861eb99c2818e90557be91c838a3f830e0e744eaa124404b83227ee8b1',
+  },
+  {
+    signature: 'pgboss.create_queue(text, jsonb)',
+    sha256: '4bde0a85fc0a0911b90ad78dd2504b1c1eb78069a09862c8cf2ad4bc7b0e05f3',
+  },
+];
+
+/** Columns of pgboss that the application role must not be able to update (see migration 0007). */
+export const PGBOSS_LOCKED_COLUMNS: readonly string[] = [
+  'queue.name',
+  'queue.partition',
+  'queue.table_name',
+  'version.version',
+];
+
+/** Hash of the definition of pgboss.queue's queue_shared_table_check. */
+export const PGBOSS_QUEUE_CHECK_SHA256 =
+  'cc69260425e4d79a0e4db35e53f92cbf83c663024587117b3365101ecb146e34';
+
+/** Every function (schema.name) outside public and the system schemas the application role may execute. */
+export const OTHER_SCHEMA_EXECUTABLE: readonly string[] = ['pgboss.job_now', 'pgboss.create_queue'];
+
+/** The outbox tables (migration 0006), checked once it is among the files. */
+export const OUTBOX_MIGRATION = { version: 6, name: 'outbox_delivery_state' } as const;
+
+/**
+ * Rights the application role must NOT hold, as 'schema.table|PRIVILEGE'. The start-up check refuses
+ * any of them (the role may do the rest of what the migrations grant: that is the boundary).
+ */
+export const OUTBOX_FORBIDDEN_RIGHTS: readonly string[] = [
+  ...['UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES'].map(
+    (p) => `public.outbox_events|${p}`,
+  ),
+  ...['DELETE', 'TRUNCATE', 'TRIGGER'].map((p) => `public.outbox_deliveries|${p}`),
+];
+export const PGBOSS_FORBIDDEN_RIGHTS: readonly string[] = [
+  'pgboss.version|INSERT',
+  'pgboss.version|DELETE',
+  'pgboss.queue|TRIGGER',
+  'pgboss.queue|TRUNCATE',
 ];
