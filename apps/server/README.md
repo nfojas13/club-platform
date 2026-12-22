@@ -175,6 +175,47 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Money and audit rows** are never updated or deleted: a correction is a new row.
 - **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
 
+### Audit module (`src/modules/audit`)
+
+For every service that changes something worth auditing (ADR 0018, task P1-11).
+
+- **Register an allow-list per action** at start-up: `auditService.registry.register({ action, entityType, fields })`. Only listed fields are
+  recorded, as `{ old?, new? }`; anything else is dropped (only a count is logged). A field name that the database CHECK refuses
+  (`newPassword`, `tokenHash`) cannot be listed. For a secret change list a flag (`credentialChanged: boolean`), never the value.
+  Field types: string (with a maximum), enum, uuid, timestamp, boolean, `integer` (whole numbers; use it for centavos and counters),
+  `decimal` (fractions; never for money).
+- **Allow-listed string fields are names, codes and enums, not free text.** A value that looks like a secret (token, key, hash,
+  JWT, `password is ...`) is stored as `[withheld]` (with `changed: true/false` when both sides were withheld), so a real name such as
+  "Bearer Bob" never fails the business change.
+- **Call `audit.record(tx, context, entry)` in the same `withTransaction` as the change, after the change.** Never catch its errors, never
+  call it in a second transaction, a queue or after the commit. `record` marks the transaction as failed before it throws, so even a
+  service that swallows the error gets `TransactionPoisonedError` and a rollback instead of an unaudited change.
+- **`context` (an `AuditContext`) is the only source of actor, app and device.** It comes from `AuditContexts.forPrincipal(...)`, called only by the
+  authentication code (`src/modules/auth/**`: P1-14 to P1-16 must call it after verifying the token, with the operator or customer id,
+  the `app` of the session and the device id) and from `SystemActor.for('job-name')` for jobs, webhooks and migrations, never for
+  work an operator asked for (`src/worker/**`). A repository test (`audit-context.test.ts`) fails when another source file uses the
+  factories. Tests may use them freely.
+- **`branchId` comes from the row the service changed**, read in the same transaction, never from the request.
+- Pass values the service has validated, never a raw request body. The `reason` is refused (`reason_not_allowed`) if it contains a
+  secret ("my password is hunter2", `token=...`, a key, a JWT, a long hex or base64 string, invisible characters are stripped first).
+- The scanner for `reason` and string fields is best-effort, not a guarantee. A refused reason reaches the client as `422 reason_not_allowed`
+  (field `/reason`); the UI should show the hint "Do not type passwords or codes" next to every reason field. The value after a
+  secret noun must hold a digit or symbol ("password hunter2" is refused, "OTP is expired" is not).
+- An audit row does not replace a ledger row: money and points changes still need their own append-only record.
+- Never log an `AuditEntryInput` or its `changes`.
+- Only `AuditService` writes to the table (an ESLint rule refuses imports of `db/audit-repository` elsewhere).
+- **`occurred_at` is the time of the action, not a position in a feed.** It is taken from the server clock before the commit, so a long transaction
+  can commit a row older than a cursor that was already handed out. `GET /audit-log` pages are stable for one reader walking back in
+  time, but do not build tailing, exports or a SIEM feed on `occurred_at`. A later task should add a commit-order key
+  (`txid xid8 DEFAULT pg_current_xact_id()` with reads bounded by `pg_snapshot_xmin(pg_current_snapshot())`) and may take
+  `occurred_at` from the database clock. Until then readers re-read an overlap window and deduplicate by `id`.
+- `GET /audit-log` filters such as `action` have no index of their own; the list query runs with `SET LOCAL statement_timeout = 5000`. Rate limits
+  and further hardening belong to P1-16.
+- **P1-16 must** remove `AuditViewPlaceholderGuard` (the endpoint answers 401 to everyone until then), set `request.auditScope` to the branches
+  the caller holds `audit.view` in (`'all'` only for permission in every branch), and drop the `placeholderAccess`/`placeholderScope` options.
+- **Contract proposals** (not edited here): add an optional query parameter `action` to `listAuditLog` (the server already accepts it; pattern as
+  `AuditEntry.action`), and an optional `deviceId` to `AuditEntry` (the column exists; the response omits it today).
+
 ### Encoding, collation and time
 
 UTF8, with the cluster's default collation (`en_US.utf8` in the local image); the baseline migration refuses another encoding. No

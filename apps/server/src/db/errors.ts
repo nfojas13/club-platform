@@ -78,3 +78,14 @@ export class TransactionAbortedError extends Error {
     this.name = 'TransactionAbortedError';
   }
 }
+
+/**
+ * A service marked the transaction as failed (see `poisonTransaction`) and then returned normally,
+ * for example because it caught the error. Nothing is committed.
+ */
+export class TransactionPoisonedError extends Error {
+  constructor() {
+    super('Database transaction was rolled back because the work marked it as failed');
+    this.name = 'TransactionPoisonedError';
+  }
+}

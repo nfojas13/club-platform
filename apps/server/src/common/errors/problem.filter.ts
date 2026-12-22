@@ -8,6 +8,7 @@ import {
 import type { Problem } from '@club/contracts';
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
+import { AuditRecordError } from '../../modules/audit/index.js';
 import { LOGGER } from '../tokens.js';
 import { PROBLEM_CONTENT_TYPE, ProblemException, ProblemCodes, problemFor } from './problem.js';
 
@@ -63,6 +64,15 @@ export class ProblemFilter implements ExceptionFilter {
         code: exception.code,
         ...(exception.detail === undefined ? {} : { detail: exception.detail }),
         ...(exception.errors === undefined ? {} : { errors: exception.errors }),
+      });
+    }
+    // The one audit refusal that the person at the keyboard caused: a secret typed into a reason.
+    // Fixed text and code, so the UI can show its own translated hint; the reason itself is never echoed.
+    if (exception instanceof AuditRecordError && exception.code === 'reason_not_allowed') {
+      return problemFor(422, {
+        code: 'reason_not_allowed',
+        detail: 'The reason must not contain passwords, codes or keys.',
+        errors: [{ pointer: '/reason', code: 'invalid_value' }],
       });
     }
     // Nest wraps the errors of the body parser in an HttpException and keeps the original as cause.
