@@ -51,7 +51,7 @@ flowchart LR
 | 5 | P1-08, P1-24, P1-29, P1-32 |
 | 6 | P1-11, P1-12, P1-13 (one at a time if there is one backend-builder) |
 | 7 | P1-14, P1-15, P1-16 in sequence |
-| 8 | P1-17, P1-18, P1-19, P1-21, P1-25 |
+| 8 | P1-17, P1-18, P1-19, P1-21, P1-25, P1-36 |
 | 9 | P1-20, P1-26, P1-27, P1-28, P1-33 |
 | 10 | P1-34, P1-35 |
 
@@ -157,11 +157,11 @@ Owner: backend-builder | Rules: 11 | High-risk: no | Depends on: P1-08 | Status:
 
 #### P1-14 Operator login
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-11 | Status: approved
-- [ ] Passwords use Argon2id with parameters recorded for later upgrade
-- [ ] Wrong username and wrong password give the same response and similar timing
-- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner
-- [ ] Disabled operators cannot sign in; `must_change_password` allows only changing the password
-- [ ] Successful and failed logins are audited
+- [x] Passwords use Argon2id with parameters recorded for later upgrade
+- [x] Wrong username and wrong password give the same response and similar timing
+- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner (limits built; the unlock is a tested service, its endpoint comes with P1-17)
+- [x] Disabled operators cannot sign in; `must_change_password` allows only changing the password
+- [x] Successful and failed logins are audited
 
 #### P1-15 Refresh tokens and session management
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-14 | Status: approved
@@ -309,6 +309,13 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] Architecture documents and ADRs match what was built
 - [ ] Known problems are listed; contract drift is checked
 - [ ] The human has seen the demo and approved it
+
+#### P1-36 Scheduled purge jobs
+Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
+- [ ] The worker runs `purge_idempotency_keys` and `purge_login_attempts` on a schedule
+- [ ] Rows past their retention period are removed and newer rows stay
+- [ ] A purge that fails, or has not succeeded for 25 hours, raises an alert
+- [ ] Done before any production deployment (idempotency rows hold a password fingerprint until purged)
 
 <!-- TASKS:END -->
 
