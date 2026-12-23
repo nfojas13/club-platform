@@ -204,11 +204,11 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-
 
 #### P1-20 First-run setup and demo seed
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-19 | Status: approved
-- [ ] The first owner is created by a command on the server, never through an open web page or default password
-- [ ] The command refuses to run if an owner exists
-- [ ] `pnpm db:seed` creates demo branches, presets and operators, and may be run twice
-- [ ] The seed refuses to run in production mode
-- [ ] Setup accepts only a currency from a fixed list of supported ISO 4217 codes (the human picks the list) and says the choice is permanent
+- [x] The first owner is created by a command on the server, never through an open web page or default password
+- [x] The command refuses to run if an owner exists
+- [x] `pnpm db:seed` creates demo branches, presets and operators, and may be run twice
+- [x] The seed refuses to run in production mode
+- [x] Setup accepts only a currency from a fixed list of supported ISO 4217 codes (the human picks the list) and says the choice is permanent
 
 #### P1-21 WebSocket gateway
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16 | Status: approved
@@ -305,6 +305,7 @@ Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-20, P1-26, P
 - [ ] The phase demo at the top of 07 runs as a Playwright test in CI
 - [ ] Both languages and a phone-size screen are covered
 - [ ] No test relies on fixed waiting times
+- [ ] Automated runs can load demo data without typing (`db:seed` requires a terminal and the organization name), without weakening that guard for real installations
 
 #### P1-35 Documentation and phase demo
 Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 | Status: approved
@@ -312,6 +313,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] Architecture documents and ADRs match what was built
 - [ ] Known problems are listed; contract drift is checked
 - [ ] The human has seen the demo and approved it
+- [ ] The install guide says how to mark a server as production and how to recover a lost owner account
 
 #### P1-36 Scheduled purge jobs
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
