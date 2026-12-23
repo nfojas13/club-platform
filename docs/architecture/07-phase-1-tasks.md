@@ -188,12 +188,12 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-
 
 #### P1-18 Permission sets API
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
-- [ ] Sets can be created, edited and deleted; a set in use cannot be deleted
-- [ ] The Owner set cannot be changed and always has every permission
-- [ ] Unknown permission keys are refused
-- [ ] Editing a set cannot add permissions the editor does not hold
-- [ ] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
-- [ ] Racing an assignment or removal against a set edit gives the result of one of the two serial orders
+- [x] Sets can be created, edited and deleted; a set in use cannot be deleted
+- [x] The Owner set cannot be changed and always has every permission
+- [x] Unknown permission keys are refused
+- [x] Editing a set cannot add permissions the editor does not hold
+- [x] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
+- [x] Racing an assignment or removal against a set edit gives the result of one of the two serial orders
 
 #### P1-19 Organization and branches API
 Owner: backend-builder | Rules: 10, 11 | High-risk: no | Depends on: P1-12, P1-16 | Status: approved
@@ -326,6 +326,9 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] Sessions ended during a password change (expired temporary password, too many failures) are audited
 - [ ] Refresh ignores `mobile.use` held only on archived branches, as login does (before P1-19 archives branches)
 - [ ] The owner can unlock a locked login through an endpoint (lead-architect adds it to the contract first)
+- [ ] A device name with a double space or hidden character does not make login fail with a server error (before any mobile app ships)
+- [ ] An operator display name the database would reject is cleaned or refused with a validation error on create and rename, never a server error
+- [ ] Emptying, renaming or deleting a permission set requires holding its current permissions, even when nobody is assigned to it
 
 <!-- TASKS:END -->
 
