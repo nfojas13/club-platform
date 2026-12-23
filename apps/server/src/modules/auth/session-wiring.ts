@@ -80,5 +80,9 @@ export const SESSION_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   },
   { action: 'operator_session.signed_out', entityType: 'operator_session', fields: {} },
   { action: 'operator_session.revoked', entityType: 'operator_session', fields: {} },
-  { action: 'operator_session.revoked_all', entityType: 'operator_session', fields: {} },
+  {
+    action: 'operator_session.revoked_all',
+    entityType: 'operator_session',
+    fields: { sessionsRevokedCount: { type: 'integer' } },
+  },
 ];

@@ -5,3 +5,8 @@ export { UnlockService } from './unlock.service.js';
 export { PasswordHasher } from './password-hasher.js';
 export { AccessTokenService, type AccessTokenClaims } from './access-token.js';
 export { AccessTokenPrincipalSource } from './access-token-principal.source.js';
+export { auditContextForCaller } from './caller-audit-context.js';
+export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, checkNewPassword } from './password-policy.js';
+export { QueueFullError } from './semaphore.js';
+export { RateLimitedError } from './auth-errors.js';
+export { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';

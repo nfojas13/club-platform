@@ -118,7 +118,15 @@ export class AuthModule implements OnModuleInit {
         UnlockService,
         AccessTokenPrincipalSource,
       ],
-      exports: [LoginService, UnlockService, PasswordHasher, AccessTokenService, AUTH_CLOCK],
+      // SessionsModule is re-exported so that operator management can end sessions (P1-17).
+      exports: [
+        LoginService,
+        UnlockService,
+        PasswordHasher,
+        AccessTokenService,
+        AUTH_CLOCK,
+        SessionsModule,
+      ],
     };
   }
 }

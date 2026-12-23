@@ -20,6 +20,7 @@ import { OutboxModule } from '../outbox/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { AuditModule } from '../modules/audit/index.js';
+import { OperatorsModule } from '../modules/operators/index.js';
 import { AccessTokenPrincipalSource, AuthModule, loadAuthConfig } from '../modules/auth/index.js';
 import { HealthService } from '../modules/health/index.js';
 import { installShutdown, type ProcessLike } from './shutdown.js';
@@ -137,7 +138,10 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
         ? [
             DatabaseModule.register(),
             AuditModule.register(),
-            ...(authConfig === undefined ? [] : [AuthModule.register({ config: authConfig })]),
+            // Operator management needs the sign-in pieces (password hasher, sessions, principal).
+            ...(authConfig === undefined
+              ? []
+              : [AuthModule.register({ config: authConfig }), OperatorsModule.register()]),
           ]
         : [],
       // With sign-in, the guard learns who calls from the access token.

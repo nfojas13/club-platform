@@ -25,5 +25,12 @@ export {
 } from './outbox-retry.js';
 export { isIanaTimeZone, toLocalTime, type IsoWeekday, type LocalTime } from './time.js';
 
+export {
+  ORGANIZATION_LEVEL_AREAS,
+  assignmentKey,
+  diffAssignments,
+  isOrganizationLevel,
+} from './operator-access.js';
+
 // Still imported by the apps/server placeholder; remove both together.
 export const PACKAGE_NAME = '@club/domain';

@@ -46,3 +46,4 @@ export {
   type AssignmentRecord,
   type OperatorAccessRecord,
 } from './permission-repository.js';
+export { lockManagement, MANAGEMENT_LOCK_NAME } from './management-lock.js';
