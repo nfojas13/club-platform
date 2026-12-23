@@ -1,0 +1,8 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // money.test.ts reads the currency list of packages/domain, so a change there must rerun it.
+    "test": { "inputs": ["$TURBO_DEFAULT$", "../domain/src/currency.ts"] }
+  }
+}
