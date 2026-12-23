@@ -121,7 +121,7 @@ Owner: backend-builder | Rules: 11 | High-risk: no | Depends on: P1-08 | Status:
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-11 | Status: approved
 - [x] Passwords use Argon2id with parameters recorded for later upgrade
 - [x] Wrong username and wrong password give the same response and similar timing
-- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner (limits built; the unlock is a tested service, its endpoint comes with P1-17)
+- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner (limits built; the unlock is a tested service, its endpoint needs a contract operation first; see P1-37)
 - [x] Disabled operators cannot sign in; `must_change_password` allows only changing the password
 - [x] Successful and failed logins are audited
 
@@ -141,12 +141,12 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15 | Status
 
 #### P1-17 Operators API
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
-- [ ] Endpoints match the contract; each has allowed, denied and wrong-branch tests
-- [ ] Nobody can grant permissions they do not hold, or change their own assignments
-- [ ] The last active owner cannot be disabled or demoted, even by two simultaneous requests
-- [ ] Stale `version` gets 409; every change is audited
-- [ ] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
-- [ ] Every write re-checks the caller's session and `auth_version` inside its own transaction
+- [x] Endpoints match the contract; each has allowed, denied and wrong-branch tests
+- [x] Nobody can grant permissions they do not hold, or change their own assignments
+- [x] The last active owner cannot be disabled or demoted, even by two simultaneous requests
+- [x] Stale `version` gets 409; every change is audited
+- [x] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
+- [x] Every write re-checks the caller's session and `auth_version` inside its own transaction
 
 #### P1-18 Permission sets API
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
@@ -281,4 +281,11 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14
 - [ ] A purge that fails, or has not succeeded for 25 hours, raises an alert
 - [ ] Done before any production deployment (idempotency rows hold a password fingerprint until purged)
 - [ ] Retired refresh tokens and ended sessions are purged (needs a migration and a session guard change)
+
+#### P1-37 Login and session follow-ups
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 | Status: approved
+- [ ] Retrying a password change that already succeeded returns the stored result and counts no failed attempt
+- [ ] Sessions ended during a password change (expired temporary password, too many failures) are audited
+- [ ] Refresh ignores `mobile.use` held only on archived branches, as login does (before P1-19 archives branches)
+- [ ] The owner can unlock a locked login through an endpoint (lead-architect adds it to the contract first)
 
