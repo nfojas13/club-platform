@@ -24,7 +24,15 @@ export function decodeCursor<S extends z.ZodType>(text: string, schema: S): z.ou
 
 export const idCursor = z.strictObject({ i: z.string().regex(UUID_PATTERN) });
 export const sessionCursor = z.strictObject({
-  t: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/),
+  t: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/)
+    // An impossible date (month 13, 31 February, year 0) would reach PostgreSQL and fail there.
+    .refine((v) => {
+      const ms = Date.parse(`${v.slice(0, 23)}Z`);
+      if (v.startsWith('0000')) return false;
+      return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === v.slice(0, 19);
+    }),
   i: z.string().regex(UUID_PATTERN),
 });
 export const offsetCursor = z.strictObject({ o: z.number().int().min(0).max(100_000) });

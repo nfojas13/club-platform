@@ -1,12 +1,13 @@
-import type { AuditActionDefinition } from './operators.tokens.js';
+import type { AuditActionDefinition } from '../audit/index.js';
 
 /**
  * The allow-lists of the audited actions of the operators API (ADR 0017: `changes` come from a
  * per-action list, never from a request body). Names follow ADR 0018: nothing that names a secret;
- * `credentialChanged` says that a password was set, and the value is never recorded.
+ * `credentialChanged` says that a password was set, and the value is never recorded. They are
+ * registered with the audit service when `OperatorsModule` starts.
  */
 const STATUS = { type: 'enum', values: ['active', 'disabled'] } as const;
-const COUNT = { type: 'number' } as const;
+const COUNT = { type: 'integer' } as const;
 
 export const OPERATOR_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   {
@@ -39,11 +40,7 @@ export const OPERATOR_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
     fields: { status: STATUS, sessionsRevokedCount: COUNT },
   },
   { action: 'operator.enabled', entityType: 'operator', fields: { status: STATUS } },
-  {
-    action: 'operator_session.revoked_all',
-    entityType: 'operator',
-    fields: { sessionsRevokedCount: COUNT },
-  },
+  // `operator_session.revoked_all` (DELETE /operators/{id}/sessions) is registered by the sessions wiring (P1-15).
   {
     action: 'operator.assignments_replaced',
     entityType: 'operator',

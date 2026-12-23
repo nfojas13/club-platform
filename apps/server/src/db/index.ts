@@ -3,6 +3,8 @@ export {
   type Transaction,
   type TransactionOptions,
   type IsolationLevel,
+  poisonTransaction,
+  isLiveTransaction,
 } from './database.js';
 export { DatabaseModule, type DatabaseModuleOptions } from './database.module.js';
 export {
@@ -10,4 +12,38 @@ export {
   TransactionAbortedError,
   DatabaseStartupError,
   TransactionConflictError,
+  TransactionPoisonedError,
 } from './errors.js';
+export {
+  IdempotencyService,
+  IdempotencyResponseError,
+  withIdempotency,
+  purgeIdempotencyKeys,
+  type IdempotentResult,
+  type IdempotentOutcome,
+  type IdempotencyOptions,
+  type JsonValue,
+} from './idempotency.js';
+export {
+  IdempotencyCodes,
+  IdempotencyHasher,
+  IdempotencyScope,
+  IDEMPOTENCY_KEY_HEADER,
+  parseIdempotencyKey,
+  idempotencyScope,
+  computeRequestHash,
+  canonicalJson,
+  refuseToStore,
+  keyNamesSecret,
+  type IdempotencyActor,
+} from './idempotency-request.js';
+export {
+  permissionRepository,
+  targetOperatorRepository,
+  permissionSetRepository,
+  type PermissionSetRecord,
+  type TargetOperatorRecord,
+  type AssignmentRecord,
+  type OperatorAccessRecord,
+} from './permission-repository.js';
+export { lockManagement, MANAGEMENT_LOCK_NAME } from './management-lock.js';

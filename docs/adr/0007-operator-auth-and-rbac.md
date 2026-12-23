@@ -20,5 +20,5 @@ The spec asks for access and refresh JWTs, remote sign-out of lost devices, and 
 - **Fixed roles**: cannot express the spec's fine-grained permissions.
 
 ## Consequences
-- One small cached lookup per request.
+- One small lookup per request, read from PostgreSQL every time. **Implementation note (P1-16):** deliberately no cache, so a removed permission, ended session or disabled operator is effective on the next request (staleness zero); a cache needs a tested invalidation first.
 - Two-factor login is not in Phase 1 (Q25).

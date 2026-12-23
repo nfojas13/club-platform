@@ -2,6 +2,11 @@ import { Global, Module, type DynamicModule, type Type } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import type { Logger } from 'pino';
 import type { AppConfig } from './common/config/config.js';
+import {
+  AccessControlModule,
+  NoPrincipalSource,
+  type AccessControlModuleOptions,
+} from './auth/permissions/index.js';
 import { ProblemFilter } from './common/errors/problem.filter.js';
 import { APP_CONFIG, LOGGER } from './common/tokens.js';
 import { HealthModule } from './modules/health/index.js';
@@ -31,14 +36,25 @@ export class CoreModule {
 /** The HTTP process. Feature modules are added to `imports` as tasks arrive. */
 @Module({})
 export class ApiModule {
-  /** `extraModules` holds the database module, and for tests a controller that is not shipped. */
+  /**
+   * `extraModules` holds the database module, and for tests a controller that is not shipped.
+   * `access` is how the guard learns who calls (P1-15) and, for tests, the contract to check against.
+   */
   static register(
     options: CoreOptions,
     extraModules: readonly (Type | DynamicModule)[] = [],
+    access: AccessControlModuleOptions = { principalSource: NoPrincipalSource },
   ): DynamicModule {
     return {
       module: ApiModule,
-      imports: [CoreModule.register(options), HealthModule, ...extraModules],
+      // Access control is part of the API itself: no HTTP process exists without the guard and the
+      // start-up check. The default principal source signs nobody in (fail closed).
+      imports: [
+        CoreModule.register(options),
+        AccessControlModule.register(access),
+        HealthModule,
+        ...extraModules,
+      ],
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
     };
   }

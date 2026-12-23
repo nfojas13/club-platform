@@ -4,7 +4,12 @@ import type { Logger } from 'pino';
 import type { AppConfig } from '../common/config/config.js';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { parsePostgresUrl, pgConnection } from '../common/config/connection-url.js';
-import { DatabaseQueryError, TransactionAbortedError, TransactionConflictError } from './errors.js';
+import {
+  DatabaseQueryError,
+  TransactionAbortedError,
+  TransactionConflictError,
+  TransactionPoisonedError,
+} from './errors.js';
 import type { Queryable } from './sql-format.js';
 import { backoffDelayMs, retryableSqlState } from './retry.js';
 
@@ -16,6 +21,26 @@ const BEGIN: Readonly<Record<IsolationLevel, string>> = {
   'repeatable read': 'BEGIN ISOLATION LEVEL REPEATABLE READ',
   serializable: 'BEGIN ISOLATION LEVEL SERIALIZABLE',
 };
+
+/** Transactions that must not commit, whatever the work returns. */
+const poisoned = new WeakSet<object>();
+/** The `db` handles that `withTransaction` made. A copy of the Transaction object shares its handle. */
+const live = new WeakSet<object>();
+
+/** True only for a Transaction (or a copy of one) that `withTransaction` handed out. */
+export function isLiveTransaction(tx: unknown): tx is Transaction {
+  return typeof tx === 'object' && tx !== null && live.has((tx as Transaction).db);
+}
+
+/**
+ * Marks the transaction as failed: `withTransaction` rolls back and throws `TransactionPoisonedError`
+ * even if the work caught the error and returned. A service that must not let a change commit
+ * without its audit entry calls this before it throws.
+ */
+export function poisonTransaction(tx: Transaction): void {
+  // Keyed on the handle, not on the wrapper, so that `{ ...tx }` or `{ db: tx.db }` is the same transaction.
+  poisoned.add(tx.db);
+}
 
 export interface TransactionOptions {
   /** Required: every transaction states what it needs, there is no hidden default. */
@@ -159,7 +184,10 @@ export class Database {
         throw err;
       }
       try {
-        const result = await work({ db: drizzle({ client }) });
+        const tx: Transaction = { db: drizzle({ client }) };
+        live.add(tx.db);
+        const result = await work(tx);
+        if (poisoned.has(tx.db)) throw new TransactionPoisonedError();
         const committed = await client.query('COMMIT');
         // Work that catches a failed statement and goes on leaves the transaction aborted, and
         // PostgreSQL then answers COMMIT with ROLLBACK. Nothing was saved: that is a failure.

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeCursor, encodeCursor, idCursor, offsetCursor, sessionCursor } from './cursor.js';
 import { OPERATOR_AUDIT_ACTIONS } from './operators.audit.js';
-import { isCommonPassword } from './common-passwords.js';
 import {
   OperatorIdPipe,
   changeStatusBody,
@@ -133,7 +132,10 @@ describe('audit allow-lists', () => {
   const FLAG_ENDING = /(Changed|ChangedAt|At|By|Count|Failures|Required|Enabled)$/;
   const actions = OPERATOR_AUDIT_ACTIONS.map((a) => a.action);
 
-  it('has every action that the contract names for the operators API', () => {
+  // The contract also names operator_session.revoked_all for DELETE /operators/{id}/sessions. The
+  // sessions wiring (P1-15) registers it, with the entity type operator_session; the integration
+  // test checks that the endpoint writes it.
+  it('has every other action that the contract names for the operators API', () => {
     expect(actions.sort()).toEqual(
       [
         'operator.created',
@@ -141,7 +143,6 @@ describe('audit allow-lists', () => {
         'operator.password_reset',
         'operator.disabled',
         'operator.enabled',
-        'operator_session.revoked_all',
         'operator.assignments_replaced',
       ].sort(),
     );
@@ -159,12 +160,5 @@ describe('audit allow-lists', () => {
         if (spec.type === 'string') expect(spec.maxLength).toBeLessThanOrEqual(2000);
       }
     }
-  });
-});
-
-describe('common passwords', () => {
-  it('knows its list and nothing else', () => {
-    expect(isCommonPassword('password123')).toBe(true);
-    expect(isCommonPassword('a perfectly fine one')).toBe(false);
   });
 });

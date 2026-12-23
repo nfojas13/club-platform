@@ -13,3 +13,10 @@ export const ROLES_LOCK_KEY = '7201002';
 export function defaultMigrationsDir(): string {
   return fileURLToPath(new URL('../../migrations', import.meta.url));
 }
+
+/**
+ * The schema of pg-boss. Role set-up creates it (empty, owned by the migration role), migration
+ * 0007 fills it, the start-up check and the job queue use it. A name, never user input; a test
+ * keeps the migration file in step with this constant.
+ */
+export const JOB_SCHEMA = 'pgboss';

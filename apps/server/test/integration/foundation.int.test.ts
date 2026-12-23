@@ -39,13 +39,19 @@ beforeAll(async () => {
   asMigrator = (work) => sandbox.as(sandbox.migratorUrl(), work);
   asSuper = (work) => sandbox.as(sandbox.superUrl(), work);
   const result = await sandbox.migrate(defaultMigrationsDir());
-  expect(result.applied).toEqual([
+  // Every file of the folder, in order; the first five are pinned by name, later tasks add to the end.
+  expect(result.applied).toEqual(
+    (await loadMigrationFiles(defaultMigrationsDir())).map((file) => file.filename),
+  );
+  expect(result.applied.slice(0, 5)).toEqual([
     '0001_baseline.sql',
     '0002_foundation.sql',
     '0003_foundation_hardening.sql',
     '0004_foundation_hardening_2.sql',
     '0005_foundation_hardening_3.sql',
   ]);
+  expect(result.applied).toContain('0006_outbox_delivery_state.sql');
+  expect(result.applied).toContain('0007_pgboss_schema.sql');
 });
 afterAll(async () => {
   await sandbox.destroy();
@@ -665,7 +671,7 @@ describe('outbox', () => {
   it('lets the worker update a delivery, and finds the due ones through a partial index', async () => {
     await asApp(async (c) => {
       await c.query(
-        `UPDATE outbox_deliveries SET status = 'delivered', attempts = attempts + 1 WHERE consumer = 'websocket'`,
+        `UPDATE outbox_deliveries SET status = 'delivered', delivered_at = now(), attempts = attempts + 1 WHERE consumer = 'websocket'`,
       );
     });
     const [row] = await asApp((c) =>
@@ -948,6 +954,7 @@ describe('rights of the application role', () => {
       'club_audit_changes_ok_3',
       'purge_idempotency_keys',
       'purge_login_attempts',
+      'purge_outbox_2',
     ];
     expect(rows.filter((r) => r.app === true).map((r) => r.proname)).toEqual(callable);
     expect(rows.filter((r) => r.everyone === true)).toEqual([]);
@@ -955,6 +962,8 @@ describe('rights of the application role', () => {
       'club_app_allow_function',
       'club_app_lock_function',
       'club_app_privileges',
+      'club_app_schema_usage',
+      'club_app_update_columns',
       'club_append_only',
       'club_append_only_guard',
       'club_assignment_guard',
@@ -964,6 +973,7 @@ describe('rights of the application role', () => {
       'club_immutable_columns_guard',
       'club_operator_guard',
       'club_operator_revoke_sessions',
+      'club_outbox_delivery_guard',
       'club_session_guard',
       'club_session_operator_guard',
       'club_session_operator_lock_guard',
@@ -973,6 +983,8 @@ describe('rights of the application role', () => {
       'club_system_row_guard',
       'purge_idempotency_keys',
       'purge_login_attempts',
+      'purge_outbox',
+      'purge_outbox_2',
     ]);
     expect(await appState(`SELECT club_append_only('audit_log')`)).toBe('42501');
     expect(await appState(`SELECT club_app_privileges('audit_log', 'SELECT, UPDATE')`)).toBe(
@@ -1001,8 +1013,10 @@ describe('the helpers, used by a later migration', () => {
     later = await Sandbox.create();
     const dir = await later.migrationsDir({});
     await cp(defaultMigrationsDir(), dir, { recursive: true });
+    // The number after the last file of the folder: later tasks add migrations of their own.
+    const ledger = `${String((await readdir(dir)).length + 1).padStart(4, '0')}_ledger.sql`;
     await later.writeFiles(dir, {
-      '0006_ledger.sql': `
+      [ledger]: `
 CREATE TABLE ledger_test (id uuid PRIMARY KEY, amount_minor bigint NOT NULL, note text);
 CREATE TABLE plain_test (id uuid PRIMARY KEY, note text);
 -- A sloppy earlier grant that the guard must take away, at table level and per column.
@@ -1016,7 +1030,7 @@ SELECT club_app_privileges('public.plain_test', 'SELECT, INSERT, UPDATE');
 SELECT club_app_lock_function('public.club_append_only_guard()'::regprocedure);
 `,
     });
-    expect((await later.migrate(dir)).applied).toContain('0006_ledger.sql');
+    expect((await later.migrate(dir)).applied).toContain(ledger);
   });
   afterAll(async () => {
     await later.destroy();
@@ -1087,7 +1101,10 @@ SELECT club_app_lock_function('public.club_append_only_guard()'::regprocedure);
 describe('migration runner with the foundation', () => {
   it('is idempotent: a second run applies nothing, and an edited 0002 is refused', async () => {
     const again = await sandbox.migrate(defaultMigrationsDir());
-    expect(again).toEqual({ applied: [], alreadyApplied: 5 });
+    expect(again).toEqual({
+      applied: [],
+      alreadyApplied: (await loadMigrationFiles(defaultMigrationsDir())).length,
+    });
     const dir = await sandbox.migrationsDir({});
     await cp(defaultMigrationsDir(), dir, { recursive: true });
     const files = await readdir(dir);

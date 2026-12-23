@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- HTTP response bodies are JSON of unknown shape; each test checks the fields it needs (and the whole body against the contract schema). */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { PERMISSION_KEYS } from '@club/contracts';
@@ -7,19 +7,27 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApiApp } from '../../src/bootstrap/run.js';
+import { createApiApp, runApi } from '../../src/bootstrap/run.js';
 import { loadConfig } from '../../src/common/config/config.js';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
-import { Database, DatabaseModule } from '../../src/db/index.js';
+import { DatabaseModule } from '../../src/db/index.js';
+import { AuditModule } from '../../src/modules/audit/index.js';
+import {
+  AccessTokenPrincipalSource,
+  AccessTokenService,
+  AuthModule,
+  loadAuthConfig,
+} from '../../src/modules/auth/index.js';
 import { OperatorsModule } from '../../src/modules/operators/index.js';
-import { addressOf, captureLogger, validEnv, type LogCapture } from '../helpers.js';
-import { TestAudit, TestAuthModule, TestIdempotency } from '../operators-support.js';
+import { encodeCursor } from '../../src/modules/operators/cursor.js';
+import { addressOf, captureLogger, freePort, validEnv, type LogCapture } from '../helpers.js';
 import { Sandbox, rowsOf } from './sandbox.js';
 
 /**
- * P1-17: the operators API against real PostgreSQL, through HTTP. Authentication, audit and the
- * idempotency store are the stand-ins of `operators-support.ts`; the tables, triggers and CHECKs
- * are the real ones.
+ * P1-17: the operators API against real PostgreSQL, through HTTP, as in production: the real
+ * access tokens and permission guard (P1-14, P1-16), sessions (P1-15), audit service (P1-11) and
+ * idempotency store (P1-12). A caller is named by `as`: the helper gives them a live session and a
+ * signed access token of the current `auth_version`.
  */
 
 const document = JSON.parse(
@@ -37,6 +45,13 @@ function expectContract(schema: string, value: unknown): void {
   if (!validate) throw new Error(`contract schema ${schema} not found`);
   expect(validate(value), JSON.stringify(validate.errors)).toBe(true);
 }
+
+const authEnv = {
+  AUTH_JWT_SIGNING_KEY: 'Zk3vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMa',
+  AUTH_IDENTIFIER_HMAC_KEY: 'Qx9vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMb',
+  AUTH_ARGON2_MEMORY_KIB: '19456',
+  AUTH_ARGON2_TIME_COST: '2',
+};
 
 const HASH = '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$c29tZWhhc2hzb21laGFzaHNvbWVoYXNoc29tZQ';
 const CANARY = 'Tmp-Canary-91827-zq';
@@ -57,30 +72,27 @@ beforeAll(async () => {
   await sandbox.migrate(defaultMigrationsDir());
   const logged = captureLogger();
   capture = logged.capture;
-  const holder: { database?: Database } = {};
-  const idempotency = new TestIdempotency(() => holder.database as Database);
-  const databaseModule = DatabaseModule.register();
   app = await createApiApp(
     loadConfig({
       ...validEnv,
       DATABASE_URL: sandbox.appUrl(),
       NODE_ENV: 'test',
       LOG_LEVEL: 'debug',
+      IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),
     }),
     logged.logger,
     [
-      databaseModule,
-      OperatorsModule.register({
-        audit: new TestAudit(),
-        idempotency,
-        imports: [databaseModule],
-      }),
-      TestAuthModule,
+      DatabaseModule.register(),
+      AuditModule.register(),
+      AuthModule.register({ config: loadAuthConfig(authEnv) }),
+      OperatorsModule.register(),
     ],
+    { principalSource: AccessTokenPrincipalSource },
   );
   await app.listen(0, '127.0.0.1');
-  holder.database = app.get(Database);
   base = `http://127.0.0.1:${addressOf(app).port}/api/v1`;
+  // Sign-in reads the organization (profile data).
+  await q("INSERT INTO organization (id, name) VALUES (uuidv7(), 'Pixel Arena')");
   ownerSetId = (await q('SELECT id FROM permission_sets WHERE system_key = $1', ['owner']))[0]
     ?.id as string;
 });
@@ -148,14 +160,25 @@ const mkOwner = async (label = 'owner') => {
   return id;
 };
 
-async function mkSession(operatorId: string, appName = 'manager_web', expiresInDays = 7) {
+async function mkSession(
+  operatorId: string,
+  appName = 'manager_web',
+  expiresInDays = 7,
+  label = 'Test phone',
+) {
   return (
     await q(
       `INSERT INTO operator_sessions (id, operator_id, app, device_label, refresh_token_hash, created_at,
                                       last_used_at, expires_at, absolute_expires_at)
-       VALUES (uuidv7(), $1, $2, 'Test phone', $3, now(), now(), now() + make_interval(days => $4),
+       VALUES (uuidv7(), $1, $2, $5, $3, now(), now(), now() + make_interval(days => $4),
                now() + interval '30 days') RETURNING id`,
-      [operatorId, appName, createHash('sha256').update(randomUUID()).digest('hex'), expiresInDays],
+      [
+        operatorId,
+        appName,
+        createHash('sha256').update(randomUUID()).digest('hex'),
+        expiresInDays,
+        label,
+      ],
     )
   )[0]?.id as string;
 }
@@ -179,6 +202,41 @@ const auditFor = (id: string, action?: string) =>
     [id, action ?? null],
   );
 
+/**
+ * A signed access token for a caller, with a live session of their own (one per operator and app,
+ * made when first needed and again after it was revoked) and their CURRENT auth_version. An operator
+ * that does not exist, or whose session cannot be made (a disabled operator), gets a token whose
+ * session is not live, which the guard answers with 401.
+ */
+const callerSessions = new Map<string, string>();
+async function tokenFor(operatorId: string, appName: string): Promise<string> {
+  const key = `${operatorId}:${appName}`;
+  let sessionId = callerSessions.get(key);
+  const live =
+    sessionId !== undefined &&
+    (
+      await q(
+        'SELECT 1 FROM operator_sessions WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()',
+        [sessionId],
+      )
+    ).length > 0;
+  if (!live) {
+    try {
+      sessionId = await mkSession(operatorId, appName, 7, 'Caller');
+    } catch {
+      sessionId = randomUUID();
+    }
+    callerSessions.set(key, sessionId);
+  }
+  const authVersion = Number(
+    (await q('SELECT auth_version FROM operators WHERE id = $1', [operatorId]))[0]?.auth_version ??
+      1,
+  );
+  return app
+    .get(AccessTokenService)
+    .sign({ sub: operatorId, sid: sessionId as string, av: authVersion }, new Date()).token;
+}
+
 interface Reply {
   readonly status: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper: bodies are checked per test
@@ -191,8 +249,9 @@ async function call(
   options: { as?: string; app?: string; body?: unknown; key?: string | null } = {},
 ): Promise<Reply> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (options.as !== undefined) headers['x-test-operator'] = options.as;
-  if (options.app !== undefined) headers['x-test-app'] = options.app;
+  if (options.as !== undefined) {
+    headers.authorization = `Bearer ${await tokenFor(options.as, options.app ?? 'manager_web')}`;
+  }
   const isIdempotent = method === 'POST';
   if (isIdempotent && options.key !== null)
     headers['idempotency-key'] = options.key ?? randomUUID();
@@ -209,11 +268,11 @@ async function call(
   };
 }
 
-/** Holds the security lock in a transaction of its own until `release` (a commit). */
+/** Holds the management lock (an advisory lock, see `lockManagement`) in a transaction of its own until `release` (a commit). */
 async function holdLock(work?: (c: Client) => Promise<void>) {
   const client = await sandbox.superClient();
   await client.query('BEGIN');
-  await client.query(`SELECT id FROM permission_sets WHERE system_key = 'owner' FOR NO KEY UPDATE`);
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('club.management', 0))`);
   return {
     async release(): Promise<void> {
       if (work) await work(client);
@@ -225,13 +284,13 @@ async function holdLock(work?: (c: Client) => Promise<void>) {
 async function waitUntilBlocked(): Promise<void> {
   for (let i = 0; i < 100; i++) {
     const waiting = await q(
-      `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
-       AND query LIKE '%FOR NO KEY UPDATE%'`,
+      `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+       AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
     );
     if (waiting.length > 0) return;
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error('no request is waiting for the security lock');
+  throw new Error('no request is waiting for the management lock');
 }
 
 const problem = (reply: Reply, status: number, code: string) => {
@@ -781,6 +840,14 @@ describe('POST /operators/{id}/disable and /enable', () => {
       as: admin,
       body: { version: v, reason: 'r' },
     });
+    if (ok.status !== 200)
+      console.log(
+        capture.text
+          .split('\n')
+          .filter((l) => /error|500/i.test(l))
+          .slice(-3)
+          .join('\n'),
+      );
     expect(ok.status).toBe(200);
     problem(
       await call('POST', `/operators/${id}/disable`, {
@@ -840,6 +907,28 @@ describe('POST /operators/{id}/disable and /enable', () => {
       'not_found',
     );
     expect((await row(richer)).status).toBe('active');
+  });
+
+  it('enable is refused without a caller, for a branch-only holder, without permission, and by the target rule', async () => {
+    const disabledRicher = await mkOperator(name('er'), { status: 'disabled' });
+    await assign(disabledRicher, await mkSet('ersep', ['hosts.view', 'payments.take']));
+    const disabledOwner = await mkOwner('eo');
+    await q("UPDATE operators SET status = 'disabled' WHERE id = $1", [disabledOwner]);
+    const plainDisabled = await mkOperator(name('ep'), { status: 'disabled' });
+    const enable = async (target: string, as?: string) =>
+      call('POST', `/operators/${target}/enable`, {
+        ...(as === undefined ? {} : { as }),
+        body: { version: await version(target), reason: 'back' },
+      });
+    problem(await enable(plainDisabled), 401, 'unauthenticated');
+    problem(await enable(plainDisabled, branchAdmin), 403, 'forbidden');
+    problem(await enable(plainDisabled, viewer), 403, 'forbidden');
+    problem(await enable(disabledOwner, admin), 403, 'owner_required');
+    problem(await enable(disabledRicher, admin), 403, 'target_outranks_caller');
+    for (const id of [plainDisabled, disabledOwner, disabledRicher]) {
+      expect((await row(id)).status).toBe('disabled');
+      expect(await auditFor(id, 'operator.enabled')).toEqual([]);
+    }
   });
 
   it('enables: active again, must change the password, and no usable password until a reset', async () => {
@@ -966,6 +1055,7 @@ describe('GET and DELETE /operators/{id}/sessions', () => {
     await mkSession(id);
     await mkSession(id, 'manager_mobile');
     await mkSession(bystander);
+    const before = await row(id);
     const reply = await call('DELETE', `/operators/${id}/sessions`, { as: admin });
     expect(reply.status).toBe(204);
     expect(reply.headers.get('cache-control')).toBe('no-store');
@@ -977,8 +1067,17 @@ describe('GET and DELETE /operators/{id}/sessions', () => {
     );
     expect(reasons).toEqual([{ revoked_reason: 'revoked_by_operator' }]);
     const [entry] = await auditFor(id, 'operator_session.revoked_all');
+    // The sessions wiring binds this action to the entity type operator_session; the id is the operator.
     expect(entry?.changes).toMatchObject({ sessionsRevokedCount: { new: 2 } });
+    expect(entry).toMatchObject({
+      entity_type: 'operator_session',
+      entity_id: id,
+      actor_id: admin,
+    });
     expect((await row(id)).status).toBe('active');
+    // auth_version rises (cached permissions end); the version that editors compare does not move.
+    expect((await row(id)).auth_version).toBe((before.auth_version as number) + 1);
+    expect((await row(id)).version).toBe(before.version);
   });
 
   it('DELETE follows the target rule and the permission check', async () => {
@@ -996,6 +1095,11 @@ describe('GET and DELETE /operators/{id}/sessions', () => {
     );
     problem(
       await call('DELETE', `/operators/${richer}/sessions`, { as: viewer }),
+      403,
+      'forbidden',
+    );
+    problem(
+      await call('DELETE', `/operators/${richer}/sessions`, { as: branchAdmin }),
       403,
       'forbidden',
     );
@@ -1385,6 +1489,416 @@ describe('the last active owner (parallel)', () => {
     await waitUntilBlocked();
     await held.release();
     problem(await pending, 403, 'target_outranks_caller');
+  });
+});
+
+// ---------------------------------------------------------------------------- the management lock
+
+describe('the management lock and the re-check of the caller (every write)', () => {
+  /** One valid request per write endpoint, prepared before the lock is held. */
+  const writes: Record<string, () => Promise<() => Promise<Reply>>> = {
+    'POST /operators': () =>
+      Promise.resolve(() =>
+        call('POST', '/operators', {
+          as: admin,
+          body: { username: name('lk'), displayName: 'L', temporaryPassword: `${GOOD}-lk` },
+        }),
+      ),
+    'PATCH /operators/{id}': async () => {
+      const t = await mkWith('lkp', ['hosts.view']);
+      const v = await version(t);
+      return () =>
+        call('PATCH', `/operators/${t}`, { as: admin, body: { version: v, displayName: 'New' } });
+    },
+    'POST /operators/{id}/reset-password': async () => {
+      const t = await mkWith('lkr', ['hosts.view']);
+      const v = await version(t);
+      return () =>
+        call('POST', `/operators/${t}/reset-password`, {
+          as: admin,
+          body: { version: v, temporaryPassword: `${GOOD}-lkr` },
+        });
+    },
+    'POST /operators/{id}/disable': async () => {
+      const t = await mkWith('lkd', ['hosts.view']);
+      const v = await version(t);
+      return () =>
+        call('POST', `/operators/${t}/disable`, {
+          as: admin,
+          body: { version: v, reason: 'lock' },
+        });
+    },
+    'POST /operators/{id}/enable': async () => {
+      const t = await mkOperator(name('lke'), { status: 'disabled' });
+      const v = await version(t);
+      return () =>
+        call('POST', `/operators/${t}/enable`, { as: admin, body: { version: v, reason: 'lock' } });
+    },
+    'DELETE /operators/{id}/sessions': async () => {
+      const t = await mkWith('lks', ['hosts.view']);
+      await mkSession(t);
+      return () => call('DELETE', `/operators/${t}/sessions`, { as: admin });
+    },
+    'PUT /operators/{id}/assignments': async () => {
+      const t = await mkOperator(name('lka'));
+      const v = await version(t);
+      const set = await mkSet('lkset', ['hosts.view']);
+      return () =>
+        call('PUT', `/operators/${t}/assignments`, {
+          as: admin,
+          body: { version: v, assignments: [{ permissionSetId: set }] },
+        });
+    },
+  };
+
+  it.each(Object.keys(writes))(
+    '%s waits for the management lock, and a read does not',
+    async (endpoint) => {
+      const send = await (writes[endpoint] as () => Promise<() => Promise<Reply>>)();
+      const held = await holdLock();
+      const pending = send();
+      const early = await Promise.race([
+        pending,
+        new Promise((r) => setTimeout(() => r('waiting'), 300)),
+      ]);
+      expect(early).toBe('waiting');
+      await waitUntilBlocked();
+      // A read is not blocked by it.
+      expect((await call('GET', '/operators?limit=1', { as: viewer })).status).toBe(200);
+      await held.release();
+      expect([200, 201, 204]).toContain((await pending).status);
+    },
+  );
+
+  it.each(Object.keys(writes))(
+    '%s refuses a caller whose session was revoked while the request waited',
+    async (endpoint) => {
+      const send = await (writes[endpoint] as () => Promise<() => Promise<Reply>>)();
+      await tokenFor(admin, 'manager_web');
+      const sessionId = callerSessions.get(`${admin}:manager_web`) as string;
+      const held = await holdLock(async (c) => {
+        await c.query(
+          `UPDATE operator_sessions SET revoked_at = now(), revoked_reason = 'revoked_by_operator' WHERE id = $1`,
+          [sessionId],
+        );
+      });
+      const pending = send();
+      await waitUntilBlocked();
+      await held.release();
+      problem(await pending, 401, 'unauthenticated');
+    },
+  );
+
+  /** Holds the lock, lets `change` happen meanwhile, and sends `send`: it must see the change. */
+  async function afterChange(
+    change: (c: Client, caller: string, sessionId: string) => Promise<void>,
+    options: { permissions?: string[] } = {},
+  ) {
+    const caller = await mkWith(
+      'rc',
+      options.permissions ?? ['operators.view', 'operators.manage'],
+    );
+    const target = await mkWith('rt', ['hosts.view']);
+    const v = await version(target);
+    await tokenFor(caller, 'manager_web');
+    const sessionId = callerSessions.get(`${caller}:manager_web`) as string;
+    const held = await holdLock((c) => change(c, caller, sessionId));
+    const pending = call('POST', `/operators/${target}/disable`, {
+      as: caller,
+      body: { version: v, reason: 'late' },
+    });
+    await waitUntilBlocked();
+    await held.release();
+    const reply = await pending;
+    // Nothing changed, and nothing was audited: the refusal came before any write.
+    expect((await row(target)).status).toBe('active');
+    expect(await auditFor(target)).toEqual([]);
+    return reply;
+  }
+
+  it('refuses a caller whose session was revoked while the request waited', async () => {
+    const reply = await afterChange(async (c, _caller, sessionId) => {
+      await c.query(
+        `UPDATE operator_sessions SET revoked_at = now(), revoked_reason = 'revoked_by_operator' WHERE id = $1`,
+        [sessionId],
+      );
+    });
+    problem(reply, 401, 'unauthenticated');
+  });
+
+  it('refuses a caller whose auth_version moved while the request waited', async () => {
+    const reply = await afterChange(async (c, caller) => {
+      await c.query('UPDATE operators SET auth_version = auth_version + 1 WHERE id = $1', [caller]);
+    });
+    problem(reply, 401, 'unauthenticated');
+  });
+
+  it('refuses a caller who lost operators.manage while the request waited', async () => {
+    const reply = await afterChange(async (c, caller) => {
+      await c.query('DELETE FROM operator_assignments WHERE operator_id = $1', [caller]);
+    });
+    problem(reply, 403, 'forbidden');
+  });
+
+  it('refuses a caller who was told to change the password while the request waited', async () => {
+    const reply = await afterChange(async (c, caller) => {
+      // The trigger raises auth_version (and keeps no session): the old token is refused as stale.
+      await c.query('UPDATE operators SET must_change_password = true WHERE id = $1', [caller]);
+    });
+    expect([401, 403]).toContain(reply.status);
+  });
+
+  it('a failed audit entry fails closed: nothing changes and the key is not stored', async () => {
+    const target = await mkWith('au', ['hosts.view']);
+    await mkSession(target);
+    const v = await version(target);
+    const key = randomUUID();
+    // The audit log refuses a reason that looks like a secret; the whole change is rolled back.
+    const reply = await call('POST', `/operators/${target}/disable`, {
+      as: admin,
+      key,
+      body: { version: v, reason: 'Bearer abcdefghijklmnopqrstuvwxyz0123456789ABCDEF' },
+    });
+    // The global answer of the problem filter for a reason the audit log refuses.
+    problem(reply, 422, 'reason_not_allowed');
+    expect((await row(target)).status).toBe('active');
+    expect(await liveSessions(target)).toBe(1);
+    expect(await q('SELECT 1 FROM idempotency_keys WHERE key = $1', [key])).toEqual([]);
+    expect(await auditFor(target)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------- sessions, end to end
+
+describe('sessions end as the sessions module intends (real access tokens)', () => {
+  const login = async (username: string, password: string) => {
+    const res = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    return {
+      status: res.status,
+      body: (await res.json()) as { operator: { mustChangePassword: boolean } },
+    };
+  };
+  const authVersionOf = async (id: string) => Number((await row(id)).auth_version);
+  const withToken = async (id: string, sessionId: string) =>
+    ({
+      authorization: `Bearer ${
+        app
+          .get(AccessTokenService)
+          .sign({ sub: id, sid: sessionId, av: await authVersionOf(id) }, new Date()).token
+      }`,
+    }) as Record<string, string>;
+  const getOwn = async (id: string, sessionId: string) =>
+    (
+      await fetch(`${base}/auth/sessions`, {
+        headers: await withToken(id, sessionId),
+      })
+    ).status;
+
+  it('a created operator signs in with the temporary password, once, until it ends', async () => {
+    const username = name('tmp');
+    const created = await call('POST', '/operators', {
+      as: admin,
+      body: { username, displayName: 'T', temporaryPassword: `${GOOD}-login` },
+    });
+    expect(created.status).toBe(201);
+    const ok = await login(username, `${GOOD}-login`);
+    if (ok.status !== 200)
+      console.log(
+        capture.text
+          .split('\n')
+          .filter((l) => /error|500/i.test(l))
+          .slice(-3)
+          .join('\n'),
+      );
+    expect(ok.status).toBe(200);
+    expect(ok.body.operator.mustChangePassword).toBe(true);
+    // P1-14 reads must_change_by: a password past its deadline cannot sign in.
+    await q(`UPDATE operators SET must_change_by = now() - interval '1 minute' WHERE id = $1`, [
+      created.body.id,
+    ]);
+    expect((await login(username, `${GOOD}-login`)).status).toBe(401);
+    // An administrator's reset gives a new deadline and a working password again.
+    const reset = await call('POST', `/operators/${created.body.id}/reset-password`, {
+      as: admin,
+      body: { version: await version(created.body.id), temporaryPassword: `${GOOD}-second` },
+    });
+    expect(reset.status).toBe(200);
+    expect((await login(username, `${GOOD}-second`)).status).toBe(200);
+  });
+
+  it('disable and reset make the access tokens of the target useless at once', async () => {
+    const t1 = await mkWith('tk1', ['operators.view']);
+    const s1 = await mkSession(t1);
+    expect(await getOwn(t1, s1)).toBe(200);
+    expect(
+      (
+        await call('POST', `/operators/${t1}/disable`, {
+          as: admin,
+          body: { version: await version(t1), reason: 'gone' },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await getOwn(t1, s1)).toBe(401);
+
+    const t2 = await mkWith('tk2', ['operators.view']);
+    const s2 = await mkSession(t2);
+    expect(await getOwn(t2, s2)).toBe(200);
+    expect(
+      (
+        await call('POST', `/operators/${t2}/reset-password`, {
+          as: admin,
+          body: { version: await version(t2), temporaryPassword: `${GOOD}-tk2` },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await getOwn(t2, s2)).toBe(401);
+  });
+
+  it('removing mobile.use ends the mobile session only; DELETE ends all of them', async () => {
+    const set = await mkSet('mob', ['mobile.use', 'operators.view']);
+    const t = await mkOperator(name('mob'));
+    await assign(t, set);
+    const web = await mkSession(t, 'manager_web');
+    const mobile = await mkSession(t, 'manager_mobile');
+    expect(await getOwn(t, web)).toBe(200);
+    expect(await getOwn(t, mobile)).toBe(200);
+    const view = await mkSet('viewonly', ['operators.view']);
+    const replaced = await call('PUT', `/operators/${t}/assignments`, {
+      as: admin,
+      body: { version: await version(t), assignments: [{ permissionSetId: view }] },
+    });
+    expect(replaced.status).toBe(200);
+    expect(await getOwn(t, mobile)).toBe(401);
+    expect(await getOwn(t, web)).toBe(200);
+    const reasons = await q(
+      'SELECT app, revoked_reason FROM operator_sessions WHERE id = ANY($1::uuid[]) ORDER BY app',
+      [[web, mobile]],
+    );
+    expect(reasons).toEqual([
+      { app: 'manager_mobile', revoked_reason: 'permission_revoked' },
+      { app: 'manager_web', revoked_reason: null },
+    ]);
+    expect((await call('DELETE', `/operators/${t}/sessions`, { as: admin })).status).toBe(204);
+    expect(await getOwn(t, web)).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------------------- start-up
+
+describe('production start-up', () => {
+  it('starts with the required keys only, with the operators routes behind the permission guard', async () => {
+    const port = await freePort();
+    const exits: number[] = [];
+    const errors: string[] = [];
+    const running = await runApi({
+      env: {
+        ...validEnv,
+        DATABASE_URL: sandbox.appUrl(),
+        NODE_ENV: 'production',
+        API_PORT: String(port),
+        LOG_LEVEL: 'silent',
+        TRUST_PROXY: 'false',
+        ...authEnv,
+        IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),
+      },
+      proc: { on: () => undefined, exit: (code: number) => void exits.push(code) },
+      withDatabase: true,
+      withAuth: true,
+      stderr: (text: string) => void errors.push(text),
+    });
+    try {
+      expect(errors.join('')).toBe('');
+      expect(running).toBeDefined();
+      const res = await fetch(`http://127.0.0.1:${port}/api/v1/operators`);
+      expect(res.status).toBe(401);
+      const noToken = await fetch(`http://127.0.0.1:${port}/api/v1/operators`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+        body: '{}',
+      });
+      expect(noToken.status).toBe(401);
+    } finally {
+      await running?.app.close();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------- big changes, bad input
+
+describe('large assignment changes are audited in full', () => {
+  const keysOf = async (target: string) => {
+    const rows = await auditFor(target, 'operator.assignments_replaced');
+    const read = (field: 'added' | 'removed', side: 'new' | 'old') =>
+      rows.flatMap((r) => {
+        const change = (r.changes as Record<string, Record<string, string>>)[field];
+        return change === undefined ? [] : (change[side] as string).split(',');
+      });
+    return { rows, added: read('added', 'new'), removed: read('removed', 'old') };
+  };
+  const manyBranches = async (n: number) => {
+    const set = await mkSet('bulk', ['hosts.view']);
+    const branches: string[] = [];
+    for (let i = 0; i < n; i++) branches.push(await mkBranch());
+    return { set, branches, keys: branches.map((b) => `${set}@${b}`) };
+  };
+  const put = (target: string, v: number, set: string, branches: string[]) =>
+    call('PUT', `/operators/${target}/assignments`, {
+      as: admin,
+      body: {
+        version: v,
+        assignments: branches.map((b) => ({ permissionSetId: set, branchId: b })),
+      },
+    });
+
+  it('100 assignments added, then all removed: both answer 200 and every entry is in the log', async () => {
+    const { set, branches, keys } = await manyBranches(100);
+    const target = await mkOperator(name('bulk'));
+    const added = await put(target, await version(target), set, branches);
+    expect(added.status).toBe(200);
+    expect(added.body.assignments).toHaveLength(100);
+    const removed = await put(target, added.body.version, set, []);
+    expect(removed.status).toBe(200);
+    expect(removed.body.assignments).toHaveLength(0);
+    const log = await keysOf(target);
+    expect([...log.added].sort()).toEqual([...keys].sort());
+    expect([...log.removed].sort()).toEqual([...keys].sort());
+    // Rows written in the same millisecond have no set order, so find the one with the counts.
+    const counted = log.rows.find((r) => 'addedCount' in (r.changes as object));
+    expect(counted?.changes).toMatchObject({ addedCount: { new: 100 } });
+  });
+
+  it('the 28-entry boundary (27 fitted the old single field) is recorded in full', async () => {
+    for (const n of [27, 28]) {
+      const { set, branches, keys } = await manyBranches(n);
+      const target = await mkOperator(name('edge'));
+      expect((await put(target, await version(target), set, branches)).status).toBe(200);
+      const log = await keysOf(target);
+      expect([...log.added].sort()).toEqual([...keys].sort());
+    }
+  });
+});
+
+describe('input that PostgreSQL would refuse is a 400, never a 500', () => {
+  it('a session cursor with an impossible date, and a search text with a NUL', async () => {
+    const id = await mkWith('bad', ['hosts.view']);
+    for (const t of [
+      '2026-13-45T10:00:00.000000Z',
+      '2026-02-31T10:00:00.000000Z',
+      '0000-01-01T10:00:00.000000Z',
+    ]) {
+      const cursor = encodeCursor({ t, i: randomUUID() });
+      problem(
+        await call('GET', `/operators/${id}/sessions?cursor=${cursor}`, { as: admin }),
+        400,
+        'validation_failed',
+      );
+    }
+    problem(await call('GET', '/operators?q=%00', { as: admin }), 400, 'validation_failed');
+    problem(await call('GET', '/operators?q=a%01b', { as: admin }), 400, 'validation_failed');
   });
 });
 

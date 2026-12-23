@@ -98,46 +98,46 @@ Owner: backend-builder | Rules: none | High-risk: no | Depends on: P1-04 | Statu
 
 #### P1-11 Audit log
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-08 | Status: approved
-- [ ] Services record actor, action, entity, branch, app, device and reason in the same transaction as the change
-- [ ] If the change rolls back, no audit row remains, and the reverse
-- [ ] Secret fields are removed from the recorded changes
-- [ ] `GET /audit-log` is filtered and paged (its permission check is completed in P1-16)
+- [x] Services record actor, action, entity, branch, app, device and reason in the same transaction as the change
+- [x] If the change rolls back, no audit row remains, and the reverse
+- [x] Secret fields are removed from the recorded changes
+- [x] `GET /audit-log` is filtered and paged (its permission check is completed in P1-16)
 
 #### P1-12 Idempotency
 Owner: backend-builder | Rules: 11 | High-risk: yes | Depends on: P1-08 | Status: approved
-- [ ] The key and response are stored in the same transaction as the operation
-- [ ] A repeat returns the first response; a changed body gets 422; a missing required key gets 400
-- [ ] 20 simultaneous requests with one key perform the operation once
-- [ ] Keys are separate per actor; a failed operation can be retried with the same key
+- [x] The key and response are stored in the same transaction as the operation
+- [x] A repeat returns the first response; a changed body gets 422; a missing required key gets 400
+- [x] 20 simultaneous requests with one key perform the operation once
+- [x] Keys are separate per actor; a failed operation can be retried with the same key
 
 #### P1-13 Outbox and worker dispatcher
 Owner: backend-builder | Rules: 11 | High-risk: no | Depends on: P1-08 | Status: approved
-- [ ] Events are stored only if the transaction commits
-- [ ] Each consumer gets every event at least once, even if the worker is killed
-- [ ] Failures retry with backoff and then stop in a visible failed state
-- [ ] Durable jobs (`pg-boss`) can be enqueued in the same transaction
+- [x] Events are stored only if the transaction commits
+- [x] Each consumer gets every event at least once, even if the worker is killed
+- [x] Failures retry with backoff and then stop in a visible failed state
+- [x] Durable jobs (`pg-boss`) can be enqueued in the same transaction
 
 #### P1-14 Operator login
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-11 | Status: approved
-- [ ] Passwords use Argon2id with parameters recorded for later upgrade
-- [ ] Wrong username and wrong password give the same response and similar timing
-- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner
-- [ ] Disabled operators cannot sign in; `must_change_password` allows only changing the password
-- [ ] Successful and failed logins are audited
+- [x] Passwords use Argon2id with parameters recorded for later upgrade
+- [x] Wrong username and wrong password give the same response and similar timing
+- [ ] Limits apply per account and per IP, stored in PostgreSQL; a locked account can still be unlocked by the owner (limits built; the unlock is a tested service, its endpoint comes with P1-17)
+- [x] Disabled operators cannot sign in; `must_change_password` allows only changing the password
+- [x] Successful and failed logins are audited
 
 #### P1-15 Refresh tokens and session management
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-14 | Status: approved
-- [ ] Refresh tokens are stored hashed and rotated on each use
-- [ ] Reusing an old token revokes the whole family, except for a short, tested allowance for a lost response
-- [ ] On web the token is an HttpOnly, Secure, SameSite cookie and the refresh endpoint checks the origin
-- [ ] Logout, remote sign-out, password change and disabling take effect on the next request
+- [x] Refresh tokens are stored hashed and rotated on each use
+- [x] Reusing an old token revokes the whole family, except for a short, tested allowance for a lost response
+- [x] On web the token is an HttpOnly, Secure, SameSite cookie and the refresh endpoint checks the origin
+- [x] Logout, remote sign-out, password change and disabling take effect on the next request (accepted for now: a sign-out sent after the access token expired leaves the server session alive; see P1-23 and P1-25)
 
 #### P1-16 Permission guard and branch scope
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15 | Status: approved
-- [ ] The server does not start if a route has neither a permission nor an explicit public mark
-- [ ] The check uses the branch of the stored data, not one sent by the client
-- [ ] Another branch's record returns 404, and nothing else is revealed
-- [ ] Removing a permission takes effect without a new login
+- [x] The server does not start if a route has neither a permission nor an explicit public mark
+- [x] The check uses the branch of the stored data, not one sent by the client
+- [x] Another branch's record returns 404, and nothing else is revealed
+- [x] Removing a permission takes effect without a new login
 
 #### P1-17 Operators API
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
@@ -145,6 +145,8 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-
 - [ ] Nobody can grant permissions they do not hold, or change their own assignments
 - [ ] The last active owner cannot be disabled or demoted, even by two simultaneous requests
 - [ ] Stale `version` gets 409; every change is audited
+- [ ] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
+- [ ] Every write re-checks the caller's session and `auth_version` inside its own transaction
 
 #### P1-18 Permission sets API
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
@@ -152,6 +154,8 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 |
 - [ ] The Owner set cannot be changed and always has every permission
 - [ ] Unknown permission keys are refused
 - [ ] Editing a set cannot add permissions the editor does not hold
+- [ ] Every write takes the shared management lock first (one `pg_advisory_xact_lock` for operator and permission-set changes)
+- [ ] Racing an assignment or removal against a set edit gives the result of one of the two serial orders
 
 #### P1-19 Organization and branches API
 Owner: backend-builder | Rules: 10, 11 | High-risk: no | Depends on: P1-12, P1-16 | Status: approved
@@ -187,6 +191,7 @@ Owner: web-builder | Rules: 11 | High-risk: yes | Depends on: P1-05 | Status: ap
 - [ ] Several simultaneous 401 responses cause one refresh
 - [ ] Network retries of a POST reuse the same idempotency key
 - [ ] WebSocket reconnects with backoff and tells the app to refetch
+- [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
 
 #### P1-24 Manager web shell
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
@@ -201,6 +206,7 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | S
 - [ ] No token is ever stored in localStorage or sessionStorage
 - [ ] A page reload keeps the user signed in; a revoked session returns to login
 - [ ] The operator can see and end their own sessions
+- [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
 
 #### P1-26 Operators screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
@@ -267,4 +273,12 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] Architecture documents and ADRs match what was built
 - [ ] Known problems are listed; contract drift is checked
 - [ ] The human has seen the demo and approved it
+
+#### P1-36 Scheduled purge jobs
+Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
+- [ ] The worker runs `purge_idempotency_keys` and `purge_login_attempts` on a schedule
+- [ ] Rows past their retention period are removed and newer rows stay
+- [ ] A purge that fails, or has not succeeded for 25 hours, raises an alert
+- [ ] Done before any production deployment (idempotency rows hold a password fingerprint until purged)
+- [ ] Retired refresh tokens and ended sessions are purged (needs a migration and a session guard change)
 

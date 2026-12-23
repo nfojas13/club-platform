@@ -1,33 +1,31 @@
 import {
   Body,
+  type CallHandler,
   Controller,
   Delete,
+  type ExecutionContext,
   Get,
+  Headers,
   HttpCode,
   Inject,
+  Injectable,
+  type NestInterceptor,
   Param,
   Patch,
   Post,
   Put,
   Query,
-  Req,
-  Res,
-  UseGuards,
+  UseFilters,
   UseInterceptors,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
+import type { Observable } from 'rxjs';
 import type { z } from 'zod';
+import { Caller, RequirePermission, type CallerContext } from '../../auth/permissions/index.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
-import type { Transaction } from '../../db/index.js';
-import {
-  NoStoreInterceptor,
-  PrincipalGuard,
-  RequirePermission,
-  principalOf,
-  type Principal,
-} from './access.js';
-import { OperatorsService, translateDatabaseError } from './operators.service.js';
-import { IDEMPOTENCY_PORT, type IdempotencyPort } from './operators.tokens.js';
+import { parseIdempotencyKey } from '../../db/index.js';
+import { RateLimitedFilter, setNoStore } from '../auth/index.js';
+import { OperatorsService, type CallerRef } from './operators.service.js';
 import {
   OperatorIdPipe,
   changeStatusBody,
@@ -39,199 +37,200 @@ import {
   updateOperatorBody,
 } from './validation.js';
 
-/** The concrete path without the query string or trailing slashes: one name for one operation. */
-const pathOf = (req: Request): string => (req.originalUrl.split('?')[0] ?? '').replace(/\/+$/, '');
-const who = (req: Request): Principal => principalOf(req);
+/** Every response of these routes carries `Cache-Control: no-store` and `Pragma: no-cache` (ADR 0017). */
+@Injectable()
+export class NoStoreInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    setNoStore(context.switchToHttp().getResponse<Response>());
+    return next.handle();
+  }
+}
+
+const callerOf = (caller: CallerContext): CallerRef => ({
+  operatorId: caller.principal.operatorId,
+  sessionId: caller.principal.sessionId,
+  authVersion: caller.principal.authVersion,
+});
+
+const BASE = '/api/v1/operators';
 
 /**
- * `/operators` (P1-17). The guard (P1-16) decides first; each service call decides again under the
- * security lock. Idempotent calls take their scope from the verified principal and send the
- * service only the id of the result: the stored response never holds the operator record, and no
- * password is ever in a stored value (the request digest is keyed, see `IdempotencyPort`).
+ * `/operators` (P1-17). Every route is organization-level in the contract: the permission guard
+ * (P1-16) decides first, and each change decides again in its own transaction under the management
+ * lock. Mutating routes that the contract marks idempotent take their scope from the verified
+ * principal and the matched route template.
  */
 @Controller('operators')
-@UseGuards(PrincipalGuard)
+@UseFilters(RateLimitedFilter)
 @UseInterceptors(NoStoreInterceptor)
 export class OperatorsController {
-  constructor(
-    @Inject(OperatorsService) private readonly service: OperatorsService,
-    @Inject(IDEMPOTENCY_PORT) private readonly idempotency: IdempotencyPort,
-  ) {}
+  constructor(@Inject(OperatorsService) private readonly service: OperatorsService) {}
 
   @Get()
-  @RequirePermission('operators.view')
+  @RequirePermission('operators.view', 'organization')
   list(
-    @Req() req: Request,
     @Query(new ZodValidationPipe(listOperatorsQuery)) query: z.output<typeof listOperatorsQuery>,
   ) {
-    return this.service.list(who(req), query);
+    return this.service.list(query);
   }
 
   @Post()
   @HttpCode(201)
-  @RequirePermission('operators.manage')
+  @RequirePermission('operators.manage', 'organization')
   async create(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
+    @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body(new ZodValidationPipe(createOperatorBody)) body: z.output<typeof createOperatorBody>,
   ) {
-    const principal = who(req);
-    const key = this.idempotency.parseKey(req.headers['idempotency-key']);
+    // After the guard (who) and the body check (what), as the idempotency rules require.
+    const key = parseIdempotencyKey(idempotencyKey);
+    const ref = callerOf(caller);
     const passwordHash = await this.service.hashTemporaryPassword(body.temporaryPassword);
-    return this.idempotent(principal, req, res, key, body, 201, (tx) =>
-      this.service.createIn(tx, principal, { ...body, passwordHash }),
+    return this.service.idempotent(
+      ref,
+      { key, method: 'POST', routeTemplate: BASE, body, status: 201 },
+      (tx) => this.service.createIn(tx, ref, { ...body, passwordHash }),
     );
   }
 
   @Get(':operatorId')
-  @RequirePermission('operators.view')
-  get(@Req() req: Request, @Param('operatorId', OperatorIdPipe) id: string) {
-    return this.service.get(who(req), id);
+  @RequirePermission('operators.view', 'organization')
+  get(@Param('operatorId', OperatorIdPipe) id: string) {
+    return this.service.get(id);
   }
 
   @Patch(':operatorId')
-  @RequirePermission('operators.manage')
+  @RequirePermission('operators.manage', 'organization')
   update(
-    @Req() req: Request,
+    @Caller() caller: CallerContext,
     @Param('operatorId', OperatorIdPipe) id: string,
     @Body(new ZodValidationPipe(updateOperatorBody)) body: z.output<typeof updateOperatorBody>,
   ) {
-    return this.service.update(who(req), id, body);
+    return this.service.update(callerOf(caller), id, body);
   }
 
   @Post(':operatorId/reset-password')
   @HttpCode(200)
-  @RequirePermission('operators.manage')
+  @RequirePermission('operators.manage', 'organization')
   async resetPassword(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
+    @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('operatorId', OperatorIdPipe) id: string,
     @Body(new ZodValidationPipe(resetPasswordBody)) body: z.output<typeof resetPasswordBody>,
   ) {
-    const principal = who(req);
-    const key = this.idempotency.parseKey(req.headers['idempotency-key']);
+    const key = parseIdempotencyKey(idempotencyKey);
+    const ref = callerOf(caller);
     const passwordHash = await this.service.hashTemporaryPassword(body.temporaryPassword);
-    return this.idempotent(principal, req, res, key, body, 200, (tx) =>
-      this.service.resetPasswordIn(tx, principal, id, { ...body, passwordHash }),
+    return this.service.idempotent(
+      ref,
+      {
+        key,
+        method: 'POST',
+        routeTemplate: `${BASE}/:operatorId/reset-password`,
+        params: { operatorId: id },
+        body,
+        status: 200,
+      },
+      (tx) => this.service.resetPasswordIn(tx, ref, id, { ...body, passwordHash }),
     );
   }
 
   @Post(':operatorId/disable')
   @HttpCode(200)
-  @RequirePermission('operators.manage')
-  async disable(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
+  @RequirePermission('operators.manage', 'organization')
+  disable(
+    @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('operatorId', OperatorIdPipe) id: string,
     @Body(new ZodValidationPipe(changeStatusBody)) body: z.output<typeof changeStatusBody>,
   ) {
-    const principal = who(req);
-    const key = this.idempotency.parseKey(req.headers['idempotency-key']);
-    return this.idempotent(principal, req, res, key, body, 200, (tx) =>
-      this.service.disableIn(tx, principal, id, body),
+    const key = parseIdempotencyKey(idempotencyKey);
+    const ref = callerOf(caller);
+    return this.service.idempotent(
+      ref,
+      {
+        key,
+        method: 'POST',
+        routeTemplate: `${BASE}/:operatorId/disable`,
+        params: { operatorId: id },
+        body,
+        status: 200,
+      },
+      (tx) => this.service.disableIn(tx, ref, id, body),
     );
   }
 
   @Post(':operatorId/enable')
   @HttpCode(200)
-  @RequirePermission('operators.manage')
-  async enable(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
+  @RequirePermission('operators.manage', 'organization')
+  enable(
+    @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('operatorId', OperatorIdPipe) id: string,
     @Body(new ZodValidationPipe(changeStatusBody)) body: z.output<typeof changeStatusBody>,
   ) {
-    const principal = who(req);
-    const key = this.idempotency.parseKey(req.headers['idempotency-key']);
-    return this.idempotent(principal, req, res, key, body, 200, (tx) =>
-      this.service.enableIn(tx, principal, id, body),
+    const key = parseIdempotencyKey(idempotencyKey);
+    const ref = callerOf(caller);
+    return this.service.idempotent(
+      ref,
+      {
+        key,
+        method: 'POST',
+        routeTemplate: `${BASE}/:operatorId/enable`,
+        params: { operatorId: id },
+        body,
+        status: 200,
+      },
+      (tx) => this.service.enableIn(tx, ref, id, body),
     );
   }
 
   @Get(':operatorId/sessions')
-  @RequirePermission('operators.manage')
+  @RequirePermission('operators.manage', 'organization')
   listSessions(
-    @Req() req: Request,
     @Param('operatorId', OperatorIdPipe) id: string,
     @Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>,
   ) {
-    return this.service.listSessions(who(req), id, query);
+    return this.service.listSessions(id, query);
   }
 
   @Delete(':operatorId/sessions')
   @HttpCode(204)
-  @RequirePermission('operators.manage')
-  async revokeSessions(@Req() req: Request, @Param('operatorId', OperatorIdPipe) id: string) {
-    await this.service.revokeSessions(who(req), id);
+  @RequirePermission('operators.manage', 'organization')
+  async revokeSessions(
+    @Caller() caller: CallerContext,
+    @Param('operatorId', OperatorIdPipe) id: string,
+  ) {
+    await this.service.revokeSessions(callerOf(caller), id);
   }
 
   @Put(':operatorId/assignments')
-  @RequirePermission('operators.manage')
+  @RequirePermission('operators.manage', 'organization')
   replaceAssignments(
-    @Req() req: Request,
+    @Caller() caller: CallerContext,
     @Param('operatorId', OperatorIdPipe) id: string,
     @Body(new ZodValidationPipe(replaceAssignmentsBody))
     body: z.output<typeof replaceAssignmentsBody>,
   ) {
-    return this.service.replaceAssignments(who(req), id, body);
-  }
-
-  /**
-   * Runs `operation` once per (caller, key). The stored response is `{ operatorId }` and the
-   * status; the answer to the client (first call and replay alike) is the operator as it is now,
-   * so a replay never hands out a stale `version`.
-   */
-  private async idempotent(
-    principal: Principal,
-    req: Request,
-    res: Response,
-    key: string,
-    body: unknown,
-    status: number,
-    operation: (tx: Transaction) => Promise<string>,
-  ) {
-    let outcome;
-    try {
-      outcome = await this.idempotency.run(
-        {
-          key,
-          actorId: principal.operatorId,
-          method: req.method,
-          path: pathOf(req),
-          request: body,
-        },
-        async (tx) => ({ status, body: { operatorId: await operation(tx) } }),
-      );
-    } catch (err) {
-      throw translateDatabaseError(err);
-    }
-    res.status(outcome.status);
-    return this.service.get(principal, outcome.body.operatorId, ['operators.manage']);
+    return this.service.replaceAssignments(callerOf(caller), id, body);
   }
 }
 
 /** `/permissions` and `/permission-sets` (read only; P1-18 adds the changes to sets). */
 @Controller()
-@UseGuards(PrincipalGuard)
 @UseInterceptors(NoStoreInterceptor)
 export class PermissionCatalogueController {
   constructor(@Inject(OperatorsService) private readonly service: OperatorsService) {}
 
   @Get('permissions')
-  @RequirePermission('operators.view')
-  permissions(
-    @Req() req: Request,
-    @Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>,
-  ) {
-    return this.service.listPermissions(who(req), query);
+  @RequirePermission('operators.view', 'organization')
+  permissions(@Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>) {
+    return this.service.listPermissions(query);
   }
 
   @Get('permission-sets')
-  @RequirePermission('operators.view')
-  permissionSets(
-    @Req() req: Request,
-    @Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>,
-  ) {
-    return this.service.listPermissionSets(who(req), query);
+  @RequirePermission('operators.view', 'organization')
+  permissionSets(@Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>) {
+    return this.service.listPermissionSets(query);
   }
 }

@@ -1,86 +1,85 @@
 import { describe, expect, it } from 'vitest';
-import {
-  assignmentKey,
-  canGrant,
-  covers,
-  diffAssignments,
-  effectiveGrants,
-  firstUncovered,
-  holdsEverywhere,
-  holdsIn,
-  isOrganizationLevel,
-} from './operator-access.js';
+import { assignmentKey, diffAssignments, isOrganizationLevel } from './operator-access.js';
+import { buildGrants, canGrantSet, covers, hasPermission } from './permissions.js';
 
+// The first block holds the assertions of the tests that P1-17 wrote for its own copy of the
+// holding, covering and granting rules (effectiveGrants, holdsEverywhere, holdsIn, firstUncovered,
+// covers, canGrant). That copy was removed when P1-16 merged; the same cases now run against
+// buildGrants / hasPermission / covers / canGrantSet of permissions.ts.
 const B1 = 'branch-1';
 const B2 = 'branch-2';
-const grant = (permissions: string[], branchId: string | null = null) => ({
-  permissions,
+const CATALOGUE = new Set(['a.view', 'b.view', 'c.view', 'd.view', 'zzz.view']);
+const grant = (keys: string[], branchId: string | null = null) => ({
+  keys,
   branchId,
+  systemKey: null,
 });
+const grantsOf = (...rows: ReturnType<typeof grant>[]) => buildGrants(CATALOGUE, rows);
 
-describe('effectiveGrants', () => {
+describe('buildGrants (was effectiveGrants)', () => {
   it('merges sets and keeps all-branches apart from branch lists', () => {
-    const held = effectiveGrants([
+    const held = grantsOf(
       grant(['a.view', 'b.view'], B1),
       grant(['a.view'], B2),
       grant(['c.view']),
-    ]);
-    expect(held.get('a.view')).toEqual({ all: false, branches: new Set([B1, B2]) });
-    expect(held.get('c.view')).toEqual({ all: true, branches: new Set() });
-    expect(held.has('d.view')).toBe(false);
+    );
+    expect(held.byBranch.get(B1)).toEqual(new Set(['a.view', 'b.view']));
+    expect(held.byBranch.get(B2)).toEqual(new Set(['a.view']));
+    expect(held.orgWide).toEqual(new Set(['c.view']));
+    expect(held.orgWide.has('d.view')).toBe(false);
   });
 });
 
-describe('holds', () => {
-  const held = effectiveGrants([grant(['a.view'], B1), grant(['c.view'])]);
-  it('holdsEverywhere needs an all-branches assignment', () => {
-    expect(holdsEverywhere(held, 'c.view')).toBe(true);
-    expect(holdsEverywhere(held, 'a.view')).toBe(false);
-    expect(holdsEverywhere(held, 'zzz.view')).toBe(false);
+describe('hasPermission (was holdsEverywhere and holdsIn)', () => {
+  const held = grantsOf(grant(['a.view'], B1), grant(['c.view']));
+  it('null needs an all-branches assignment', () => {
+    expect(hasPermission(held, 'c.view', null)).toBe(true);
+    expect(hasPermission(held, 'a.view', null)).toBe(false);
+    expect(hasPermission(held, 'zzz.view', null)).toBe(false);
   });
-  it('holdsIn accepts a branch assignment or an all-branches one', () => {
-    expect(holdsIn(held, 'a.view', B1)).toBe(true);
-    expect(holdsIn(held, 'a.view', B2)).toBe(false);
-    expect(holdsIn(held, 'c.view', B2)).toBe(true);
-    expect(holdsIn(held, 'zzz.view', B1)).toBe(false);
+  it('a branch accepts a branch assignment or an all-branches one', () => {
+    expect(hasPermission(held, 'a.view', B1)).toBe(true);
+    expect(hasPermission(held, 'a.view', B2)).toBe(false);
+    expect(hasPermission(held, 'c.view', B2)).toBe(true);
+    expect(hasPermission(held, 'zzz.view', B1)).toBe(false);
   });
 });
 
 describe('covers (the target rule)', () => {
   it('an all-branches holding covers anything of that permission', () => {
-    const caller = effectiveGrants([grant(['a.view'])]);
-    expect(covers(caller, effectiveGrants([grant(['a.view'], B1)]))).toBe(true);
-    expect(covers(caller, effectiveGrants([grant(['a.view'])]))).toBe(true);
+    const caller = grantsOf(grant(['a.view']));
+    expect(covers(caller, grantsOf(grant(['a.view'], B1)))).toBe(true);
+    expect(covers(caller, grantsOf(grant(['a.view'])))).toBe(true);
   });
 
   it('a branch holding does not cover all branches or another branch', () => {
-    const caller = effectiveGrants([grant(['a.view'], B1)]);
-    expect(firstUncovered(caller, effectiveGrants([grant(['a.view'])]))).toBe('a.view');
-    expect(firstUncovered(caller, effectiveGrants([grant(['a.view'], B2)]))).toBe('a.view');
-    expect(firstUncovered(caller, effectiveGrants([grant(['a.view'], B1)]))).toBeUndefined();
+    const caller = grantsOf(grant(['a.view'], B1));
+    expect(covers(caller, grantsOf(grant(['a.view'])))).toBe(false);
+    expect(covers(caller, grantsOf(grant(['a.view'], B2)))).toBe(false);
+    expect(covers(caller, grantsOf(grant(['a.view'], B1)))).toBe(true);
   });
 
   it('a permission the caller lacks is never covered, and an empty target is always covered', () => {
-    const caller = effectiveGrants([grant(['a.view'])]);
-    expect(firstUncovered(caller, effectiveGrants([grant(['b.view'], B1)]))).toBe('b.view');
-    expect(covers(caller, effectiveGrants([]))).toBe(true);
+    const caller = grantsOf(grant(['a.view']));
+    expect(covers(caller, grantsOf(grant(['b.view'], B1)))).toBe(false);
+    expect(covers(caller, grantsOf())).toBe(true);
   });
 
   it('every branch of the target must be covered, not just one', () => {
-    const caller = effectiveGrants([grant(['a.view'], B1)]);
-    const target = effectiveGrants([grant(['a.view'], B1), grant(['a.view'], B2)]);
-    expect(covers(caller, target)).toBe(false);
+    const caller = grantsOf(grant(['a.view'], B1));
+    expect(covers(caller, grantsOf(grant(['a.view'], B1), grant(['a.view'], B2)))).toBe(false);
   });
 });
 
-describe('canGrant', () => {
+describe('canGrantSet (was canGrant)', () => {
   it('needs every permission of the set in that branch', () => {
-    const caller = effectiveGrants([grant(['a.view', 'b.view'], B1), grant(['a.view'])]);
-    expect(canGrant(caller, ['a.view'], B2)).toBe(true);
-    expect(canGrant(caller, ['a.view', 'b.view'], B1)).toBe(true);
-    expect(canGrant(caller, ['a.view', 'b.view'], B2)).toBe(false);
-    expect(canGrant(caller, ['a.view'], null)).toBe(true);
-    expect(canGrant(caller, ['b.view'], null)).toBe(false);
+    const caller = grantsOf(grant(['a.view', 'b.view'], B1), grant(['a.view']));
+    const set = (keys: string[]) => ({ systemKey: null, keys });
+    expect(canGrantSet(caller, set(['a.view']), B2)).toBe(true);
+    expect(canGrantSet(caller, set(['a.view', 'b.view']), B1)).toBe(true);
+    expect(canGrantSet(caller, set(['a.view', 'b.view']), B2)).toBe(false);
+    expect(canGrantSet(caller, set(['a.view']), null)).toBe(true);
+    expect(canGrantSet(caller, set(['b.view']), null)).toBe(false);
   });
 });
 

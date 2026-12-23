@@ -75,7 +75,13 @@ export const listOperatorsQuery = z.strictObject({
   cursor: cursor.optional(),
   limit: limit.optional(),
   status: z.enum(['active', 'disabled']).optional(),
-  q: z.string().min(1).max(100).optional(),
+  // No NUL or other control character, no lone surrogate: PostgreSQL refuses them.
+  q: z
+    .string()
+    .min(1)
+    .max(100)
+    .refine((s) => !hasForbiddenCharacter(s) && !LONE_SURROGATE.test(s))
+    .optional(),
 });
 export const pageQuery = z.strictObject({ cursor: cursor.optional(), limit: limit.optional() });
 

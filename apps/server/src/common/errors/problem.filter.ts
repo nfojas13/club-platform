@@ -8,6 +8,8 @@ import {
 import type { Problem } from '@club/contracts';
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
+import { AuditRecordError } from '../../modules/audit/index.js';
+import { TransactionConflictError } from '../../db/errors.js';
 import { LOGGER } from '../tokens.js';
 import { PROBLEM_CONTENT_TYPE, ProblemException, ProblemCodes, problemFor } from './problem.js';
 
@@ -46,6 +48,14 @@ export class ProblemFilter implements ExceptionFilter {
     const req = http.getRequest<Request>();
 
     const problem = this.toProblem(exception);
+    // The same key is still being processed: tell the client when to try again.
+    if (
+      exception instanceof ProblemException &&
+      exception.code === ProblemCodes.idempotencyRequestInProgress &&
+      !res.headersSent
+    ) {
+      res.setHeader('Retry-After', '1');
+    }
     // An error raised on purpose (for example not_ready while draining) is not an unhandled error.
     if (problem.status >= 500 && !(exception instanceof ProblemException)) {
       this.logger.error({ err: exception, method: req.method, path: req.path }, 'unhandled error');
@@ -54,6 +64,8 @@ export class ProblemFilter implements ExceptionFilter {
       res.end();
       return;
     }
+    // A transaction that lost every deadlock or serialization retry: nothing was saved, try again.
+    if (exception instanceof TransactionConflictError) res.setHeader('Retry-After', '1');
     writeProblem(res, problem);
   }
 
@@ -64,6 +76,18 @@ export class ProblemFilter implements ExceptionFilter {
         ...(exception.detail === undefined ? {} : { detail: exception.detail }),
         ...(exception.errors === undefined ? {} : { errors: exception.errors }),
       });
+    }
+    // The one audit refusal that the person at the keyboard caused: a secret typed into a reason.
+    // Fixed text and code, so the UI can show its own translated hint; the reason itself is never echoed.
+    if (exception instanceof AuditRecordError && exception.code === 'reason_not_allowed') {
+      return problemFor(422, {
+        code: 'reason_not_allowed',
+        detail: 'The reason must not contain passwords, codes or keys.',
+        errors: [{ pointer: '/reason', code: 'invalid_value' }],
+      });
+    }
+    if (exception instanceof TransactionConflictError) {
+      return problemFor(409, { code: ProblemCodes.conflict });
     }
     // Nest wraps the errors of the body parser in an HttpException and keeps the original as cause.
     const fromMiddleware = statusOfMiddlewareError(
