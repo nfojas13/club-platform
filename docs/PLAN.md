@@ -179,6 +179,7 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16
 - [ ] Topic subscriptions check permission and branch
 - [ ] Revoking a session closes its socket within 5 seconds
 - [ ] An outbox event reaches subscribers; message size and rate are limited
+- [ ] The client-to-server messages (authenticate, subscribe, acknowledgement, authentication errors) and a heartbeat are defined in the contract first (lead-architect), and the shared client uses them
 
 #### P1-22 Shared UI package
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-05 | Status: approved
@@ -189,11 +190,11 @@ Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-05 | Status: a
 
 #### P1-23 Shared API client
 Owner: web-builder | Rules: 11 | High-risk: yes | Depends on: P1-05 | Status: approved
-- [ ] Uses generated types only; token storage is supplied by the app
-- [ ] Several simultaneous 401 responses cause one refresh
-- [ ] Network retries of a POST reuse the same idempotency key
-- [ ] WebSocket reconnects with backoff and tells the app to refetch
-- [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
+- [x] Uses generated types only; token storage is supplied by the app
+- [x] Several simultaneous 401 responses cause one refresh
+- [x] Network retries of a POST reuse the same idempotency key
+- [x] WebSocket reconnects with backoff and tells the app to refetch
+- [x] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
 
 #### P1-24 Manager web shell
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
@@ -201,6 +202,7 @@ Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | St
 - [ ] Loading, empty, error, offline and no-permission states exist as shared components
 - [ ] Keyboard focus and labels pass an automated accessibility check
 - [ ] Installable as a PWA; API responses are not cached by the service worker
+- [ ] The web app is served from the same origin as the server, with a proxy in development, and `AUTH_ALLOWED_ORIGINS` lists it
 
 #### P1-25 Web login and session handling
 Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | Status: approved
@@ -211,6 +213,9 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | S
 - [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
 - [ ] Form validation schemas shared with mobile live in `packages/ui-shared` (adds `zod` to it)
 - [ ] The lockout message says how long to wait, from the server `Retry-After` header
+- [ ] `GET /auth/me` is built first (backend-builder, the P1-37 item), so a reload can restore permissions
+- [ ] The app signs out before switching operator, and explains an unconfirmed sign-out in both languages
+- [ ] A password change whose answer was lost is never reported as simply a wrong password, and answers that arrive after the operator changed are not shown
 
 #### P1-26 Operators screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
@@ -238,6 +243,8 @@ Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 |
 - [ ] The development build process is documented, including what iOS needs
 - [ ] Dates and times are checked on real Android and iOS devices, including an unknown time zone
 - [ ] The five tab names and the server health text are added to `packages/ui-shared` (web-builder)
+- [ ] On real devices, redirects are not followed and the insecure-connection switch exists only in development builds
+- [ ] Decide how server health is shown: `/health/*` is only on the internal listener (ADR 0017)
 
 #### P1-30 Client shell scaffold
 Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
