@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ConfigError, integer, optional, parseEnv, required } from '../../common/config/config.js';
 import { Secret } from '../../common/secret.js';
+import { resolveSettings, type SessionSettingsInput } from '../sessions/index.js';
 import { parseTrustProxy, type TrustProxy } from './trust-proxy.js';
 import type { Argon2Params } from './password-hasher.js';
 import type { ThrottleConfig } from './throttle.js';
@@ -81,6 +82,25 @@ const envSchema = z.object({
     '900',
   ),
 
+  // Refresh tokens and sessions (P1-15, ADR 0017). Origins that may call the cookie routes, as a
+  // comma-separated list of exact origins. Empty: the web refresh and logout cookie routes refuse
+  // every request (fail closed), and the server says so at start-up.
+  AUTH_ALLOWED_ORIGINS: optional(z.string().max(2000), ''),
+  // A lost response may be retried once with the replaced token within this window. 0 = off, max 30.
+  AUTH_REFRESH_GRACE_WEB_SECONDS: optional(
+    integer(0, 30, 'must be a whole number from 0 to 30'),
+    '5',
+  ),
+  AUTH_REFRESH_GRACE_MOBILE_SECONDS: optional(
+    integer(0, 30, 'must be a whole number from 0 to 30'),
+    '10',
+  ),
+  // A session family rotates its refresh token at most once per this many seconds (429 otherwise).
+  AUTH_REFRESH_MIN_ROTATION_SECONDS: optional(
+    integer(0, 3600, 'must be a whole number from 0 to 3600'),
+    '5',
+  ),
+
   AUTH_ARGON2_MEMORY_KIB: optional(
     integer(19_456, 1_048_576, 'must be a whole number from 19456 to 1048576'),
     '65536',
@@ -150,6 +170,8 @@ export interface AuthConfig {
   /** Failed logins of one operator audited per window; the rest stay in login_attempts. */
   readonly auditMaxFailures: number;
   readonly maxSessionsPerOperator: number;
+  /** Lifetimes, grace, rotation interval and cookie origins of the sessions module. */
+  readonly sessions: SessionSettingsInput;
 }
 
 /** Issues the same ConfigError as the rest of the start-up: names the variable, never the value. */
@@ -170,6 +192,25 @@ export function loadAuthConfig(env: Readonly<Record<string, string | undefined>>
   if (!proxy.ok) problems.push(`TRUST_PROXY: ${proxy.problem}`);
   else if (v.NODE_ENV === 'production' && (env.TRUST_PROXY ?? '').trim() === '') {
     problems.push('TRUST_PROXY: must be set in production (false, a hop count or proxy addresses)');
+  }
+  const allowedOrigins = v.AUTH_ALLOWED_ORIGINS.split(',')
+    .map((o) => o.trim())
+    .filter((o) => o !== '');
+  const sessions: SessionSettingsInput = {
+    allowedOrigins,
+    graceSeconds: {
+      manager_web: v.AUTH_REFRESH_GRACE_WEB_SECONDS,
+      manager_mobile: v.AUTH_REFRESH_GRACE_MOBILE_SECONDS,
+    },
+    minRotationSeconds: v.AUTH_REFRESH_MIN_ROTATION_SECONDS,
+  };
+  try {
+    resolveSettings(sessions);
+  } catch {
+    // The module's own message could repeat a value; the variable name is enough.
+    problems.push(
+      'AUTH_ALLOWED_ORIGINS: must list exact http(s) origins, such as https://manager.example.com',
+    );
   }
   if (problems.length > 0) {
     throw new ConfigError(problems);
@@ -193,6 +234,7 @@ export function loadAuthConfig(env: Readonly<Record<string, string | undefined>>
     ipMaxDelayed: v.AUTH_LOGIN_IP_MAX_DELAYED,
     auditMaxFailures: v.AUTH_LOGIN_AUDIT_MAX_FAILURES,
     maxSessionsPerOperator: v.AUTH_MAX_SESSIONS_PER_OPERATOR,
+    sessions,
     throttle: {
       pairMaxFailures: v.AUTH_LOGIN_PAIR_MAX_FAILURES,
       pairWindowSeconds: v.AUTH_LOGIN_PAIR_WINDOW_SECONDS,

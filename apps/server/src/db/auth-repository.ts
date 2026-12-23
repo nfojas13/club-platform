@@ -209,26 +209,6 @@ export const authRepository = {
       VALUES ('login', ${attempt.identifierHash}, ${attempt.ip}::inet, ${attempt.succeeded}, clock_timestamp())`);
   },
 
-  async insertSession(tx: Transaction, session: NewSession): Promise<string> {
-    const rows = await tx.db
-      .insert(operatorSessions)
-      .values({
-        id: sql`uuidv7()`,
-        operatorId: session.operatorId,
-        app: session.app,
-        deviceLabel: session.deviceLabel,
-        refreshTokenHash: session.refreshTokenHash,
-        createdAt: session.createdAt,
-        lastUsedAt: session.createdAt,
-        expiresAt: session.expiresAt,
-        absoluteExpiresAt: session.absoluteExpiresAt,
-      })
-      .returning({ id: operatorSessions.id });
-    const id = rows[0]?.id;
-    if (id === undefined) throw new Error('session insert returned no row');
-    return id;
-  },
-
   /** Audit rows of one action about one entity in the last seconds (they are only read here). */
   async countAuditRows(
     tx: Transaction,
@@ -241,22 +221,6 @@ export const authRepository = {
       WHERE action = ${action} AND entity_type = 'operator' AND entity_id = ${entityId}
         AND occurred_at > clock_timestamp() - make_interval(secs => ${seconds})`);
     return Number(result.rows[0]?.n ?? 0);
-  },
-
-  /** Live sessions of an operator, oldest first. */
-  async liveSessionIds(tx: Transaction, operatorId: string, now: Date): Promise<string[]> {
-    const rows = await tx.db
-      .select({ id: operatorSessions.id })
-      .from(operatorSessions)
-      .where(
-        and(
-          eq(operatorSessions.operatorId, operatorId),
-          isNull(operatorSessions.revokedAt),
-          sql`${operatorSessions.expiresAt} > ${now}`,
-        ),
-      )
-      .orderBy(operatorSessions.createdAt, operatorSessions.id);
-    return rows.map((r) => r.id);
   },
 
   async findSession(tx: Transaction, id: string): Promise<SessionRow | undefined> {
@@ -275,37 +239,6 @@ export const authRepository = {
     return rows[0];
   },
 
-  /** Sets the new hash only while the stored one is still the one that was checked. */
-  async replacePasswordHash(
-    tx: Transaction,
-    change: {
-      operatorId: string;
-      expectedHash: string;
-      newHash: string;
-      clearMustChange: boolean;
-    },
-  ): Promise<boolean> {
-    const rows = await tx.db
-      .update(operators)
-      .set({
-        passwordHash: change.newHash,
-        ...(change.clearMustChange ? { mustChangePassword: false, mustChangeBy: null } : {}),
-      })
-      .where(
-        and(eq(operators.id, change.operatorId), eq(operators.passwordHash, change.expectedHash)),
-      )
-      .returning({ id: operators.id });
-    return rows.length === 1;
-  },
-
-  /**
-   * Only inside a transaction that is about to change the password. `is_local` is true, so the
-   * setting ends with the transaction and a pooled connection never carries it over.
-   */
-  async keepSessionDuringPasswordChange(tx: Transaction, sessionId: string): Promise<void> {
-    await tx.db.execute(sql`SELECT set_config('club.keep_session', ${sessionId}, true)`);
-  },
-
   /** Counts a wrong current password on the session. Returns the new count. */
   async addPasswordChangeFailure(tx: Transaction, sessionId: string): Promise<number> {
     const rows = await tx.db
@@ -320,13 +253,6 @@ export const authRepository = {
     await tx.db
       .update(operatorSessions)
       .set({ passwordChangeFailures: 0 })
-      .where(and(eq(operatorSessions.id, sessionId), isNull(operatorSessions.revokedAt)));
-  },
-
-  async revokeSession(tx: Transaction, sessionId: string, reason: string): Promise<void> {
-    await tx.db
-      .update(operatorSessions)
-      .set({ revokedAt: sql`now()`, revokedReason: reason })
       .where(and(eq(operatorSessions.id, sessionId), isNull(operatorSessions.revokedAt)));
   },
 

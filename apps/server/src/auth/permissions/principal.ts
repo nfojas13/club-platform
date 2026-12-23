@@ -72,7 +72,8 @@ export class NoPrincipalSource implements PrincipalSource {
 function productionSources(): readonly unknown[] {
   return Object.freeze([
     NoPrincipalSource,
-    // P1-14: verifies the access token's signature, audience and expiry. P1-15 replaces it.
+    // Verifies the access token's signature, audience and expiry. P1-15 (refresh, logout, sessions)
+    // needs no other source: those routes are public or use this one through the guard.
     AccessTokenPrincipalSource,
   ]);
 }

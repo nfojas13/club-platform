@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { Secret } from '../../common/secret.js';
 
@@ -16,11 +16,6 @@ export function identifierHash(
 ): string {
   return createHmac('sha256', key.reveal()).update(`${kind}:${value}`).digest('hex');
 }
-
-/** 256 random bits, base64url (43 characters). Shown once; only its SHA-256 is stored. */
-export const newRefreshToken = (): string => randomBytes(32).toString('base64url');
-export const hashRefreshToken = (token: string): string =>
-  createHash('sha256').update(token).digest('hex');
 
 /**
  * The client key for the throttle. An IPv4 address is its own key; an IPv6 address is keyed by its /64

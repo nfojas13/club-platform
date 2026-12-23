@@ -16,16 +16,11 @@ import {
   type AuthClock,
   type AuthSleep,
 } from './auth.tokens.js';
-import {
-  hashRefreshToken,
-  identifierHash,
-  newRefreshToken,
-  normalizeIp,
-  normalizeUsername,
-} from './identifiers.js';
+import { identifierHash, normalizeIp, normalizeUsername } from './identifiers.js';
 import { LoginGate } from './login-gate.js';
 import { PasswordHasher } from './password-hasher.js';
 import { MOBILE_PERMISSION, buildProfile, holdsPermission } from './profile.js';
+import { SessionService } from '../sessions/index.js';
 import { QueueFullError } from './semaphore.js';
 import { decideThrottle } from './throttle.js';
 
@@ -50,10 +45,6 @@ export interface LoginResult {
   readonly operator: CurrentOperator;
 }
 
-/** Idle limit and absolute limit of a session family (ADR 0017). */
-const IDLE_MS = 7 * 24 * 3600 * 1000;
-const ABSOLUTE_MS = 30 * 24 * 3600 * 1000;
-
 type Cause = 'wrong_password' | 'disabled' | 'temporary_password_expired' | 'mobile_not_permitted';
 /**
  * Audit entries of a failure are written after the recording transaction, in a transaction of
@@ -72,7 +63,7 @@ type Outcome =
   | { kind: 'failed'; cause: Cause; audits?: FailureAudits }
   | { kind: 'forbidden'; audits?: FailureAudits };
 
-/** Operator sign-in (P1-14). Refresh, rotation and logout are P1-15. */
+/** Operator sign-in (P1-14). The session family, refresh and logout belong to `SessionService` (P1-15). */
 @Injectable()
 export class LoginService {
   readonly #gate: LoginGate;
@@ -83,6 +74,7 @@ export class LoginService {
     @Inject(PasswordHasher) private readonly hasher: PasswordHasher,
     @Inject(AccessTokenService) private readonly tokens: AccessTokenService,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(AUTH_SLEEP) private readonly sleep: AuthSleep,
     @Inject(LOGGER) private readonly logger: Logger,
@@ -373,27 +365,17 @@ export class LoginService {
       };
     }
 
-    // At most N live sessions per operator: the oldest ones end (reason session_limit).
-    const live = await authRepository.liveSessionIds(tx, current.id, now);
-    const excess = live.length - (this.config.maxSessionsPerOperator - 1);
-    for (const id of live.slice(0, Math.max(0, excess))) {
-      await authRepository.revokeSession(tx, id, 'session_limit');
-    }
-
-    const refreshToken = newRefreshToken();
-    const absoluteExpiresAt = new Date(now.getTime() + ABSOLUTE_MS);
-    const expiresAt = new Date(Math.min(now.getTime() + IDLE_MS, absoluteExpiresAt.getTime()));
-    const sessionId = await authRepository.insertSession(tx, {
+    // The session family is the sessions module's: it ends the oldest sessions beyond the cap
+    // (reason session_limit) and makes the refresh token. The operator row is locked above.
+    const family = await this.sessions.createFamily(tx, {
       operatorId: current.id,
       app: input.app,
       deviceLabel: input.deviceLabel ?? null,
-      refreshTokenHash: hashRefreshToken(refreshToken),
-      createdAt: now,
-      expiresAt,
-      absoluteExpiresAt,
+      maxLiveSessions: this.config.maxSessionsPerOperator,
     });
+    const sessionId = family.sessionId;
 
-    let authVersion = current.authVersion;
+    let authVersion = family.authVersion;
     // Only a hash that is still weaker than the configured cost is replaced, never one that
     // another login has just upgraded.
     if (
@@ -402,16 +384,15 @@ export class LoginService {
     ) {
       // The database ends the operator's other sessions when the hash changes, and raises
       // auth_version. This session is the one to keep; the new version goes into the token.
-      await authRepository.keepSessionDuringPasswordChange(tx, sessionId);
-      const replaced = await authRepository.replacePasswordHash(tx, {
+      const replaced = await this.sessions.changeOwnPassword(tx, {
         operatorId: current.id,
+        sessionId,
+        passwordHash: upgradedHash,
         expectedHash: current.passwordHash,
-        newHash: upgradedHash,
         clearMustChange: false,
       });
-      if (replaced) {
-        authVersion =
-          (await authRepository.findOperatorById(tx, current.id))?.authVersion ?? authVersion;
+      if (replaced !== undefined) {
+        authVersion = replaced.authVersion;
         this.logger.info(
           { event: 'password_hash_upgraded', operatorId: current.id },
           'hash upgraded',
@@ -446,9 +427,9 @@ export class LoginService {
       result: {
         accessToken: signed.token,
         accessTokenExpiresAt: signed.expiresAt.toISOString(),
-        refreshToken,
-        refreshTokenExpiresAt: expiresAt.toISOString(),
-        refreshMaxAgeSeconds: Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000)),
+        refreshToken: family.refreshToken,
+        refreshTokenExpiresAt: family.refreshTokenExpiresAt,
+        refreshMaxAgeSeconds: family.refreshTokenMaxAgeSeconds,
         operator: { ...preview, sessionId },
       },
     };

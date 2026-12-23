@@ -18,7 +18,7 @@ import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.j
 import { ChangePasswordService } from './change-password.service.js';
 import { LoginService, type LoginApp, type LoginResult } from './login.service.js';
 import { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
-import { refreshCookie } from './refresh-cookie.js';
+import { refreshCookie } from '../sessions/index.js';
 
 // Controls (C0, C1) and bidirectional controls are refused, as in the contract.
 // eslint-disable-next-line no-control-regex -- the contract refuses control characters on purpose

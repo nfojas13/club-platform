@@ -96,4 +96,41 @@ describe('loadAuthConfig: proxy and key patterns', () => {
     expect(problems({ ...ok, NODE_ENV: 'production', TRUST_PROXY: 'false' })).toBe('');
     expect(problems({ ...ok, NODE_ENV: 'production', TRUST_PROXY: '2' })).toBe('');
   });
+
+  describe('sessions (P1-15)', () => {
+    it('starts with the two keys only: the cookie origins are empty, grace 5 s web and 10 s mobile, 5 s between rotations', () => {
+      expect(loadAuthConfig(ok).sessions).toEqual({
+        allowedOrigins: [],
+        graceSeconds: { manager_web: 5, manager_mobile: 10 },
+        minRotationSeconds: 5,
+      });
+    });
+
+    it('reads the origins as a comma list and the window per app', () => {
+      const c = loadAuthConfig({
+        ...ok,
+        AUTH_ALLOWED_ORIGINS: 'https://manager.example.com, http://localhost:5173',
+        AUTH_REFRESH_GRACE_WEB_SECONDS: '0',
+        AUTH_REFRESH_GRACE_MOBILE_SECONDS: '30',
+        AUTH_REFRESH_MIN_ROTATION_SECONDS: '0',
+      });
+      expect(c.sessions).toEqual({
+        allowedOrigins: ['https://manager.example.com', 'http://localhost:5173'],
+        graceSeconds: { manager_web: 0, manager_mobile: 30 },
+        minRotationSeconds: 0,
+      });
+    });
+
+    it.each([
+      ['AUTH_ALLOWED_ORIGINS', 'https://a.example.com/path'],
+      ['AUTH_ALLOWED_ORIGINS', 'not a url'],
+      ['AUTH_REFRESH_GRACE_WEB_SECONDS', '31'],
+      ['AUTH_REFRESH_GRACE_MOBILE_SECONDS', '-1'],
+      ['AUTH_REFRESH_MIN_ROTATION_SECONDS', '3601'],
+    ])('refuses %s=%s and names the variable without the value', (name, value) => {
+      const message = problems({ ...ok, [name]: value });
+      expect(message).toContain(name);
+      expect(message).not.toContain(value);
+    });
+  });
 });

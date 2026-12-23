@@ -11,9 +11,6 @@ import { AUTH_CLOCK, type AuthClock } from './auth.tokens.js';
  * middleware's property. Whether the operator is still active, the session is live and
  * `auth_version` still matches is decided right after by the permission guard, in the database, on
  * every request (no cache), so a revoked session or an old `auth_version` is a 401 there.
- *
- * P1-15 replaces this class with its own (refresh and logout are its job); the production
- * allow-list in `principal.ts` then names that class.
  */
 @Injectable()
 export class AccessTokenPrincipalSource implements PrincipalSource {

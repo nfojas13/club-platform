@@ -1,5 +1,7 @@
 import { Global, Inject, Module, type DynamicModule, type OnModuleInit } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import type { Logger } from 'pino';
+import { LOGGER } from '../../common/tokens.js';
 import { AccessTokenService } from './access-token.js';
 import { AuditService } from '../audit/index.js';
 import { AccessTokenPrincipalSource } from './access-token-principal.source.js';
@@ -17,7 +19,13 @@ import {
 import { ChangePasswordService } from './change-password.service.js';
 import { LoginService } from './login.service.js';
 import { PasswordHasher } from './password-hasher.js';
+import { SessionsModule } from '../sessions/index.js';
 import { UnlockService } from './unlock.service.js';
+import {
+  AccessTokenIssuerAdapter,
+  SESSION_AUDIT_ACTIONS,
+  SessionAuditWriter,
+} from './session-wiring.js';
 
 export interface AuthModuleOptions {
   readonly config: AuthConfig;
@@ -39,6 +47,7 @@ export class AuthModule implements OnModuleInit {
     @Inject(HttpAdapterHost) private readonly adapter: HttpAdapterHost,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
   /**
@@ -46,7 +55,13 @@ export class AuthModule implements OnModuleInit {
    * names its proxies. `req.ip` is the only source of the address; nothing reads X-Forwarded-For.
    */
   onModuleInit(): void {
-    this.audit.registry.register(...AUTH_AUDIT_ACTIONS);
+    this.audit.registry.register(...AUTH_AUDIT_ACTIONS, ...SESSION_AUDIT_ACTIONS);
+    if (this.config.sessions.allowedOrigins?.length === 0) {
+      this.logger.warn(
+        { event: 'auth_allowed_origins_empty' },
+        'AUTH_ALLOWED_ORIGINS is empty: web refresh and cookie sign-out refuse every request',
+      );
+    }
     const instance = this.adapter.httpAdapter.getInstance<{
       set?: (name: string, value: unknown) => void;
     }>();
@@ -55,12 +70,27 @@ export class AuthModule implements OnModuleInit {
 
   static register(options: AuthModuleOptions): DynamicModule {
     const { config } = options;
+    const clock = options.clock ?? (() => new Date());
+    const tokens = new AccessTokenService(
+      config.jwtKey,
+      config.jwtKeyId,
+      config.accessTokenTtlSeconds,
+    );
     return {
       module: AuthModule,
+      imports: [
+        // Sessions (P1-15): the refresh routes, the session list and the session service that login
+        // and change-password use. It signs with this module's key and audits through P1-11.
+        SessionsModule.register({
+          settings: config.sessions,
+          issuer: new AccessTokenIssuerAdapter(tokens, clock),
+          audit: SessionAuditWriter,
+        }),
+      ],
       controllers: [AuthController],
       providers: [
         { provide: AUTH_CONFIG, useValue: config },
-        { provide: AUTH_CLOCK, useValue: options.clock ?? (() => new Date()) },
+        { provide: AUTH_CLOCK, useValue: clock },
         {
           provide: AUTH_SLEEP,
           useValue: options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))),
@@ -80,11 +110,7 @@ export class AuthModule implements OnModuleInit {
         },
         {
           provide: AccessTokenService,
-          useValue: new AccessTokenService(
-            config.jwtKey,
-            config.jwtKeyId,
-            config.accessTokenTtlSeconds,
-          ),
+          useValue: tokens,
         },
         { provide: AUDIT_PORT, useClass: AuthAuditWriter },
         LoginService,

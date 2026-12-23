@@ -17,6 +17,7 @@ import { RateLimitedError, forbidden, unauthenticated } from './auth-errors.js';
 import { identifierHash, normalizeIp } from './identifiers.js';
 import { PasswordHasher } from './password-hasher.js';
 import { checkNewPassword } from './password-policy.js';
+import { SessionService } from '../sessions/index.js';
 import { QueueFullError } from './semaphore.js';
 
 /** Wrong current passwords: this many end the session, and the operator is slowed down meanwhile. */
@@ -51,6 +52,7 @@ export class ChangePasswordService {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
+    @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
@@ -76,7 +78,10 @@ export class ChangePasswordService {
     const now = this.clock();
     if (operator.mustChangeBy !== null && operator.mustChangeBy.getTime() <= now.getTime()) {
       await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
-        authRepository.revokeSession(tx, input.sessionId, 'temporary_password_expired'),
+        this.sessions.endSession(tx, {
+          sessionId: input.sessionId,
+          reason: 'temporary_password_expired',
+        }),
       );
       throw forbidden('temporary_password_expired');
     }
@@ -113,7 +118,10 @@ export class ChangePasswordService {
         async (tx) => {
           const failures = await authRepository.addPasswordChangeFailure(tx, input.sessionId);
           if (failures < PASSWORD_CHANGE_MAX_FAILURES) return false;
-          await authRepository.revokeSession(tx, input.sessionId, 'password_change_failures');
+          await this.sessions.endSession(tx, {
+            sessionId: input.sessionId,
+            reason: 'password_change_failures',
+          });
           return true;
         },
       );
@@ -176,15 +184,16 @@ export class ChangePasswordService {
     ) {
       return { kind: 'gone' };
     }
-    // The database ends every other session of the operator; this one stays (README, rules).
-    await authRepository.keepSessionDuringPasswordChange(tx, input.sessionId);
-    const replaced = await authRepository.replacePasswordHash(tx, {
+    // The sessions module keeps this session and the database ends every other one of the operator
+    // (the hash only changes while it is still the one that was verified).
+    const replaced = await this.sessions.changeOwnPassword(tx, {
       operatorId: operator.id,
+      sessionId: input.sessionId,
+      passwordHash: newHash,
       expectedHash: operator.passwordHash,
-      newHash,
       clearMustChange: true,
     });
-    if (!replaced) return { kind: 'gone' };
+    if (replaced === undefined) return { kind: 'gone' };
     await authRepository.resetPasswordChangeFailures(tx, input.sessionId);
     await this.audit.record(tx, {
       action: 'operator.password_changed',
