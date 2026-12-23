@@ -46,7 +46,7 @@ export class NoStoreInterceptor implements NestInterceptor {
   }
 }
 
-const callerOf = (caller: CallerContext): CallerRef => ({
+export const callerOf = (caller: CallerContext): CallerRef => ({
   operatorId: caller.principal.operatorId,
   sessionId: caller.principal.sessionId,
   authVersion: caller.principal.authVersion,
@@ -216,7 +216,7 @@ export class OperatorsController {
   }
 }
 
-/** `/permissions` and `/permission-sets` (read only; P1-18 adds the changes to sets). */
+/** The reads of `/permissions` and `/permission-sets` (changes: `PermissionSetsController`). */
 @Controller()
 @UseInterceptors(NoStoreInterceptor)
 export class PermissionCatalogueController {

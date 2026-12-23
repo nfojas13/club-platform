@@ -1,0 +1,71 @@
+import type { PermissionKey } from '@club/contracts';
+import type { PermissionService, PermissionSnapshot } from '../../auth/permissions/index.js';
+import { ProblemCodes, ProblemException } from '../../common/errors/problem.js';
+import { lockManagement, type Transaction } from '../../db/index.js';
+import { operatorAdminRepository as repo } from '../../db/operator-admin-repository.js';
+import type { AuditContext } from '../audit/index.js';
+import { auditContextForCaller } from '../auth/index.js';
+
+/** The verified principal of the request (from `@Caller()`): who, which session, which token version. */
+export interface CallerRef {
+  readonly operatorId: string;
+  readonly sessionId: string;
+  readonly authVersion: number;
+}
+
+/** The caller as the database says they are now, read under the locks of this transaction. */
+export interface Actor {
+  /** The canonical id of the operator row. */
+  readonly id: string;
+  readonly snapshot: PermissionSnapshot;
+  readonly audit: AuditContext;
+}
+
+const problem = (status: number, code: string, detail: string): ProblemException =>
+  new ProblemException(status, code, detail);
+
+/**
+ * The start of every management write (operators and permission sets), in this order (see
+ * `lockManagement` for the whole lock order): the management lock; the caller's operator row,
+ * session, `auth_version`, sets and items, read again under FOR SHARE locks. A caller whose session
+ * ended, whose `auth_version` moved, who is disabled, or who must change their password, is refused
+ * here, even if the guard let the request in a moment ago. `required` is held for all branches
+ * (both kinds of write are organization-level).
+ */
+export async function beginManagement(
+  tx: Transaction,
+  permissions: PermissionService,
+  caller: CallerRef,
+  required: PermissionKey,
+): Promise<Actor> {
+  await lockManagement(tx);
+  const snapshot = await permissions.loadForUpdateIn(tx, caller.operatorId, {
+    authVersion: caller.authVersion,
+    sessionId: caller.sessionId,
+  });
+  if (snapshot === undefined) {
+    throw problem(401, ProblemCodes.unauthenticated, 'Authentication required.');
+  }
+  if (snapshot.password.expired) {
+    throw problem(
+      403,
+      ProblemCodes.temporaryPasswordExpired,
+      'The temporary password has expired. Ask an administrator for a new one.',
+    );
+  }
+  if (snapshot.password.changeRequired) {
+    throw problem(403, ProblemCodes.passwordChangeRequired, 'Change your password to continue.');
+  }
+  if (!snapshot.has(required, null)) {
+    throw problem(403, ProblemCodes.forbidden, 'You do not have permission to do this.');
+  }
+  const app = await repo.sessionApp(tx, caller.sessionId);
+  if (app === undefined) {
+    throw problem(401, ProblemCodes.unauthenticated, 'Authentication required.');
+  }
+  return {
+    id: snapshot.operatorId,
+    snapshot,
+    audit: auditContextForCaller({ operatorId: snapshot.operatorId, app }),
+  };
+}

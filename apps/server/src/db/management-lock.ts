@@ -19,8 +19,13 @@ import type { Transaction } from './database.js';
  *   4. the sets about to be granted FOR SHARE (`loadSetsForGrantIn`), ordered by id
  *   5. branch rows FOR SHARE, ordered by id
  *   6. writes: assignments, sessions
- * (P1-18 replaces 3 to 5 by the permission-set row FOR UPDATE.) Login, refresh, sign-out and change
- * own password never take this lock. They take operator row and session row locks only, and none of
+ * A permission-set edit (P1-18) takes, instead of 3 to 5: the operator rows of everyone who holds
+ * the set, ordered by id (`loadTargetGrantsIn`), and only then the set row FOR UPDATE. Before that
+ * upgrade it can already hold the set FOR SHARE (through the caller or an earlier holder) while it
+ * waits for a later holder. That is safe ONLY because every FOR UPDATE on a set row is taken under
+ * this lock: a writer that locked a set FOR UPDATE without it could deadlock with an edit. A delete
+ * takes the set row FOR UPDATE only (a set in use is refused).
+ * Login, refresh, sign-out and change own password never take this lock. They take operator row and session row locks only, and none of
  * them waits for this lock while holding one, so they can wait for a management write (on the row
  * it holds) but never form a cycle with it. A deadlock between row locks is still possible in
  * theory (two writers upgrading the same share lock); PostgreSQL ends one of them with 40P01 and
