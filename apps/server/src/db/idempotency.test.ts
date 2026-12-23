@@ -320,6 +320,17 @@ describe('what may be stored', () => {
     expect(refuseToStore({ v: 'ok 😀' })).toBeUndefined();
     expect(refuseToStore({ v: 'a\\u0000b' })).toBeUndefined();
   });
+  it('skips only the credential-shape check for the named user text', () => {
+    const body = { name: 'Bearer Bob', code: 'MNL' };
+    expect(refuseToStore(body)).toBe('secret_value');
+    expect(refuseToStore(body, ['name'])).toBeUndefined();
+    expect(refuseToStore({ name: 'ok', note: 'Bearer Bob' }, ['name'])).toBe('secret_value');
+    expect(refuseToStore({ name: 'a\u0000b' }, ['name'])).toBe('not_storable');
+    expect(refuseToStore({ name: 'a\uD800b' }, ['name'])).toBe('not_storable');
+    expect(refuseToStore({ name: ['Bearer Bob'] }, ['name'])).toBe('secret_value');
+    expect(refuseToStore({ password: 'x' }, ['password' as 'name'])).toBe('secret_key');
+  });
+
   it('keyNamesSecret matches the audit rule words', () => {
     expect(keyNamesSecret('passwordHash')).toBe(true);
     expect(keyNamesSecret('hashtag')).toBe(false);

@@ -4,8 +4,9 @@ import type { Transaction } from './database.js';
 /**
  * The management lock: ONE transaction-level advisory lock that every write deciding who may do what
  * to whom takes FIRST, in its own transaction: operators (create, rename, disable, enable, reset a
- * password, revoke sessions, replace assignments) and, in P1-18, permission sets (create, edit,
- * delete). Two such writes therefore never run at the same time, so a check made under the lock
+ * password, revoke sessions, replace assignments), permission sets (P1-18: create, edit, delete) and
+ * the organization and its branches (P1-19: change the organization; create, rename and archive a
+ * branch). Two such writes therefore never run at the same time, so a check made under the lock
  * (the last active owner, "the caller holds what they grant", "the set is not in use") cannot be
  * made stale by another writer before the change is committed. Reads never take it.
  *
@@ -25,6 +26,13 @@ import type { Transaction } from './database.js';
  * waits for a later holder. That is safe ONLY because every FOR UPDATE on a set row is taken under
  * this lock: a writer that locked a set FOR UPDATE without it could deadlock with an edit. A delete
  * takes the set row FOR UPDATE only (a set in use is refused).
+ * The organization and branch writes (P1-19) take 0 (create and archive only), 1 and 2; changing the
+ * organization and creating or renaming a branch lock nothing below that but the row they write. An
+ * archive takes, instead of 3 to 5: the operator rows of everyone assigned to the branch FOR UPDATE
+ * (their sets FOR SHARE), ordered by operator id, and only then the branch row FOR UPDATE, so it
+ * waits for whoever holds that branch FOR SHARE; then it writes the branch, the operators and their
+ * sessions. Whatever later opens something in a branch locks the branch row FOR SHARE (see
+ * `BranchUsageRegistry`) and must not then wait for an operator row or for this lock.
  * Login, refresh, sign-out and change own password never take this lock. They take operator row and session row locks only, and none of
  * them waits for this lock while holding one, so they can wait for a management write (on the row
  * it holds) but never form a cycle with it. A deadlock between row locks is still possible in

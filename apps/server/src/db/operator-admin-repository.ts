@@ -139,6 +139,15 @@ export const operatorAdminRepository = {
     return res.rows;
   },
 
+  /** Everyone assigned to the branch, ordered by id (the order in which their rows are locked). */
+  async operatorIdsOfBranch(tx: Transaction, branchId: string): Promise<string[]> {
+    const res = await tx.db.execute<{ id: string }>(
+      sql`SELECT DISTINCT a.operator_id AS "id" FROM operator_assignments a
+          WHERE a.branch_id = ${branchId}::uuid ORDER BY a.operator_id`,
+    );
+    return res.rows.map((r) => r.id);
+  },
+
   /** Active operators other than `exceptId` that hold the Owner set for all branches. */
   async countActiveOwnersExcept(tx: Transaction, exceptId: string): Promise<number> {
     const res = await tx.db.execute<{ n: string }>(

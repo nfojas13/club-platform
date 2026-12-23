@@ -75,8 +75,9 @@ export class PermissionSnapshot {
   }
 
   /**
-   * For list filtering: `all` (every active branch, including later ones; an archived branch is
-   * listed only when a screen asks for archived data), or the branches that hold the key.
+   * For list filtering: `all` (every branch, archived and later ones included; the list applies the
+   * status filter of its contract, and none means all statuses), or the branches that hold the key,
+   * which are active ones only, since an assignment of an archived branch grants nothing.
    */
   branchesFor(key: PermissionKey): BranchScope {
     assertKnown(key);

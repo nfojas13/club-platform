@@ -333,9 +333,35 @@ export function valueLooksSecret(raw: string): boolean {
  * Why a response body must not be stored, or undefined when it may. Looks at every key and string
  * at every depth: secret-looking key names (see `keyNamesSecret`), credential-shaped values, and
  * strings that jsonb cannot hold (a real NUL character, a lone surrogate).
+ *
+ * `userText` names top-level fields that hold text a person typed and that is stored in the clear
+ * anyway, such as a branch name: it may look like anything, so the credential-shape check is
+ * skipped for those values only. Never name a field that could hold a secret.
  */
-export function refuseToStore(body: unknown): StoreRefusal | undefined {
-  return scan(body, 'plain', 0);
+/** The only fields that may be named as user-typed text. Widen it on purpose, never for a secret. */
+export type UserTextField = 'name' | 'displayName';
+
+export function refuseToStore(
+  body: unknown,
+  userText: readonly UserTextField[] = [],
+): StoreRefusal | undefined {
+  return scan(userText.length === 0 ? body : withoutUserText(body, userText), 'plain', 0);
+}
+
+/** Blanks the named top-level strings that jsonb can hold; anything else is scanned as it is. */
+function withoutUserText(body: unknown, userText: readonly string[]): unknown {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return body;
+  return Object.fromEntries(
+    Object.entries(body).map(([k, v]) => [
+      k,
+      userText.includes(k) &&
+      typeof v === 'string' &&
+      !v.includes('\u0000') &&
+      !LONE_SURROGATE.test(v)
+        ? ''
+        : v,
+    ]),
+  );
 }
 
 function scan(v: unknown, mode: KeyClass, depth: number): StoreRefusal | undefined {

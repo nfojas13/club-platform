@@ -282,6 +282,14 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Money and audit rows** are never updated or deleted: a correction is a new row.
 - **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
 
+### Organization and branches (P1-19, `src/modules/organization`)
+
+- Create and archive replay the first response; operators and permission sets still answer with the current row.
+- Writes follow the operators API: management lock, caller read again, audit in the same transaction. The currency is never written; whatever first stores it (P1-20) checks it with `isIsoCurrencyCode`.
+- A time zone must be spelled as in `pg_timezone_names` and be accepted by `isIanaTimeZone`.
+- **Archiving** keeps the assignments, raises `auth_version` of everyone assigned to the branch and ends the mobile sessions of those left without `mobile.use`. The audit entry lists everyone assigned to the branch, 40 per row. Lock order: management lock, caller, the assigned operators by id, the branch row.
+- **`branch_in_use`:** a module that owns sessions or shifts registers a check with `BranchUsageRegistry`, and whatever opens one must lock the branch row `FOR SHARE` and read `status = 'active'` in the same transaction.
+
 ### Permission sets (P1-18, `src/modules/operators/permission-sets.*`)
 
 - **Who may write.** `permission_sets.manage` for all branches. Create: every listed key held for all branches. Edit: every key of the RESULTING set held for all branches (so not even a rename of a stronger set); removing a key also needs the caller to cover every operator who holds the set (403 `owner_required` or `target_outranks_caller`). Delete: an unused set only; it needs no keys, because nobody is affected.
@@ -325,7 +333,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 1. **R1** Authentication, permission checks and DTO validation run before the idempotency lookup; the actor comes from the verified principal only.
 2. **R2** Idempotency is never the only guard on money: keys are purged after 24 hours, so use natural unique constraints and row locks as well.
 3. **R3** No provider call inside the operation. Create the intent row inside, call the provider afterwards (or through the outbox) with the intent id as the provider's own key. Webhooks de-duplicate on the provider's event id and do not use this helper.
-4. **R4** Never store a response that carries tokens, hashes, secrets, PINs, or card or wallet numbers. Login and refresh never use idempotency. Return redacted or id-only bodies. A temporary password is never stored.
+4. **R4** Never store a response that carries tokens, hashes, secrets, PINs, or card or wallet numbers. Login and refresh never use idempotency. Return redacted or id-only bodies. A temporary password is never stored. One exception to the shape check: `IdempotentResult.userText` names top-level fields that hold text a person typed (the branch name), which may look like a credential; key names, NUL and surrogates are still checked. The branch endpoints store the whole branch, so a replay returns the first response.
 5. **R5** The operation uses only the transaction it is given (no second transaction) and has no HTTP, queue or file effect: it can run again after a deadlock retry.
 6. **R6** Everything that changes the result is in the hash or the scope (branch, device context). Hash the parsed raw body and the query.
 7. **R7** Build the scope only with `idempotencyScope`.
@@ -493,7 +501,7 @@ Code: `apps/server/src/auth/permissions/`. The global `PermissionGuard` and the 
 - **Answers:** 401 (no sign-in, disabled operator, old `auth_version`, dead session), 403 `password_change_required` / `temporary_password_expired`, 403 (key missing everywhere; wins over 404), 404 (record missing, or in a branch where the key is not held: one identical body). The database is read on every request; there is no cache, so staleness is zero (a cache would need its own invalidation proof).
 - Rules for services and handlers:
   1. **P1-15's `PrincipalSource`** must verify the token signature, audience and expiry, and the session, on every request, and take identity only from the verified token. It never reads a header or an earlier middleware's property. The guard then checks operator status, `auth_version` and the session row. A `testOnly` source is refused when NODE_ENV is production.
-  2. **Scope every query.** On a resource route use `caller.branchId` (the stored branch of the target) in the predicate, never a branch id from the request. On a list use `branchesFor` (`all` means every _active_ branch; archived branches are listed only on request). Resolvers must read an immutable branch column.
+  2. **Scope every query.** On a resource route use `caller.branchId` (the stored branch of the target) in the predicate, never a branch id from the request. On a list use `branchesFor` (`all` means every branch, archived ones included, and the list applies the status filter of its contract; a list of ids holds active branches only). Resolvers must read an immutable branch column.
   3. **Any id sent in a body** (branch, parent, target operator) is authorised by the handler against the snapshot, with the same 404 rule; child lookups are constrained by the authorised parent (`WHERE parent_id = $authorised`).
   4. **Operator and permission-set management** re-loads the caller and the target inside the write transaction, under locks, with `PermissionService.loadForUpdateIn(tx, caller)` and `loadTargetGrantsIn(tx, target)` (never `loadIn`, which locks nothing), and runs the subset (`covers`), grant-escalation (`canGrantSet`, `canEditPermissionSet`), owner-required and last-owner checks there. The guard's earlier snapshot is not reused for a write.
   5. **Every key or scope change** goes through `packages/contracts` first.

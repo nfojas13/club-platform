@@ -29,14 +29,16 @@ const problem = (status: number, code: string, detail: string): ProblemException
  * `lockManagement` for the whole lock order): the management lock; the caller's operator row,
  * session, `auth_version`, sets and items, read again under FOR SHARE locks. A caller whose session
  * ended, whose `auth_version` moved, who is disabled, or who must change their password, is refused
- * here, even if the guard let the request in a moment ago. `required` is held for all branches
- * (both kinds of write are organization-level).
+ * here, even if the guard let the request in a moment ago. `required` is held for all branches, or,
+ * with a `branchId` (a branch-filtered write), for that branch; a caller who holds it only
+ * elsewhere gets the 404 of the guard.
  */
 export async function beginManagement(
   tx: Transaction,
   permissions: PermissionService,
   caller: CallerRef,
   required: PermissionKey,
+  branchId: string | null = null,
 ): Promise<Actor> {
   await lockManagement(tx);
   const snapshot = await permissions.loadForUpdateIn(tx, caller.operatorId, {
@@ -56,7 +58,10 @@ export async function beginManagement(
   if (snapshot.password.changeRequired) {
     throw problem(403, ProblemCodes.passwordChangeRequired, 'Change your password to continue.');
   }
-  if (!snapshot.has(required, null)) {
+  if (!snapshot.has(required, branchId)) {
+    if (branchId !== null && snapshot.holdsAnywhere(required)) {
+      throw problem(404, ProblemCodes.notFound, 'Not found.');
+    }
     throw problem(403, ProblemCodes.forbidden, 'You do not have permission to do this.');
   }
   const app = await repo.sessionApp(tx, caller.sessionId);

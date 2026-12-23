@@ -11,6 +11,7 @@ import {
   isIssuedScope,
   isValidIdempotencyKey,
   refuseToStore,
+  type UserTextField,
   sameHash,
 } from './idempotency-request.js';
 
@@ -56,6 +57,8 @@ export interface IdempotentResult {
   readonly status: number;
   /** `undefined` is stored as null. */
   readonly body?: JsonValue | undefined;
+  /** Top-level fields of `body` that hold user-typed text (see `refuseToStore`). */
+  readonly userText?: readonly UserTextField[];
 }
 
 export interface IdempotentOutcome {
@@ -233,7 +236,7 @@ export async function withIdempotency(
       if (!Number.isInteger(result.status) || result.status < 200 || result.status > 299) {
         throw new IdempotencyResponseError('bad_status');
       }
-      const refusal = refuseToStore(body);
+      const refusal = refuseToStore(body, result.userText);
       if (refusal !== undefined) throw new IdempotencyResponseError(refusal);
       const text = JSON.stringify(body);
       // jsonb text is longer than the JSON text (spaces after ':' and ','), and the CHECK counts it.
