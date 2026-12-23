@@ -1,5 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { OperatorsController, PermissionCatalogueController } from './operators.controller.js';
+import { PermissionSetsController } from './permission-sets.controller.js';
+import { PermissionSetsService } from './permission-sets.service.js';
 import {
   DEFAULT_TEMPORARY_PASSWORD_HOURS,
   OPERATORS_OPTIONS,
@@ -17,9 +19,10 @@ export class OperatorsModule {
   static register(options: Partial<OperatorsOptions> = {}): DynamicModule {
     return {
       module: OperatorsModule,
-      controllers: [OperatorsController, PermissionCatalogueController],
+      controllers: [OperatorsController, PermissionCatalogueController, PermissionSetsController],
       providers: [
         OperatorsService,
+        PermissionSetsService,
         {
           provide: OPERATORS_OPTIONS,
           useValue: {

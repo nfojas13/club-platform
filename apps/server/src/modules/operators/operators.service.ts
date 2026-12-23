@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import { PERMISSION_KEYS, type FieldProblem } from '@club/contracts';
+import { PERMISSION_KEYS, type FieldProblem, type PermissionKey } from '@club/contracts';
 import {
   canGrantSet,
   assignmentKey,
@@ -15,7 +15,6 @@ import {
   IdempotencyHasher,
   IdempotencyService,
   idempotencyScope,
-  lockManagement,
   type Transaction,
 } from '../../db/index.js';
 import {
@@ -23,19 +22,17 @@ import {
   type OperatorRow,
 } from '../../db/operator-admin-repository.js';
 import { PermissionService, type PermissionSnapshot } from '../../auth/permissions/index.js';
-import { AuditService, type AuditContext } from '../audit/index.js';
-import {
-  PasswordHasher,
-  QueueFullError,
-  RateLimitedError,
-  auditContextForCaller,
-} from '../auth/index.js';
+import { AuditService } from '../audit/index.js';
+import { PasswordHasher, QueueFullError, RateLimitedError } from '../auth/index.js';
 import { SessionService } from '../sessions/index.js';
 import { decodeCursor, encodeCursor, idCursor, offsetCursor, sessionCursor } from './cursor.js';
+import { beginManagement, type Actor, type CallerRef } from './management.js';
 import { OPERATOR_AUDIT_ACTIONS } from './operators.audit.js';
 import { OPERATORS_OPTIONS, type OperatorsOptions } from './operators.options.js';
 import { checkTemporaryPassword } from './temporary-password.js';
 import { DEFAULT_LIMIT } from './validation.js';
+
+export type { CallerRef };
 
 export interface AssignmentView {
   readonly id: string;
@@ -59,21 +56,6 @@ export interface Page<T> {
   readonly page: { readonly nextCursor?: string };
 }
 
-/** The verified principal of the request (from `@Caller()`): who, which session, which token version. */
-export interface CallerRef {
-  readonly operatorId: string;
-  readonly sessionId: string;
-  readonly authVersion: number;
-}
-
-/** The caller as the database says they are now, read under the locks of this transaction. */
-interface Actor {
-  /** The canonical id of the operator row. */
-  readonly id: string;
-  readonly snapshot: PermissionSnapshot;
-  readonly audit: AuditContext;
-}
-
 interface Target {
   readonly id: string;
   readonly status: string;
@@ -95,7 +77,7 @@ export interface IdempotentCall {
 /** Assignments per audit field: 20 x (36 + 1 + 36 + 1) characters stays under the 2000 of the field. */
 const AUDIT_GROUP = 20;
 
-export const OPERATORS_MANAGE = 'operators.manage';
+export const OPERATORS_MANAGE: PermissionKey = 'operators.manage';
 
 const problem = (status: number, code: string, detail: string): ProblemException =>
   new ProblemException(status, code, detail);
@@ -227,7 +209,7 @@ export class OperatorsService implements OnModuleInit {
     };
   }
 
-  /** The read-only view of permission sets; creating, editing and deleting them is P1-18. */
+  /** The read-only view of permission sets; the changes are in `PermissionSetsService`. */
   async listPermissionSets(query: { cursor?: string; limit?: number }) {
     const limit = query.limit ?? DEFAULT_LIMIT;
     const afterId = query.cursor === undefined ? undefined : decodeCursor(query.cursor, idCursor).i;
@@ -617,43 +599,8 @@ export class OperatorsService implements OnModuleInit {
 
   // ------------------------------------------------------------------ rules
 
-  /**
-   * The start of every write, in this order (see `lockManagement` for the whole lock order): the
-   * management lock; the caller's operator row, session, `auth_version`, sets and items, read again
-   * under FOR SHARE locks. A caller whose session ended, whose `auth_version` moved, who is
-   * disabled, or who must change their password, is refused here, even if the guard let the request
-   * in a moment ago. `operators.manage` is held for all branches (operators are organization-level).
-   */
-  private async begin(tx: Transaction, caller: CallerRef): Promise<Actor> {
-    await lockManagement(tx);
-    const snapshot = await this.permissions.loadForUpdateIn(tx, caller.operatorId, {
-      authVersion: caller.authVersion,
-      sessionId: caller.sessionId,
-    });
-    if (snapshot === undefined) {
-      throw problem(401, ProblemCodes.unauthenticated, 'Authentication required.');
-    }
-    if (snapshot.password.expired) {
-      throw problem(
-        403,
-        ProblemCodes.temporaryPasswordExpired,
-        'The temporary password has expired. Ask an administrator for a new one.',
-      );
-    }
-    if (snapshot.password.changeRequired) {
-      throw problem(403, ProblemCodes.passwordChangeRequired, 'Change your password to continue.');
-    }
-    if (!snapshot.has(OPERATORS_MANAGE, null)) {
-      throw problem(403, ProblemCodes.forbidden, 'You do not have permission to do this.');
-    }
-    const app = await repo.sessionApp(tx, caller.sessionId);
-    if (app === undefined)
-      throw problem(401, ProblemCodes.unauthenticated, 'Authentication required.');
-    return {
-      id: snapshot.operatorId,
-      snapshot,
-      audit: auditContextForCaller({ operatorId: snapshot.operatorId, app }),
-    };
+  private begin(tx: Transaction, caller: CallerRef): Promise<Actor> {
+    return beginManagement(tx, this.permissions, caller, OPERATORS_MANAGE);
   }
 
   /**

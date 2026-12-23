@@ -3,7 +3,7 @@ import type { Transaction } from './database.js';
 
 /**
  * The only SQL of the operators API (P1-17), and the only file that writes `operator_assignments`
- * (and, in P1-18, `permission_set_items`): a test fails when another file does. No method updates a
+ * and `permission_set_items`: a test fails when another file does. No method updates a
  * column the database does not allow the application role to change; `auth_version` and the
  * revocation of sessions on a disable or a password change are done by triggers (ADR 0018). Every
  * method takes the caller's transaction, and every writer holds the management lock (see
@@ -305,5 +305,87 @@ export const operatorAdminRepository = {
           ORDER BY s.created_at DESC, s.id DESC LIMIT ${query.limit}`,
     );
     return res.rows;
+  },
+
+  // ---------------------------------------------------------------- permission sets (P1-18)
+
+  /** One set with its keys, unlocked. Stable for a writer: sets change only under the management lock. */
+  async findSet(tx: Transaction, id: string): Promise<SetRow | undefined> {
+    const res = await tx.db.execute<SetRow>(
+      sql`SELECT s.id::text AS "id", s.name AS "name", s.system_key AS "systemKey", s.version AS "version",
+                 ARRAY(SELECT i.permission_key FROM permission_set_items i
+                       WHERE i.permission_set_id = s.id ORDER BY i.permission_key) AS "permissions"
+          FROM permission_sets s WHERE s.id = ${id}::uuid`,
+    );
+    return first(res.rows);
+  },
+
+  /** FOR UPDATE: waits for an ordinary writer that holds the set FOR SHARE (`loadForUpdateIn`). */
+  async lockSetForUpdate(tx: Transaction, id: string): Promise<void> {
+    await tx.db.execute(sql`SELECT id FROM permission_sets WHERE id = ${id}::uuid FOR UPDATE`);
+  },
+
+  /** Every assignment of the set (archived branches and disabled operators included), by operator. */
+  async assignmentsOfSet(tx: Transaction, setId: string): Promise<AssignmentRow[]> {
+    const res = await tx.db.execute<AssignmentRow>(
+      sql`SELECT a.id::text AS "id", a.operator_id::text AS "operatorId",
+                 a.permission_set_id::text AS "permissionSetId", a.branch_id::text AS "branchId"
+          FROM operator_assignments a WHERE a.permission_set_id = ${setId}::uuid
+          ORDER BY a.operator_id, a.id`,
+    );
+    return res.rows;
+  },
+
+  async setNameTaken(tx: Transaction, name: string, exceptId?: string): Promise<boolean> {
+    const except = exceptId === undefined ? sql`true` : sql`id <> ${exceptId}::uuid`;
+    const res = await tx.db.execute(
+      sql`SELECT 1 FROM permission_sets WHERE lower(name) = lower(${name}) AND ${except}`,
+    );
+    return res.rows.length > 0;
+  },
+
+  async insertSet(tx: Transaction, name: string): Promise<string> {
+    const res = await tx.db.execute<{ id: string }>(
+      sql`INSERT INTO permission_sets (id, name, version) VALUES (uuidv7(), ${name}, 1)
+          RETURNING id::text AS id`,
+    );
+    const id = first(res.rows)?.id;
+    if (id === undefined) throw new Error('The permission set was not inserted');
+    return id;
+  },
+
+  /** A change of the name or of the keys: the row gets a new version. */
+  async updateSet(tx: Transaction, id: string, name: string): Promise<void> {
+    await tx.db.execute(
+      sql`UPDATE permission_sets SET name = ${name}, version = version + 1 WHERE id = ${id}::uuid`,
+    );
+  },
+
+  async addSetItems(tx: Transaction, setId: string, keys: readonly string[]): Promise<void> {
+    if (keys.length === 0) return;
+    const rows = sql.join(
+      keys.map((key) => sql`(${setId}::uuid, ${key})`),
+      sql`, `,
+    );
+    await tx.db.execute(
+      sql`INSERT INTO permission_set_items (permission_set_id, permission_key) VALUES ${rows}`,
+    );
+  },
+
+  async removeSetItems(tx: Transaction, setId: string, keys: readonly string[]): Promise<void> {
+    if (keys.length === 0) return;
+    const list = sql.join(
+      keys.map((key) => sql`${key}`),
+      sql`, `,
+    );
+    await tx.db.execute(
+      sql`DELETE FROM permission_set_items
+          WHERE permission_set_id = ${setId}::uuid AND permission_key IN (${list})`,
+    );
+  },
+
+  /** Its items go with it (ON DELETE CASCADE); an assignment makes the database refuse. */
+  async deleteSet(tx: Transaction, id: string): Promise<void> {
+    await tx.db.execute(sql`DELETE FROM permission_sets WHERE id = ${id}::uuid`);
   },
 };

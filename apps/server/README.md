@@ -282,6 +282,14 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Money and audit rows** are never updated or deleted: a correction is a new row.
 - **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
 
+### Permission sets (P1-18, `src/modules/operators/permission-sets.*`)
+
+- **Who may write.** `permission_sets.manage` for all branches. Create: every listed key held for all branches. Edit: every key of the RESULTING set held for all branches (so not even a rename of a stronger set); removing a key also needs the caller to cover every operator who holds the set (403 `owner_required` or `target_outranks_caller`). Delete: an unused set only; it needs no keys, because nobody is affected.
+- **Organization-level keys** cannot be added to a set that is assigned to one branch, archived branches included (400 `validation_failed` at `/permissions`).
+- **Holders.** A change of the keys raises `auth_version` of every holder, the caller included (their next request answers 401; the client refreshes). A holder left without `mobile.use` loses their mobile sessions (`permission_revoked`). A rename changes neither.
+- **Audit.** `permission_set.created`, `.updated`, `.deleted`; lists of keys are split over several rows of at most 40 keys that share a `changeId` (`part` of `partCount`).
+- **Idempotency** (create only): the stored response is the id; a replay answers with the set as it is now, and 404 if it has been deleted since.
+
 ### Sessions and refresh tokens (P1-15, `src/modules/sessions`)
 
 - **One family per sign-in.** `operator_sessions.id` is the family id and the JWT `sid`. Only `SessionService.createFamily` makes one; login calls it inside its own transaction. Tokens are 256 random bits (43 base64url characters); the database holds only the SHA-256 (hex) of the token text. The lookup is by that hash, which is indexed and comes from a 256-bit secret, so timing reveals nothing an attacker can use.
