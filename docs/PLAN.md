@@ -158,11 +158,11 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-12, P1-16 |
 - [x] Racing an assignment or removal against a set edit gives the result of one of the two serial orders
 
 #### P1-19 Organization and branches API
-Owner: backend-builder | Rules: 10, 11 | High-risk: no | Depends on: P1-12, P1-16 | Status: approved
-- [ ] Only valid IANA time zones and ISO currency codes are accepted
-- [ ] Changing the currency is refused once a hook reports that money records exist
-- [ ] Operators see only their branches
-- [ ] Branches are archived, never deleted; changes are audited
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-12, P1-16 | Status: approved
+- [x] Only valid IANA time zones are accepted (currency codes are checked at setup, see P1-20)
+- [x] The currency can never be changed through the API (ADR 0017)
+- [x] Operators see only their branches
+- [x] Branches are archived, never deleted; changes are audited
 
 #### P1-20 First-run setup and demo seed
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-19 | Status: approved
@@ -170,6 +170,7 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-19
 - [ ] The command refuses to run if an owner exists
 - [ ] `pnpm db:seed` creates demo branches, presets and operators, and may be run twice
 - [ ] The seed refuses to run in production mode
+- [ ] Setup accepts only a currency from a fixed list of supported ISO 4217 codes (the human picks the list) and says the choice is permanent
 
 #### P1-21 WebSocket gateway
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16 | Status: approved
@@ -291,4 +292,7 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] A device name with a double space or hidden character does not make login fail with a server error (before any mobile app ships)
 - [ ] An operator display name the database would reject is cleaned or refused with a validation error on create and rename, never a server error
 - [ ] Emptying, renaming or deleting a permission set requires holding its current permissions, even when nobody is assigned to it
+- [ ] `GET /auth/me`, which is in the contract, is built
+- [ ] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
+- [ ] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
 
