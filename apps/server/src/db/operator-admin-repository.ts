@@ -181,6 +181,43 @@ export const operatorAdminRepository = {
     return id;
   },
 
+  /** The first owner (server command): the person chose the password, so it is not temporary. */
+  async insertFirstOwner(
+    tx: Transaction,
+    row: {
+      readonly username: string;
+      readonly displayName: string;
+      readonly passwordHash: string;
+    },
+  ): Promise<string> {
+    const res = await tx.db.execute<{ id: string }>(
+      sql`INSERT INTO operators (id, username, display_name, password_hash, must_change_password)
+          VALUES (uuidv7(), ${row.username}, ${row.displayName}, ${row.passwordHash}, false)
+          RETURNING id::text AS id`,
+    );
+    const id = first(res.rows)?.id;
+    if (id === undefined) throw new Error('The operator was not inserted');
+    return id;
+  },
+
+  /** True when anyone holds the Owner set, disabled operators included. */
+  async ownerExists(tx: Transaction): Promise<boolean> {
+    const res = await tx.db.execute(
+      sql`SELECT 1 FROM operator_assignments a JOIN permission_sets s ON s.id = a.permission_set_id
+          WHERE s.system_key = 'owner' LIMIT 1`,
+    );
+    return res.rows.length > 0;
+  },
+
+  async ownerSetId(tx: Transaction): Promise<string> {
+    const res = await tx.db.execute<{ id: string }>(
+      sql`SELECT id::text AS id FROM permission_sets WHERE system_key = 'owner'`,
+    );
+    const id = first(res.rows)?.id;
+    if (id === undefined) throw new Error('The Owner permission set is missing');
+    return id;
+  },
+
   async rename(tx: Transaction, id: string, displayName: string): Promise<void> {
     await tx.db.execute(
       sql`UPDATE operators SET display_name = ${displayName}, version = version + 1 WHERE id = ${id}::uuid`,

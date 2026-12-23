@@ -16,6 +16,8 @@
     "db:bootstrap-roles": "turbo run build --filter=@club/server && pnpm --filter @club/server db:bootstrap-roles",
     "db:migrate": "turbo run build --filter=@club/server && pnpm --filter @club/server db:migrate",
     "db:check": "turbo run build --filter=@club/server && pnpm --filter @club/server db:check",
+    "db:create-owner": "turbo run build --filter=@club/server && node --env-file-if-exists=.env apps/server/dist/setup/create-owner.main.js",
+    "db:seed": "turbo run build --filter=@club/server && node --env-file-if-exists=.env apps/server/dist/setup/seed.main.js",
     "test:integration": "turbo run build --filter=@club/server^... && pnpm --filter @club/server test:integration",
     "stack:up": "docker compose --env-file .env --env-file .env.admin up -d --wait",
     "stack:down": "docker compose --env-file .env --env-file .env.admin down"

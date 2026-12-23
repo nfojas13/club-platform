@@ -45,6 +45,25 @@ const flag = (name: string) =>
     'true',
   );
 
+/** The Argon2id cost; also read alone by the server commands that set a password. */
+const argon2Shape = {
+  AUTH_ARGON2_MEMORY_KIB: optional(
+    integer(19_456, 1_048_576, 'must be a whole number from 19456 to 1048576'),
+    '65536',
+  ),
+  AUTH_ARGON2_TIME_COST: optional(integer(2, 10, 'must be a whole number from 2 to 10'), '3'),
+  AUTH_ARGON2_PARALLELISM: optional(integer(1, 8, 'must be a whole number from 1 to 8'), '1'),
+};
+
+export function loadArgon2Params(env: Readonly<Record<string, string | undefined>>): Argon2Params {
+  const v = parseEnv(z.object(argon2Shape), env);
+  return {
+    memoryKib: v.AUTH_ARGON2_MEMORY_KIB,
+    timeCost: v.AUTH_ARGON2_TIME_COST,
+    parallelism: v.AUTH_ARGON2_PARALLELISM,
+  };
+}
+
 const envSchema = z.object({
   NODE_ENV: optional(z.enum(['development', 'test', 'production']), 'development'),
   // Where the client address comes from; see trust-proxy.ts. Unset is refused in production.
@@ -101,12 +120,7 @@ const envSchema = z.object({
     '5',
   ),
 
-  AUTH_ARGON2_MEMORY_KIB: optional(
-    integer(19_456, 1_048_576, 'must be a whole number from 19456 to 1048576'),
-    '65536',
-  ),
-  AUTH_ARGON2_TIME_COST: optional(integer(2, 10, 'must be a whole number from 2 to 10'), '3'),
-  AUTH_ARGON2_PARALLELISM: optional(integer(1, 8, 'must be a whole number from 1 to 8'), '1'),
+  ...argon2Shape,
   // Argon2id runs at once, and callers allowed to wait for a turn. libuv has 4 threads by default.
   AUTH_HASH_CONCURRENCY: optional(integer(1, 16, 'must be a whole number from 1 to 16'), '2'),
   AUTH_HASH_QUEUE_MAX: optional(integer(0, 1000, 'must be a whole number from 0 to 1000'), '32'),

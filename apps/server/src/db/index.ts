@@ -46,4 +46,5 @@ export {
   type AssignmentRecord,
   type OperatorAccessRecord,
 } from './permission-repository.js';
+export { assertDatabaseReady } from './assert-ready.js';
 export { lockManagement, MANAGEMENT_LOCK_NAME } from './management-lock.js';
