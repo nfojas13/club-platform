@@ -5,6 +5,8 @@ export type * from '@club/contracts';
 export { PERMISSION_KEYS } from '@club/contracts';
 
 export { can, type PermissionScope } from './permissions.js';
+export { canOpenScreen, type ScreenId } from './screens.js';
+export { selectBranch, selectableBranches } from './branches.js';
 export { CURRENCIES, formatMoney, type FormatMoneyOptions } from './money.js';
 export {
   DEFAULT_TIME_ZONE,
@@ -26,5 +28,5 @@ export {
   type Resources,
 } from './i18n/index.js';
 
-// Still imported by the apps/manager-web placeholder; remove both together.
+// Left from the package scaffold: only index.test.ts uses it.
 export const PACKAGE_NAME = '@club/ui-shared';

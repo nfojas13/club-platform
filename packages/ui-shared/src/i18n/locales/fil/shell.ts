@@ -17,4 +17,18 @@ export const shell: typeof english = {
   themeLight: 'Maliwanag',
   themeDark: 'Madilim',
   themeSystem: 'Sundin ang setting ng device',
+  home: 'Home',
+  closeMenu: 'Isara ang menu',
+  skipToContent: 'Lumaktaw sa nilalaman',
+  settings: 'Mga setting ng display',
+  noBranch: 'Walang branch',
+  signedOutTitle: 'Naka-sign out ka',
+  signedOutBody: 'Hindi pa available ang pag-sign in sa bersyong ito.',
+  sampleProfile:
+    'Sample na profile para sa development. Walang data mula sa server ang ipinapakita.',
+  homeBody: 'Pumili ng seksyon mula sa menu.',
+  comingSoon: 'Hindi pa nagagawa ang screen na ito.',
+  noPermissionTitle: 'Walang access',
+  errorTitle: 'Nagkaproblema',
+  offlineTitle: 'Walang koneksyon',
 };

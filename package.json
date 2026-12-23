@@ -7,6 +7,7 @@
     "node": ">=26.15.1 <27"
   },
   "scripts": {
+    "dev": "turbo run build --filter=@club/server... --filter=@club/manager-web^... && pnpm --parallel --filter @club/server --filter @club/manager-web run \"/^(dev|start:api|start:worker)$/\"",
     "build": "turbo run build",
     "lint": "turbo run lint && eslint --max-warnings 0 eslint.config.mjs",
     "typecheck": "turbo run typecheck",
