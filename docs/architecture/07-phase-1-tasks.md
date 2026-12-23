@@ -236,11 +236,11 @@ Owner: web-builder | Rules: 11 | High-risk: yes | Depends on: P1-05 | Status: ap
 
 #### P1-24 Manager web shell
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
-- [ ] Navigation, light and dark themes, language switch and branch switcher work at phone, tablet and desktop widths
-- [ ] Loading, empty, error, offline and no-permission states exist as shared components
-- [ ] Keyboard focus and labels pass an automated accessibility check
-- [ ] Installable as a PWA; API responses are not cached by the service worker
-- [ ] The web app is served from the same origin as the server, with a proxy in development, and `AUTH_ALLOWED_ORIGINS` lists it
+- [x] Navigation, light and dark themes, language switch and branch switcher work at phone, tablet and desktop widths
+- [x] Loading, empty, error, offline and no-permission states exist as shared components
+- [x] Keyboard focus and labels pass an automated accessibility check
+- [x] Installable as a PWA; API responses are not cached by the service worker
+- [x] The web app is served from the same origin as the server, with a proxy in development, and `AUTH_ALLOWED_ORIGINS` lists it (in development; production serving is in P1-35)
 
 #### P1-25 Web login and session handling
 Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | Status: approved
@@ -326,6 +326,8 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] Known problems are listed; contract drift is checked
 - [ ] The human has seen the demo and approved it
 - [ ] The install guide says how to mark a server as production and how to recover a lost owner account
+- [ ] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
+- [ ] The web app tells an operator when a new version is ready and offers to reload
 
 #### P1-36 Scheduled purge jobs
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
