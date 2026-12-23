@@ -1,0 +1,8 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // acceptance.build.test.ts reads .env.example, so a change there must rerun the tests.
+    "test": { "inputs": ["$TURBO_DEFAULT$", "../../.env.example"] }
+  }
+}
