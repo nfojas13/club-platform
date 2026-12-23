@@ -127,10 +127,10 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-11 | Status
 
 #### P1-15 Refresh tokens and session management
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-14 | Status: approved
-- [ ] Refresh tokens are stored hashed and rotated on each use
-- [ ] Reusing an old token revokes the whole family, except for a short, tested allowance for a lost response
-- [ ] On web the token is an HttpOnly, Secure, SameSite cookie and the refresh endpoint checks the origin
-- [ ] Logout, remote sign-out, password change and disabling take effect on the next request
+- [x] Refresh tokens are stored hashed and rotated on each use
+- [x] Reusing an old token revokes the whole family, except for a short, tested allowance for a lost response
+- [x] On web the token is an HttpOnly, Secure, SameSite cookie and the refresh endpoint checks the origin
+- [x] Logout, remote sign-out, password change and disabling take effect on the next request (accepted for now: a sign-out sent after the access token expired leaves the server session alive; see P1-23 and P1-25)
 
 #### P1-16 Permission guard and branch scope
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15 | Status: approved
@@ -191,6 +191,7 @@ Owner: web-builder | Rules: 11 | High-risk: yes | Depends on: P1-05 | Status: ap
 - [ ] Several simultaneous 401 responses cause one refresh
 - [ ] Network retries of a POST reuse the same idempotency key
 - [ ] WebSocket reconnects with backoff and tells the app to refetch
+- [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
 
 #### P1-24 Manager web shell
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
@@ -205,6 +206,7 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | S
 - [ ] No token is ever stored in localStorage or sessionStorage
 - [ ] A page reload keeps the user signed in; a revoked session returns to login
 - [ ] The operator can see and end their own sessions
+- [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
 
 #### P1-26 Operators screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
@@ -278,4 +280,5 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14
 - [ ] Rows past their retention period are removed and newer rows stay
 - [ ] A purge that fails, or has not succeeded for 25 hours, raises an alert
 - [ ] Done before any production deployment (idempotency rows hold a password fingerprint until purged)
+- [ ] Retired refresh tokens and ended sessions are purged (needs a migration and a session guard change)
 
