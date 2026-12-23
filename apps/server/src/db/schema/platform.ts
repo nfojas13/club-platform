@@ -67,15 +67,40 @@ export const outboxDeliveries = pgTable(
     status: text('status').notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    // Migration 0006: the lease of the worker that is delivering, the reason of the last failure.
+    leaseToken: uuid('lease_token'),
+    leasedUntil: timestamp('leased_until', { withTimezone: true }),
+    lastError: text('last_error'),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
   },
   (t) => [
     primaryKey({ name: 'outbox_deliveries_pkey', columns: [t.eventId, t.consumer] }),
     check('outbox_deliveries_consumer_check', matches(t.consumer, '^[a-z][a-z0-9_.-]{0,63}$')),
     check('outbox_deliveries_status_check', sql`${t.status} IN ('pending', 'delivered', 'failed')`),
     check('outbox_deliveries_attempts_check', sql`${t.attempts} >= 0`),
+    check(
+      'outbox_deliveries_lease_check',
+      sql`(${t.leaseToken} IS NULL) = (${t.leasedUntil} IS NULL)`,
+    ),
+    check('outbox_deliveries_last_error_check', sql`char_length(${t.lastError}) <= 300`),
+    check(
+      'outbox_deliveries_lease_state_check',
+      sql`${t.status} = 'pending' OR ${t.leaseToken} IS NULL`,
+    ),
+    check(
+      'outbox_deliveries_delivered_check',
+      sql`${t.status} <> 'delivered' OR ${t.deliveredAt} IS NOT NULL`,
+    ),
     index('outbox_deliveries_due_idx')
       .on(t.consumer, t.nextAttemptAt)
       .where(sql`${t.status} = 'pending'`),
+    index('outbox_deliveries_leased_idx')
+      .on(t.consumer, t.leasedUntil)
+      .where(sql`${t.status} = 'pending' AND ${t.leasedUntil} IS NOT NULL`),
+    index('outbox_deliveries_failed_idx')
+      .on(t.failedAt.desc(), t.eventId, t.consumer)
+      .where(sql`${t.status} = 'failed'`),
   ],
 );
 

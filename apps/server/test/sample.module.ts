@@ -1,6 +1,8 @@
+// Test-only. Its routes are public on purpose: the guard is covered by access-probe.module.ts.
 // Test-only. Not part of the build (tsconfig.build.json compiles src only) and never imported by src.
 import { Body, Controller, Get, Module, Post } from '@nestjs/common';
 import { z } from 'zod';
+import { Public } from '../src/auth/permissions/index.js';
 import { ProblemException } from '../src/common/errors/problem.js';
 import { ZodValidationPipe } from '../src/common/validation/zod-validation.pipe.js';
 
@@ -18,16 +20,19 @@ const createThing = z.strictObject({
 @Controller('test-only')
 class SampleController {
   @Post('things')
+  @Public()
   create(@Body(new ZodValidationPipe(createThing)) body: z.output<typeof createThing>) {
     return body;
   }
 
   @Get('boom')
+  @Public()
   boom(): never {
     throw new Error('exploded: postgres://app:http-secret@db:5432/club at C:\\internal\\path.ts');
   }
 
   @Get('denied')
+  @Public()
   denied(): never {
     throw new ProblemException(403, 'forbidden', 'You may not do this.');
   }

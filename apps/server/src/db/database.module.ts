@@ -12,6 +12,8 @@ import { APP_CONFIG, LOGGER } from '../common/tokens.js';
 import { HealthModule, HealthService } from '../modules/health/index.js';
 import { defaultMigrationsDir } from './constants.js';
 import { Database, queryableOf } from './database.js';
+import { IdempotencyService } from './idempotency.js';
+import { IdempotencyHasher } from './idempotency-request.js';
 import { DatabaseStartupError, MigrationError } from './errors.js';
 import { loadMigrationFiles } from './migrations/files.js';
 import { assertReadyForService } from './startup-check.js';
@@ -64,6 +66,9 @@ export class DatabaseModule {
   static register(options: DatabaseModuleOptions = {}): DynamicModule {
     return {
       module: DatabaseModule,
+      // Global: every feature module injects `Database` without importing this module again, which
+      // would make a second pool.
+      global: true,
       imports: [HealthModule],
       providers: [
         {
@@ -73,8 +78,15 @@ export class DatabaseModule {
         },
         { provide: MIGRATIONS_DIR, useValue: options.migrationsDir ?? defaultMigrationsDir() },
         DatabaseLifecycle,
+        IdempotencyService,
+        {
+          provide: IdempotencyHasher,
+          useFactory: (config: AppConfig) =>
+            IdempotencyHasher.fromConfig(config.idempotencyHmacKey),
+          inject: [APP_CONFIG],
+        },
       ],
-      exports: [Database],
+      exports: [Database, IdempotencyService, IdempotencyHasher],
     };
   }
 }

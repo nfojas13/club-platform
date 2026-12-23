@@ -1,16 +1,13 @@
 import { Module, type DynamicModule, type Provider, type Type } from '@nestjs/common';
-import { OperatorAuthGuard } from './operator-auth.guard.js';
 import { normalizeOrigin } from './refresh-cookie.js';
 import { SessionService } from './session.service.js';
 import { SessionsController } from './sessions.controller.js';
 import {
   ACCESS_TOKEN_ISSUER,
-  ACCESS_TOKEN_VERIFIER,
   DEFAULT_SESSION_SETTINGS,
   SESSION_AUDIT,
   SESSION_SETTINGS,
   type AccessTokenIssuer,
-  type AccessTokenVerifier,
   type SessionAuditPort,
   MAX_GRACE_SECONDS,
   type SessionSettings,
@@ -19,9 +16,8 @@ import {
 
 export interface SessionsModuleOptions {
   readonly settings?: SessionSettingsInput;
-  /** P1-14 provides the signer and verifier, P1-11 the audit service. */
+  /** The auth module provides the signer (P1-14) and the audit adapter (P1-11). */
   readonly issuer: Type<AccessTokenIssuer> | AccessTokenIssuer;
-  readonly verifier: Type<AccessTokenVerifier> | AccessTokenVerifier;
   readonly audit: Type<SessionAuditPort> | SessionAuditPort;
   /** Modules that provide what the ports need. `Database` comes from `DatabaseModule`. */
   readonly imports?: readonly (Type | DynamicModule)[];
@@ -44,7 +40,6 @@ export function resolveSettings(partial: SessionSettingsInput = {}): SessionSett
   whole('graceSeconds.manager_web', s.graceSeconds.manager_web, 0, MAX_GRACE_SECONDS);
   whole('graceSeconds.manager_mobile', s.graceSeconds.manager_mobile, 0, MAX_GRACE_SECONDS);
   whole('minRotationSeconds', s.minRotationSeconds, 0, 3600);
-  whole('authCacheMs', s.authCacheMs, 0, 5000);
   if (s.idleSeconds > s.absoluteSeconds) {
     throw new Error('session setting idleSeconds must not exceed absoluteSeconds');
   }
@@ -67,13 +62,11 @@ export class SessionsModule {
       controllers: [SessionsController],
       providers: [
         SessionService,
-        OperatorAuthGuard,
         { provide: SESSION_SETTINGS, useValue: settings },
         provide(ACCESS_TOKEN_ISSUER, options.issuer),
-        provide(ACCESS_TOKEN_VERIFIER, options.verifier),
         provide(SESSION_AUDIT, options.audit),
       ],
-      exports: [SessionService, OperatorAuthGuard, ACCESS_TOKEN_VERIFIER],
+      exports: [SessionService],
     };
   }
 }

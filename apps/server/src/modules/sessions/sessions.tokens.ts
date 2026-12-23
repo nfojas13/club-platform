@@ -2,12 +2,11 @@ import type { Transaction } from '../../db/index.js';
 import type { SessionApp } from '../../db/session-repository.js';
 
 /**
- * Ports that P1-14 (login, token signing) and P1-11 (audit) implement. They are small on purpose:
+ * Ports that the auth module implements (token signing, P1-14; audit, P1-11). They are small on purpose:
  * this module owns the session family and the refresh token, and nothing else.
  */
 
 export const ACCESS_TOKEN_ISSUER = Symbol('ACCESS_TOKEN_ISSUER');
-export const ACCESS_TOKEN_VERIFIER = Symbol('ACCESS_TOKEN_VERIFIER');
 export const SESSION_AUDIT = Symbol('SESSION_AUDIT');
 export const SESSION_SETTINGS = Symbol('SESSION_SETTINGS');
 
@@ -18,6 +17,8 @@ export interface AccessTokenSubject {
   /** The operator's `auth_version` now. A password change makes older tokens fail. */
   readonly authVersion: number;
   readonly app: SessionApp;
+  /** True while the operator must change the password: the token then carries the scope hint. */
+  readonly passwordChangeOnly: boolean;
 }
 
 export interface IssuedAccessToken {
@@ -27,18 +28,6 @@ export interface IssuedAccessToken {
 
 export interface AccessTokenIssuer {
   issue(subject: AccessTokenSubject): Promise<IssuedAccessToken>;
-}
-
-/** The claims of a token whose signature, algorithm, issuer, audience and expiry were verified. */
-export interface AccessClaims {
-  readonly sessionId: string;
-  readonly operatorId: string;
-  readonly authVersion: number;
-}
-
-export interface AccessTokenVerifier {
-  /** Undefined for any token that is not valid. Never throws for bad input. */
-  verify(token: string): Promise<AccessClaims | undefined>;
 }
 
 export type SessionAuditAction =
@@ -83,11 +72,6 @@ export interface SessionSettings {
    * exempt (each retired token can be graced once anyway). Bounds the growth of the retired table.
    */
   readonly minRotationSeconds: number;
-  /**
-   * How long the per-request session check may be served from memory in this process. Default 0
-   * (every request reads the database). At most 5000, the staleness the contract allows.
-   */
-  readonly authCacheMs: number;
   /** Exact origins (https://host[:port]) that may call the cookie routes. */
   readonly allowedOrigins: readonly string[];
 }
@@ -103,6 +87,5 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   absoluteSeconds: 30 * 24 * 3600,
   graceSeconds: { manager_web: 5, manager_mobile: 10 },
   minRotationSeconds: 5,
-  authCacheMs: 0,
   allowedOrigins: [],
 };

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Module, type DynamicModule } from '@nestjs/common';
+import { Injectable, type DynamicModule } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Request } from 'express';
+import type { AuthenticatedPrincipal, PrincipalSource } from '../../src/auth/permissions/index.js';
 import { sql } from 'drizzle-orm';
 import type { Client } from 'pg';
 import { createApiApp } from '../../src/bootstrap/run.js';
@@ -12,10 +14,8 @@ import {
   SESSION_SETTINGS,
   SessionService,
   SessionsModule,
-  type AccessClaims,
   type AccessTokenIssuer,
   type AccessTokenSubject,
-  type AccessTokenVerifier,
   type IssuedAccessToken,
   type SessionAuditEntry,
   type SessionAuditPort,
@@ -31,7 +31,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** A stand-in for P1-14's signer: `sid.operator.authVersion`. Expiry is not modelled. */
 @Injectable()
-export class FakeTokens implements AccessTokenIssuer, AccessTokenVerifier {
+export class FakeTokens implements AccessTokenIssuer {
   readonly issued: AccessTokenSubject[] = [];
   failNext = false;
 
@@ -46,13 +46,23 @@ export class FakeTokens implements AccessTokenIssuer, AccessTokenVerifier {
       expiresAt: new Date(Date.now() + 15 * 60_000),
     });
   }
+}
 
-  verify(token: string): Promise<AccessClaims | undefined> {
-    const [sid, op, version, extra] = token.split('.');
+/**
+ * Reads the stand-in token of `FakeTokens`. Only the identity comes from it; the REAL permission
+ * guard (P1-16) then checks the session, the operator and `auth_version` in the database, as in
+ * production. Test-only: the production start-up refuses it.
+ */
+@Injectable()
+export class FakePrincipalSource implements PrincipalSource {
+  principalOf(request: Request): Promise<AuthenticatedPrincipal | undefined> {
+    const header = request.headers.authorization;
+    const token = typeof header === 'string' ? /^Bearer (\S+)$/.exec(header)?.[1] : undefined;
+    const [sid, op, version, extra] = (token ?? '').split('.');
+    const authVersion = Number(version);
     if (extra !== undefined || !UUID.test(sid ?? '') || !UUID.test(op ?? '')) {
       return Promise.resolve(undefined);
     }
-    const authVersion = Number(version);
     if (!Number.isInteger(authVersion)) return Promise.resolve(undefined);
     return Promise.resolve({ sessionId: sid as string, operatorId: op as string, authVersion });
   }
@@ -98,20 +108,21 @@ export class Harness {
     const tokens = new FakeTokens();
     const audit = new SqlAudit();
     const database = DatabaseModule.register({ migrationsDir: defaultMigrationsDir() });
-    // The real wiring makes DatabaseModule global (P1-11); here a wrapper does the same.
-    @Module({ imports: [database], exports: [database] })
-    class DatabaseForTests {}
     const config = testConfig({ DATABASE_URL: sandbox.appUrl() });
-    const app = await createApiApp(config, logger, [
-      { module: DatabaseForTests, global: true },
-      SessionsModule.register({
-        settings: { allowedOrigins: [ORIGIN], minRotationSeconds: 0, ...settings },
-        issuer: tokens,
-        verifier: tokens,
-        audit,
-      }),
-      ...extraModules,
-    ]);
+    const app = await createApiApp(
+      config,
+      logger,
+      [
+        database,
+        SessionsModule.register({
+          settings: { allowedOrigins: [ORIGIN], minRotationSeconds: 0, ...settings },
+          issuer: tokens,
+          audit,
+        }),
+        ...extraModules,
+      ],
+      { principalSource: FakePrincipalSource },
+    );
     await app.listen(0, '127.0.0.1');
     return new Harness(
       app,
@@ -285,6 +296,7 @@ export async function createFamily(
       operatorId,
       app,
       ...(deviceLabel === undefined ? {} : { deviceLabel }),
+      maxLiveSessions: 1000,
     }),
   );
   return {

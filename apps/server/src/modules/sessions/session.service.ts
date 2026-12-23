@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Logger } from 'pino';
 import { notFound } from '../../common/errors/problem.js';
 import { LOGGER } from '../../common/tokens.js';
+import { uuidv7 } from '../../common/uuid7.js';
 import { Database, type Transaction } from '../../db/index.js';
 import {
   sessionRepository,
@@ -17,7 +17,6 @@ import {
   ACCESS_TOKEN_ISSUER,
   SESSION_AUDIT,
   SESSION_SETTINGS,
-  type AccessClaims,
   type AccessTokenIssuer,
   type AccessTokenSubject,
   type IssuedAccessToken,
@@ -25,12 +24,14 @@ import {
   type SessionSettings,
 } from './sessions.tokens.js';
 
-export interface AuthenticatedOperator {
+/**
+ * The signed-in operator and session of a request. The permission guard (P1-16) has already
+ * checked, in the database, that the session is live, the operator is active and `auth_version`
+ * matches; this module only acts on it.
+ */
+export interface SessionPrincipal {
   readonly operatorId: string;
   readonly sessionId: string;
-  readonly app: SessionApp;
-  readonly authVersion: number;
-  readonly mustChangePassword: boolean;
 }
 
 export interface RefreshedTokens {
@@ -90,32 +91,28 @@ export interface OwnSessionPage {
   readonly page: { readonly nextCursor?: string };
 }
 
+interface RevokedFamily {
+  readonly sessionId: string;
+  readonly operatorId: string;
+  readonly app: SessionApp;
+}
+
 type Attempt =
   | RefreshedTokens
-  /** `sessionId` names a family this attempt revoked (its cache entry must go). */
-  | (InvalidToken & { readonly sessionId?: string })
+  /** `revokedFamily` is set when this attempt revoked the family for reuse (to be audited). */
+  | (InvalidToken & { readonly revokedFamily?: RevokedFamily })
   | RotatedTooSoon
   /** The presented token was replaced earlier: the second step decides grace or reuse. */
   | { readonly kind: 'retired'; readonly sessionId: string };
 
 const INVALID: InvalidToken = { kind: 'invalid', reuse: false };
-const MAX_CACHE_ENTRIES = 10_000;
 const MAX_TRACKED_FAMILIES = 10_000;
 /** One family accepting this many graces is not a lost response any more: alert. */
 const GRACE_ALERT_THRESHOLD = 3;
 
-interface CacheEntry {
-  readonly authVersion: number;
-  readonly operatorId: string;
-  readonly value: AuthenticatedOperator;
-  readonly until: number;
-}
-
 @Injectable()
 export class SessionService {
-  readonly #cache = new Map<string, CacheEntry>();
   readonly #graceUses = new Map<string, number>();
-  readonly #now: () => number = Date.now;
 
   constructor(
     @Inject(Database) private readonly database: Database,
@@ -130,14 +127,26 @@ export class SessionService {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Login (P1-14) calls this inside its own transaction, after the password is verified, and
-   * audits `operator.login_succeeded` there. It is the only place that makes a family.
+   * Login (P1-14) calls this inside its own transaction, after the password is verified and the
+   * operator row is locked, and audits `operator.login_succeeded` there. It is the only place that
+   * makes a family, and it enforces the cap on live sessions.
    */
   async createFamily(
     tx: Transaction,
-    input: { operatorId: string; app: SessionApp; deviceLabel?: string | null },
+    input: {
+      operatorId: string;
+      app: SessionApp;
+      deviceLabel?: string | null;
+      /** At most this many live sessions stay (the new one included); the oldest end (`session_limit`). */
+      maxLiveSessions: number;
+    },
   ): Promise<NewFamily> {
-    const sessionId = randomUUID();
+    // The caller holds the operator row lock, so two logins cannot race past the cap.
+    await sessionRepository.revokeOldestLive(tx, {
+      operatorId: input.operatorId,
+      keep: Math.max(0, input.maxLiveSessions - 1),
+    });
+    const sessionId = uuidv7(Date.now());
     const refreshToken = generateRefreshToken();
     const row = await sessionRepository.createFamily(tx, {
       id: sessionId,
@@ -193,10 +202,11 @@ export class SessionService {
     return this.#settle(second);
   }
 
-  #settle(attempt: Attempt): RefreshOutcome {
+  /** After the commit: writes the reuse event, if there is one, and drops the internal detail. */
+  async #settle(attempt: Attempt): Promise<RefreshOutcome> {
     if (attempt.kind === 'retired') return INVALID;
     if (attempt.kind === 'invalid') {
-      if (attempt.sessionId !== undefined) this.#cache.delete(attempt.sessionId);
+      if (attempt.revokedFamily !== undefined) await this.#auditReuse(attempt.revokedFamily);
       return { kind: 'invalid', reuse: attempt.reuse };
     }
     return attempt;
@@ -285,14 +295,28 @@ export class SessionService {
         app: 'server',
         reason: 'permission_revoked',
       });
-      // Settled after the commit: the next request of the revoked session must not be served from the cache.
-      return { kind: 'invalid', reuse: false, sessionId: rotated.id };
+      return INVALID;
+    }
+    // A temporary password that was not changed in time ends the session: only an administrator can
+    // help now (the contract's rule for change-password, applied here too). The family is revoked
+    // in the same transaction as the rotation, so the new token never works.
+    if (rotated.temporaryPasswordExpired) {
+      await sessionRepository.revoke(tx, { id: rotated.id, reason: 'temporary_password_expired' });
+      await this.audit.record(tx, {
+        action: 'operator_session.revoked',
+        entity: { type: 'operator_session', id: rotated.id },
+        actor: { type: 'system' },
+        app: 'server',
+        reason: 'temporary_password_expired',
+      });
+      return INVALID;
     }
     const accessToken = await this.issuer.issue({
       sessionId: rotated.id,
       operatorId: rotated.operatorId,
       authVersion: rotated.authVersion,
       app: rotated.app,
+      passwordChangeOnly: rotated.mustChangePassword,
     });
     await this.audit.record(tx, {
       action: 'operator_session.refreshed',
@@ -334,33 +358,39 @@ export class SessionService {
   }
 
   /**
-   * Revokes the family and writes the security event IN THE SAME transaction, inside a savepoint.
-   * If the audit fails, only the audit is rolled back to the savepoint: the revoke still commits and
-   * the failure is logged at error level with the family id, so a failing audit can neither undo the
-   * revoke nor go unnoticed. (Reconcile query: README, "Sessions and refresh tokens".)
+   * Revokes the family and records the reuse. The audit service poisons a transaction when a
+   * record fails (P1-11), so the security event cannot share the revoke's transaction without
+   * letting an audit failure undo the revoke. The revoke is therefore the transaction's own work
+   * and the event is written AFTER it, by `#auditReuse`, in a transaction of its own (login does
+   * the same for its failure events). If that write fails, the revoke stays and the failure is
+   * logged at error level with the family id. Reconcile query: README, "Sessions and refresh tokens".
    */
   async #revokeForReuse(tx: Transaction, sessionId: string): Promise<Attempt> {
     const revoked = await sessionRepository.revokeFamilyForReuse(tx, sessionId);
+    // Already ended (or expired) in the meantime: nothing to revoke and nothing to report.
     if (revoked === undefined) return { kind: 'invalid', reuse: true };
     this.logger.warn({ family: sessionId }, 'refresh token reuse detected, family revoked');
-    await sessionRepository.savepoint(tx);
+    return { kind: 'invalid', reuse: true, revokedFamily: { sessionId, ...revoked } };
+  }
+
+  /** After the revoke committed: the security event, in its own transaction. Never throws. */
+  async #auditReuse(family: RevokedFamily): Promise<void> {
     try {
-      await this.audit.record(tx, {
-        action: 'operator_session.refresh_reuse_detected',
-        entity: { type: 'operator_session', id: sessionId },
-        actor: { type: 'system' },
-        app: revoked.app,
-        changes: { operatorId: { new: revoked.operatorId } },
-      });
-      await sessionRepository.releaseSavepoint(tx);
+      await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+        this.audit.record(tx, {
+          action: 'operator_session.refresh_reuse_detected',
+          entity: { type: 'operator_session', id: family.sessionId },
+          actor: { type: 'system' },
+          app: family.app,
+          changes: { operatorId: { new: family.operatorId } },
+        }),
+      );
     } catch (err) {
-      await sessionRepository.rollbackToSavepoint(tx);
       this.logger.error(
-        { err, family: sessionId, action: 'operator_session.refresh_reuse_detected' },
+        { err, family: family.sessionId, action: 'operator_session.refresh_reuse_detected' },
         'security event could not be audited',
       );
     }
-    return { kind: 'invalid', reuse: true, sessionId };
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -381,31 +411,29 @@ export class SessionService {
   }
 
   /** Sign-out with the access token. False when the session had already ended. */
-  async signOut(principal: AuthenticatedOperator): Promise<boolean> {
-    const done = await this.database.withTransaction(
-      { isolation: 'read committed' },
-      async (tx) => {
-        const revoked = await sessionRepository.revoke(tx, {
-          id: principal.sessionId,
-          reason: 'signed_out',
-          operatorId: principal.operatorId,
-        });
-        if (revoked === undefined) return false;
-        await this.audit.record(tx, {
-          action: 'operator_session.signed_out',
-          entity: { type: 'operator_session', id: principal.sessionId },
-          actor: { type: 'operator', id: principal.operatorId },
-          app: principal.app,
-        });
-        return true;
-      },
-    );
-    this.#cache.delete(principal.sessionId);
-    return done;
+  async signOut(principal: SessionPrincipal): Promise<boolean> {
+    return this.database.withTransaction({ isolation: 'read committed' }, async (tx) => {
+      const revoked = await sessionRepository.revoke(tx, {
+        id: principal.sessionId,
+        reason: 'signed_out',
+        operatorId: principal.operatorId,
+      });
+      if (revoked === undefined) return false;
+      await this.audit.record(tx, {
+        action: 'operator_session.signed_out',
+        entity: { type: 'operator_session', id: principal.sessionId },
+        actor: { type: 'operator', id: principal.operatorId },
+        app: revoked.app,
+      });
+      return true;
+    });
   }
 
   /**
    * Sign-out with the web refresh cookie, for when the access token has expired. It never rotates.
+   * NOT ROUTED today: the contract marks POST /auth/logout `x-any-operator`, so the permission guard
+   * demands an access token first (see the controller). Kept, with tests, for when the contract
+   * lets logout take the cookie alone.
    * A token that was already rotated is reuse: the family is revoked and the answer is `invalid`.
    */
   async signOutWithRefreshToken(input: {
@@ -416,13 +444,13 @@ export class SessionService {
     const hash = hashRefreshToken(input.refreshToken);
     const result = await this.database.withTransaction(
       { isolation: 'read committed' },
-      async (tx): Promise<{ signedOut: boolean; id?: string }> => {
+      async (tx): Promise<{ signedOut: boolean; revokedFamily?: RevokedFamily }> => {
         const current = await sessionRepository.findByCurrentHash(tx, hash);
         const id = (current ?? (await sessionRepository.findByRetiredHash(tx, hash)))?.id;
         if (id === undefined) return { signedOut: false };
         const locked = await sessionRepository.lockSession(tx, id);
         if (locked === undefined || locked.revoked || !locked.live || locked.app !== input.app) {
-          return { signedOut: false, id };
+          return { signedOut: false };
         }
         // Decided under the lock. A token that was rotated meanwhile is reuse, except the one
         // that the grace rule still accepts (a lost response): that signs out normally.
@@ -440,8 +468,16 @@ export class SessionService {
             isLatest: standing?.isLatest ?? false,
             withinGrace: standing?.withinGrace ?? false,
           });
-          if (decision === 'reuse') await this.#revokeForReuse(tx, id);
-          if (decision !== 'grace') return { signedOut: false, id };
+          if (decision === 'reuse') {
+            const reused = await this.#revokeForReuse(tx, id);
+            return {
+              signedOut: false,
+              ...(reused.kind === 'invalid' && reused.revokedFamily !== undefined
+                ? { revokedFamily: reused.revokedFamily }
+                : {}),
+            };
+          }
+          if (decision !== 'grace') return { signedOut: false };
         }
         await sessionRepository.revoke(tx, { id, reason: 'signed_out' });
         await this.audit.record(tx, {
@@ -450,15 +486,15 @@ export class SessionService {
           actor: { type: 'operator', id: locked.operatorId },
           app: locked.app,
         });
-        return { signedOut: true, id };
+        return { signedOut: true };
       },
     );
-    if (result.id !== undefined) this.#cache.delete(result.id);
+    if (result.revokedFamily !== undefined) await this.#auditReuse(result.revokedFamily);
     return result.signedOut;
   }
 
   /** Remote sign-out: only the caller's own sessions; any other id is a 404, as an unknown one. */
-  async revokeOwn(principal: AuthenticatedOperator, sessionId: string): Promise<void> {
+  async revokeOwn(principal: SessionPrincipal, sessionId: string): Promise<void> {
     await this.database.withTransaction({ isolation: 'read committed' }, async (tx) => {
       const revoked = await sessionRepository.revoke(tx, {
         id: sessionId,
@@ -473,7 +509,6 @@ export class SessionService {
         app: revoked.app,
       });
     });
-    this.#cache.delete(sessionId);
   }
 
   /**
@@ -485,32 +520,44 @@ export class SessionService {
     tx: Transaction,
     input: { operatorId: string; reason: string; app?: SessionApp },
   ): Promise<string[]> {
-    const ids = await sessionRepository.revokeAllOfOperator(tx, input);
-    this.#cache.clear();
-    return ids;
+    return sessionRepository.revokeAllOfOperator(tx, input);
   }
 
   /**
-   * Own password change, inside P1-14's transaction after it checked the current password. Keeps
-   * the calling session, ends all the others (database trigger) and returns the new `auth_version`:
-   * the caller must then issue a new access token for the calling session with it, because every
-   * older access token fails the version check.
+   * Replaces the operator's password hash inside the caller's transaction (own password change, or
+   * the hash upgrade at login), keeping the calling session and ending all the others (database
+   * trigger). It locks the operator row first (the same order as disabling), so the caller should do
+   * the same BEFORE it verifies anything. `auth_version` rises by itself, which makes every older
+   * access token fail the version check: the client refreshes. `clearMustChange` is true for a
+   * password change and false for a hash upgrade. Returns the new `auth_version`, or undefined when
+   * nothing was changed (the session is not live, the operator is not active, or `expectedHash`
+   * no longer matches).
    */
   async changeOwnPassword(
     tx: Transaction,
-    input: { operatorId: string; sessionId: string; passwordHash: string },
+    input: {
+      operatorId: string;
+      sessionId: string;
+      passwordHash: string;
+      expectedHash?: string;
+      clearMustChange: boolean;
+    },
   ): Promise<{ authVersion: number } | undefined> {
     const authVersion = await sessionRepository.changeOwnPassword(tx, input);
-    this.#cache.clear();
     return authVersion === undefined ? undefined : { authVersion };
   }
 
+  /** Ends one session with a reason, inside the caller's transaction (no audit: the caller audits). */
+  async endSession(tx: Transaction, input: { sessionId: string; reason: string }): Promise<void> {
+    await sessionRepository.revoke(tx, { id: input.sessionId, reason: input.reason });
+  }
+
   // ---------------------------------------------------------------------------------------------
-  // Listing and the per-request check
+  // Listing
   // ---------------------------------------------------------------------------------------------
 
   async listOwn(
-    principal: AuthenticatedOperator,
+    principal: SessionPrincipal,
     query: { cursor?: string; limit: number },
   ): Promise<OwnSessionPage> {
     const after = query.cursor === undefined ? undefined : decodeSessionCursor(query.cursor);
@@ -541,58 +588,5 @@ export class SessionService {
           ? { nextCursor: encodeSessionCursor({ createdAt: last.createdAt, id: last.id }) }
           : {},
     };
-  }
-
-  /** For modules that end sessions or change `auth_version` themselves (P1-17): call it in the same request, after commit. */
-  invalidateAuthCache(sessionId?: string): void {
-    if (sessionId === undefined) this.#cache.clear();
-    else this.#cache.delete(sessionId);
-  }
-
-  /**
-   * The check every authenticated request makes: the session is not revoked or expired, the
-   * operator is active, and `auth_version` is the one in the token. Cost: one SELECT with two
-   * primary-key lookups, run through `Database.withTransaction` (read only), so on the wire it is
-   * BEGIN, SELECT, COMMIT: three round trips, about 0.5 ms on the same host. A single-statement
-   * read on `Database` would remove two of them (proposed follow-up). `authCacheMs` > 0 serves a
-   * positive answer from this process's memory for at most that long (hard limit 5 s): a revocation
-   * made by another API process then takes effect up to that much later. A revocation made through
-   * THIS service clears the entry at once; a disable, reset or role change made by another module
-   * in this process does NOT, unless that module calls `invalidateAuthCache()`. Default 0: no
-   * cache, no staleness.
-   */
-  async authenticate(claims: AccessClaims): Promise<AuthenticatedOperator | undefined> {
-    const ttl = Math.min(Math.max(this.settings.authCacheMs, 0), 5000);
-    const now = this.#now();
-    if (ttl > 0) {
-      const hit = this.#cache.get(claims.sessionId);
-      if (
-        hit !== undefined &&
-        hit.until > now &&
-        hit.authVersion === claims.authVersion &&
-        hit.operatorId === claims.operatorId
-      ) {
-        return hit.value;
-      }
-    }
-    const auth = await this.database.withTransaction(
-      { isolation: 'read committed', readOnly: true },
-      (tx) => sessionRepository.authenticate(tx, claims),
-    );
-    if (auth === undefined) {
-      this.#cache.delete(claims.sessionId);
-      return undefined;
-    }
-    const value: AuthenticatedOperator = { ...auth, sessionId: claims.sessionId };
-    if (ttl > 0) {
-      if (this.#cache.size >= MAX_CACHE_ENTRIES) this.#cache.clear();
-      this.#cache.set(claims.sessionId, {
-        authVersion: claims.authVersion,
-        operatorId: claims.operatorId,
-        value,
-        until: now + ttl,
-      });
-    }
-    return value;
   }
 }

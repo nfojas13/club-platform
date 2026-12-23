@@ -36,6 +36,8 @@ export interface RotatedSession extends SessionTimes {
   readonly app: SessionApp;
   readonly authVersion: number;
   readonly mustChangePassword: boolean;
+  /** The temporary password's deadline has passed (database clock). */
+  readonly temporaryPasswordExpired: boolean;
 }
 
 export interface LockedSession {
@@ -61,13 +63,6 @@ export interface OwnSessionRow extends SessionTimes {
   readonly lastUsedAt: string;
 }
 
-export interface LiveSessionAuth {
-  readonly operatorId: string;
-  readonly app: SessionApp;
-  readonly authVersion: number;
-  readonly mustChangePassword: boolean;
-}
-
 interface Rows<T> {
   readonly rows: T[];
 }
@@ -84,6 +79,7 @@ interface RotatedRaw {
   expires_in_seconds: number;
   auth_version: number;
   must_change_password: boolean;
+  temporary_password_expired: boolean;
 }
 
 const toRotated = (r: RotatedRaw): RotatedSession => ({
@@ -95,13 +91,15 @@ const toRotated = (r: RotatedRaw): RotatedSession => ({
   absoluteExpiresAt: r.absolute_expires_at,
   authVersion: r.auth_version,
   mustChangePassword: r.must_change_password,
+  temporaryPasswordExpired: r.temporary_password_expired,
 });
 
 const ROTATED_COLUMNS = sql`
   s.id, s.operator_id, s.app, ${iso('s.expires_at')} AS expires_at,
   ${iso('s.absolute_expires_at')} AS absolute_expires_at,
   floor(extract(epoch FROM (s.expires_at - ${NOW})))::int AS expires_in_seconds,
-  o.auth_version, o.must_change_password`;
+  o.auth_version, o.must_change_password,
+  coalesce(o.must_change_by <= ${NOW}, false) AS temporary_password_expired`;
 
 export const sessionRepository = {
   /** A new family. The database refuses it for an operator that is not active (CG004). */
@@ -341,17 +339,30 @@ export const sessionRepository = {
   },
 
   /**
-   * A savepoint around work that may fail without taking the transaction down (the audit row of a
-   * reuse revoke). Fixed statements; the name is a constant.
+   * Keeps at most `keep` live sessions of an operator: the oldest ones end (reason
+   * `session_limit`). The caller holds the operator row lock, so two logins cannot race past the cap.
+   * Returns how many this call ended (a session ended meanwhile by someone else is not counted).
    */
-  async savepoint(tx: Transaction): Promise<void> {
-    await tx.db.execute(sql.raw('SAVEPOINT club_session_audit'));
-  },
-  async releaseSavepoint(tx: Transaction): Promise<void> {
-    await tx.db.execute(sql.raw('RELEASE SAVEPOINT club_session_audit'));
-  },
-  async rollbackToSavepoint(tx: Transaction): Promise<void> {
-    await tx.db.execute(sql.raw('ROLLBACK TO SAVEPOINT club_session_audit'));
+  async revokeOldestLive(
+    tx: Transaction,
+    input: { readonly operatorId: string; readonly keep: number },
+  ): Promise<number> {
+    const rows = rowsOf<{ id: string }>(
+      await tx.db.execute(sql`
+        UPDATE operator_sessions SET revoked_at = ${NOW}, revoked_reason = 'session_limit'
+        WHERE id IN (
+          SELECT id FROM (
+            SELECT id, row_number() OVER (ORDER BY created_at DESC, id DESC) AS rn
+            FROM operator_sessions
+            WHERE operator_id = ${input.operatorId} AND revoked_at IS NULL AND expires_at > ${NOW}
+          ) live WHERE rn > ${input.keep}
+        )
+          -- A session that a concurrent sign-out ended after the list above was read is skipped, not
+          -- updated again: revocation is one-way and the guard trigger refuses it (CG004).
+          AND revoked_at IS NULL
+        RETURNING id`),
+    );
+    return rows.length;
   },
 
   /** Revokes every live session of an operator (optionally one app only). Returns the ids. */
@@ -383,46 +394,6 @@ export const sessionRepository = {
               WHERE i.permission_set_id = ps.id AND i.permission_key = 'mobile.use'))) AS ok`),
     );
     return row?.ok === true;
-  },
-
-  /**
-   * The per-request check (cost: two primary-key lookups, one statement). Undefined when the
-   * session is revoked or expired, the operator is not active, or `auth_version` is not the one in
-   * the token.
-   */
-  async authenticate(
-    tx: Transaction,
-    input: {
-      readonly sessionId: string;
-      readonly operatorId: string;
-      readonly authVersion: number;
-    },
-  ): Promise<LiveSessionAuth | undefined> {
-    const row = first<{
-      operator_id: string;
-      app: SessionApp;
-      auth_version: number;
-      must_change_password: boolean;
-    }>(
-      await tx.db.execute(sql`
-        SELECT s.operator_id, s.app, o.auth_version, o.must_change_password
-        FROM operator_sessions s JOIN operators o ON o.id = s.operator_id
-        WHERE s.id = ${input.sessionId}
-          AND s.operator_id = ${input.operatorId}
-          AND s.revoked_at IS NULL
-          AND s.expires_at > ${NOW}
-          AND s.absolute_expires_at > ${NOW}
-          AND o.status = 'active'
-          AND o.auth_version = ${input.authVersion}`),
-    );
-    return row === undefined
-      ? undefined
-      : {
-          operatorId: row.operator_id,
-          app: row.app,
-          authVersion: row.auth_version,
-          mustChangePassword: row.must_change_password,
-        };
   },
 
   /** The live sessions of one operator, newest first. No hash is ever selected. */
@@ -481,6 +452,10 @@ export const sessionRepository = {
       readonly operatorId: string;
       readonly sessionId: string;
       readonly passwordHash: string;
+      /** Only replace while the stored hash is still this one (a hash upgrade at login). */
+      readonly expectedHash?: string;
+      /** False for a hash upgrade at login: the operator still has to change the password. */
+      readonly clearMustChange: boolean;
     },
   ): Promise<number | undefined> {
     // Same lock order as disabling: operator row first.
@@ -493,12 +468,16 @@ export const sessionRepository = {
     );
     if (live === undefined) return undefined;
     await tx.db.execute(sql`SELECT set_config('club.keep_session', ${input.sessionId}, true)`);
+    const expected =
+      input.expectedHash === undefined ? sql`` : sql`AND password_hash = ${input.expectedHash}`;
+    const clear = input.clearMustChange
+      ? sql`, must_change_password = false, must_change_by = NULL`
+      : sql``;
     const row = first<{ auth_version: number }>(
       await tx.db.execute(sql`
         UPDATE operators
-        SET password_hash = ${input.passwordHash}, must_change_password = false,
-            must_change_by = NULL, version = version + 1
-        WHERE id = ${input.operatorId} AND status = 'active'
+        SET password_hash = ${input.passwordHash}, version = version + 1 ${clear}
+        WHERE id = ${input.operatorId} AND status = 'active' ${expected}
         RETURNING auth_version`),
     );
     return row?.auth_version;

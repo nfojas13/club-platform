@@ -4,6 +4,14 @@ import {
   APPEND_ONLY_GUARD_FUNCTION,
   APPEND_ONLY_GUARD_SOURCE_SHA256,
   APPEND_ONLY_REGISTRY,
+  OTHER_SCHEMA_EXECUTABLE,
+  OUTBOX_FORBIDDEN_RIGHTS,
+  OUTBOX_MIGRATION,
+  PGBOSS_FORBIDDEN_RIGHTS,
+  PGBOSS_FUNCTIONS,
+  PGBOSS_LOCKED_COLUMNS,
+  PGBOSS_MIGRATION,
+  PGBOSS_QUEUE_CHECK_SHA256,
   SECURITY_DEFINER_ALLOWED,
   SECURITY_CHECKS,
   SECURITY_FUNCTIONS,
@@ -138,6 +146,62 @@ WHERE p.pronamespace = 'public'::regnamespace
   AND has_function_privilege(current_user, p.oid, 'EXECUTE')
   AND NOT p.proname = ANY($5::text[])`;
 
+/**
+ * Beyond the public schema, once migration 0007 is among the files. One row per problem, or one row
+ * per expected item with ok = true or false:
+ *  - schema_create: a schema (not a system one) in which the application role may create objects.
+ *  - execute: a function outside public and the system schemas that the application role may execute
+ *    although it is not in the allow-list ($1).
+ *  - bam: the application role may change pgboss.bam (it may only read it).
+ *  - column: the application role may update a locked column of pgboss ($3: table.column).
+ *  - function: a pgboss function the application role runs: exists, not SECURITY DEFINER, source hash
+ *    (items 'signature|sha256', $2), executable.
+ *  - check: pgboss.queue has the validated CHECK that keeps table_name at the shared table ($4 = hash).
+ */
+const PGBOSS_QUERY = `
+SELECT 'schema_create' AS kind, n.nspname::text AS item, false AS ok
+FROM pg_namespace n
+WHERE n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
+  AND has_schema_privilege(current_user, n.oid, 'CREATE')
+UNION ALL
+SELECT 'execute', n.nspname || '.' || p.proname, false
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname NOT IN ('information_schema', 'public') AND n.nspname NOT LIKE 'pg\\_%'
+  AND has_function_privilege(current_user, p.oid, 'EXECUTE')
+  AND NOT (n.nspname || '.' || p.proname) = ANY($1::text[])
+UNION ALL
+SELECT 'bam', 'pgboss.bam', false
+WHERE has_any_column_privilege(current_user, to_regclass('pgboss.bam'), 'UPDATE')
+   OR has_any_column_privilege(current_user, to_regclass('pgboss.bam'), 'INSERT')
+   OR has_table_privilege(current_user, to_regclass('pgboss.bam'), 'DELETE')
+   OR has_table_privilege(current_user, to_regclass('pgboss.bam'), 'TRUNCATE')
+UNION ALL
+SELECT 'column', e.item, false
+FROM unnest($3::text[]) AS e(item)
+WHERE has_column_privilege(current_user, format('pgboss.%I', split_part(e.item, '.', 1))::regclass,
+                           split_part(e.item, '.', 2), 'UPDATE')
+UNION ALL
+SELECT 'function', e.item,
+       coalesce((SELECT NOT p.prosecdef AND has_function_privilege(current_user, p.oid, 'EXECUTE')
+                        AND encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex') = split_part(e.item, '|', 2)
+                 FROM pg_proc p WHERE p.oid = to_regprocedure(split_part(e.item, '|', 1))), false)
+FROM unnest($2::text[]) AS e(item)
+UNION ALL
+SELECT 'check', 'queue_shared_table_check',
+       coalesce((SELECT k.convalidated AND encode(sha256(convert_to(pg_get_constraintdef(k.oid), 'UTF8')), 'hex') = $4
+                 FROM pg_constraint k
+                 WHERE k.conrelid = to_regclass('pgboss.queue') AND k.conname = 'queue_shared_table_check'
+                   AND k.contype = 'c'), false)`;
+
+/** Rights ($1: 'schema.table|PRIVILEGE') the application role holds although it must not. One row each. */
+const FORBIDDEN_RIGHTS_QUERY = `
+SELECT e.item
+FROM unnest($1::text[]) AS e(item)
+WHERE CASE WHEN split_part(e.item, '|', 2) IN ('INSERT', 'UPDATE', 'REFERENCES')
+           THEN has_any_column_privilege(current_user, to_regclass(split_part(e.item, '|', 1)), split_part(e.item, '|', 2))
+           ELSE has_table_privilege(current_user, to_regclass(split_part(e.item, '|', 1)), split_part(e.item, '|', 2))
+      END`;
+
 const SECURITY_UNPROTECTED =
   'A security trigger, function or constraint of the schema is missing, switched off or changed. Check the database against the migrations.';
 
@@ -255,6 +319,37 @@ export async function assertReadyForService(
       ]);
       const expected = items.triggers.length + items.functions.length + items.checks.length;
       if (rows.length !== expected || rows.some((r) => r.ok !== true)) {
+        throw new DatabaseStartupError('security_guards_unprotected', SECURITY_UNPROTECTED);
+      }
+    }
+    const forbidden = [
+      ...(files.some(
+        (f) => f.version === OUTBOX_MIGRATION.version && f.name === OUTBOX_MIGRATION.name,
+      )
+        ? OUTBOX_FORBIDDEN_RIGHTS
+        : []),
+      ...(files.some(
+        (f) => f.version === PGBOSS_MIGRATION.version && f.name === PGBOSS_MIGRATION.name,
+      )
+        ? PGBOSS_FORBIDDEN_RIGHTS
+        : []),
+    ];
+    if (forbidden.length > 0) {
+      const { rows } = await db.query(FORBIDDEN_RIGHTS_QUERY, [forbidden]);
+      if (rows.length > 0)
+        throw new DatabaseStartupError('security_guards_unprotected', SECURITY_UNPROTECTED);
+    }
+    if (
+      files.some((f) => f.version === PGBOSS_MIGRATION.version && f.name === PGBOSS_MIGRATION.name)
+    ) {
+      const functions = PGBOSS_FUNCTIONS.map((f) => [f.signature, f.sha256].join('|'));
+      const { rows } = await db.query(PGBOSS_QUERY, [
+        [...OTHER_SCHEMA_EXECUTABLE],
+        functions,
+        [...PGBOSS_LOCKED_COLUMNS],
+        PGBOSS_QUEUE_CHECK_SHA256,
+      ]);
+      if (rows.length !== functions.length + 1 || rows.some((r) => r.ok !== true)) {
         throw new DatabaseStartupError('security_guards_unprotected', SECURITY_UNPROTECTED);
       }
     }

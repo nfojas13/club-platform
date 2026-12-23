@@ -558,42 +558,42 @@ describe('logout', () => {
     expect(again.setCookies[0]).toContain('Max-Age=0');
   });
 
-  it('with the cookie alone (access token expired), after the origin and header checks', async () => {
+  it('with the cookie alone the HTTP route answers 401 and revokes nothing (the contract marks it x-any-operator)', async () => {
     const f = await fresh();
-    const noHeader = await h.call('POST', '/auth/logout', {
-      headers: { origin: ORIGIN, ...cookieHeader(f.refreshToken) },
-    });
-    expect(noHeader.status).toBe(403);
-    const wrongOrigin = await h.call('POST', '/auth/logout', {
-      headers: { ...web, origin: 'https://evil.example.com', ...cookieHeader(f.refreshToken) },
-    });
-    expect(wrongOrigin.status).toBe(403);
-    expect((await sessionRow(su, f.sessionId)).revoked_at).toBeNull();
-
-    const out = await h.call('POST', '/auth/logout', {
-      headers: { ...web, ...cookieHeader(f.refreshToken) },
-    });
-    expect(out.status).toBe(204);
-    expect(await revokedReason(f.sessionId)).toBe('signed_out');
-    expect(
-      (await h.call('GET', '/auth/sessions', { headers: h.withBearer(f.access) })).status,
-    ).toBe(401);
-  });
-
-  it('with a cookie that was already rotated, outside the grace window: reuse, family revoked, 401 refresh_token_invalid', async () => {
-    const f = await fresh();
-    await h.refreshWeb(f.refreshToken);
-    await su.query(
-      `UPDATE operator_session_retired_tokens SET retired_at = now() - interval '6 seconds' WHERE token_hash = $1`,
-      [sha256(f.refreshToken)],
-    );
     const out = await h.call('POST', '/auth/logout', {
       headers: { ...web, ...cookieHeader(f.refreshToken) },
     });
     expect(out.status).toBe(401);
-    expect(out.json?.code).toBe('refresh_token_invalid');
-    expect(out.setCookies[0]).toContain('Max-Age=0');
-    expect(await revokedReason(f.sessionId)).toBe('refresh_reuse_detected');
+    expect(out.json?.code).toBe('unauthenticated');
+    expect((await sessionRow(su, f.sessionId)).revoked_at).toBeNull();
+  });
+
+  it('the service can sign out with the cookie token alone (not routed), and a rotated one outside the grace window is reuse', async () => {
+    const f = await fresh();
+    expect(
+      await h.service.signOutWithRefreshToken({
+        refreshToken: f.refreshToken,
+        app: 'manager_web',
+      }),
+    ).toBe(true);
+    expect(await revokedReason(f.sessionId)).toBe('signed_out');
+    expect(
+      (await h.call('GET', '/auth/sessions', { headers: h.withBearer(f.access) })).status,
+    ).toBe(401);
+
+    const g = await fresh();
+    await h.refreshWeb(g.refreshToken);
+    await su.query(
+      `UPDATE operator_session_retired_tokens SET retired_at = now() - interval '6 seconds' WHERE token_hash = $1`,
+      [sha256(g.refreshToken)],
+    );
+    expect(
+      await h.service.signOutWithRefreshToken({
+        refreshToken: g.refreshToken,
+        app: 'manager_web',
+      }),
+    ).toBe(false);
+    expect(await revokedReason(g.sessionId)).toBe('refresh_reuse_detected');
   });
 
   it('refuses a bearer token and a cookie of different sessions and revokes nothing', async () => {
@@ -614,7 +614,8 @@ describe('logout', () => {
     expect((await h.call('POST', '/auth/logout', { headers: h.withBearer(f.access) })).status).toBe(
       204,
     );
-    expect((await h.call('POST', '/auth/logout', {})).status).toBe(403);
+    // No credential at all: the permission guard answers 401 before the handler.
+    expect((await h.call('POST', '/auth/logout', {})).status).toBe(401);
     expect((await h.call('POST', '/auth/logout', { headers: web })).status).toBe(401);
   });
 
@@ -793,6 +794,7 @@ describe('changes that take effect on the next request', () => {
         operatorId,
         sessionId: mine.sessionId,
         passwordHash: NEW_HASH,
+        clearMustChange: true,
       }),
     );
     expect(result?.authVersion).toBe(mine.authVersion + 1);
@@ -825,6 +827,7 @@ describe('changes that take effect on the next request', () => {
         operatorId,
         sessionId: stranger.sessionId,
         passwordHash: NEW_HASH,
+        clearMustChange: true,
       }),
     );
     expect(result).toBeUndefined();
@@ -958,45 +961,26 @@ describe('no token or hash leaves through logs, audit rows or responses', () => 
   });
 });
 
-describe('the per-request check and its optional cache', () => {
-  it('reads the database on every request by default (no staleness)', async () => {
+describe('every request is checked against the database by the permission guard (no cache)', () => {
+  it('a revoked session is refused on the very next request', async () => {
     const f = await fresh();
-    const claims = { sessionId: f.sessionId, operatorId: f.operatorId, authVersion: f.authVersion };
-    expect(await h.service.authenticate(claims)).toMatchObject({
-      operatorId: f.operatorId,
-      sessionId: f.sessionId,
-      app: 'manager_web',
-    });
+    const list = () => h.call('GET', '/auth/sessions', { headers: h.withBearer(f.access) });
+    expect((await list()).status).toBe(200);
     await revokeDirectly(f.sessionId);
-    expect(await h.service.authenticate(claims)).toBeUndefined();
+    expect((await list()).status).toBe(401);
   });
 
-  it("with authCacheMs, another process's revocation shows within the bound, this process's at once", async () => {
-    const cached = await Harness.start(sandbox, { authCacheMs: 300 });
-    try {
-      const operatorId = await seedOperator(su);
-      const f = await createFamily(cached, operatorId);
-      const claims = { sessionId: f.sessionId, operatorId, authVersion: f.authVersion };
-      expect(await cached.service.authenticate(claims)).toBeDefined();
-      await revokeDirectly(f.sessionId);
-      expect(await cached.service.authenticate(claims), 'served from memory').toBeDefined();
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      expect(await cached.service.authenticate(claims), 'after the bound').toBeUndefined();
-
-      const g = await createFamily(cached, operatorId);
-      const gClaims = { sessionId: g.sessionId, operatorId, authVersion: g.authVersion };
-      expect(await cached.service.authenticate(gClaims)).toBeDefined();
-      const out = await cached.call('POST', '/auth/logout', {
-        headers: cached.withBearer(g.access),
-      });
-      expect(out.status).toBe(204);
-      expect(
-        await cached.service.authenticate(gClaims),
-        'own revocation is immediate',
-      ).toBeUndefined();
-    } finally {
-      await cached.close();
-    }
+  it('a stale auth_version, a disabled operator and a forged identity are refused', async () => {
+    const f = await fresh();
+    const stale = accessToken(f.sessionId, f.operatorId, f.authVersion + 1);
+    expect((await h.call('GET', '/auth/sessions', { headers: h.withBearer(stale) })).status).toBe(
+      401,
+    );
+    const other = await fresh();
+    const mixed = accessToken(f.sessionId, other.operatorId, f.authVersion);
+    expect((await h.call('GET', '/auth/sessions', { headers: h.withBearer(mixed) })).status).toBe(
+      401,
+    );
   });
 });
 
@@ -1247,6 +1231,7 @@ describe('own password change against a concurrent disable', () => {
           operatorId,
           sessionId: mine.sessionId,
           passwordHash: NEW_HASH,
+          clearMustChange: true,
         }),
       );
       await sleep(300);
@@ -1267,72 +1252,62 @@ describe('own password change against a concurrent disable', () => {
 // -------------------------------------------------------------------------------------------
 // Second review round
 
-describe('the auth cache never outlives a revoke made by the sessions module', () => {
-  it('permission_revoked on a mobile refresh is effective at once with authCacheMs > 0', async () => {
-    const cached = await Harness.start(sandbox, { authCacheMs: 5000 });
-    try {
-      const operatorId = await seedOperator(su);
-      const assignment = await seedAssignment(su, operatorId, ['mobile.use']);
-      const f = await createFamily(cached, operatorId, 'manager_mobile');
-      const claims = { sessionId: f.sessionId, operatorId, authVersion: f.authVersion };
-      expect(await cached.service.authenticate(claims)).toBeDefined(); // now cached
-      await su.query(`DELETE FROM operator_assignments WHERE id = $1`, [assignment]);
-      expect((await cached.refreshMobile(f.refreshToken)).status).toBe(401);
-      expect(await revokedReason(f.sessionId)).toBe('permission_revoked');
-      expect(await cached.service.authenticate(claims)).toBeUndefined();
-    } finally {
-      await cached.close();
-    }
+describe('a revoke made by the sessions module is effective on the next request', () => {
+  it('permission_revoked on a mobile refresh', async () => {
+    const operatorId = await seedOperator(su);
+    const assignment = await seedAssignment(su, operatorId, ['mobile.use']);
+    const f = await createFamily(h, operatorId, 'manager_mobile');
+    const list = () => h.call('GET', '/auth/sessions', { headers: h.withBearer(f.access) });
+    expect((await list()).status).toBe(200);
+    await su.query(`DELETE FROM operator_assignments WHERE id = $1`, [assignment]);
+    expect((await h.refreshMobile(f.refreshToken)).status).toBe(401);
+    expect(await revokedReason(f.sessionId)).toBe('permission_revoked');
+    expect((await list()).status).toBe(401);
   });
 
-  it('a reuse revoke is effective at once as well', async () => {
-    const cached = await Harness.start(sandbox, {
-      authCacheMs: 5000,
+  it('a reuse revoke', async () => {
+    const strict = await Harness.start(sandbox, {
       graceSeconds: { manager_web: 0, manager_mobile: 0 },
     });
     try {
       const operatorId = await seedOperator(su);
-      const f = await createFamily(cached, operatorId);
-      const claims = { sessionId: f.sessionId, operatorId, authVersion: f.authVersion };
-      await cached.refreshWeb(f.refreshToken);
-      expect(await cached.service.authenticate(claims)).toBeDefined();
-      expect((await cached.refreshWeb(f.refreshToken)).status).toBe(401);
-      expect(await cached.service.authenticate(claims)).toBeUndefined();
+      const f = await createFamily(strict, operatorId);
+      const list = () =>
+        strict.call('GET', '/auth/sessions', { headers: strict.withBearer(f.access) });
+      await strict.refreshWeb(f.refreshToken);
+      expect((await list()).status).toBe(200);
+      expect((await strict.refreshWeb(f.refreshToken)).status).toBe(401);
+      expect((await list()).status).toBe(401);
     } finally {
-      await cached.close();
+      await strict.close();
     }
   });
 
-  it('a change made by another module (here: a forced password change) is NOT seen until invalidateAuthCache()', async () => {
-    const cached = await Harness.start(sandbox, { authCacheMs: 5000 });
-    try {
-      const operatorId = await seedOperator(su);
-      const f = await createFamily(cached, operatorId);
-      const claims = { sessionId: f.sessionId, operatorId, authVersion: f.authVersion };
-      expect((await cached.service.authenticate(claims))?.mustChangePassword).toBe(false);
-      await su.query(
-        `UPDATE operators SET must_change_password = true, version = version + 1 WHERE id = $1`,
-        [operatorId],
-      );
-      // auth_version rose, but the cached answer is served for the claims it was made for.
-      expect(await cached.service.authenticate(claims)).toBeDefined();
-      cached.service.invalidateAuthCache();
-      expect(await cached.service.authenticate(claims)).toBeUndefined();
-    } finally {
-      await cached.close();
-    }
+  it('a forced password change by another module: only the routes the contract allows stay open', async () => {
+    const operatorId = await seedOperator(su);
+    const f = await createFamily(h, operatorId);
+    await su.query(
+      `UPDATE operators SET must_change_password = true, version = version + 1 WHERE id = $1`,
+      [operatorId],
+    );
+    // auth_version rose with the change, so the old token is stale; a refresh issues a current one.
+    const refreshed = await h.refreshWeb(f.refreshToken);
+    const bearer = h.withBearer(refreshed.json?.accessToken as string);
+    const denied = await h.call('GET', '/auth/sessions', { headers: bearer });
+    expect(denied.status).toBe(403);
+    expect(denied.json?.code).toBe('password_change_required');
+    expect((await h.call('POST', '/auth/logout', { headers: bearer })).status).toBe(204);
   });
 });
 
-describe('logout with a retired cookie', () => {
-  const logoutWith = (token: string) =>
-    h.call('POST', '/auth/logout', { headers: { ...web, ...cookieHeader(token) } });
+describe('sign-out with a retired cookie token (service level, not routed)', () => {
+  const signOutWith = (token: string) =>
+    h.service.signOutWithRefreshToken({ refreshToken: token, app: 'manager_web' });
 
   it('inside the grace window signs out normally, with no reuse event', async () => {
     const f = await fresh();
     await h.refreshWeb(f.refreshToken); // the reply was lost: the cookie is still the old token
-    const out = await logoutWith(f.refreshToken);
-    expect(out.status).toBe(204);
+    expect(await signOutWith(f.refreshToken)).toBe(true);
     expect(await revokedReason(f.sessionId)).toBe('signed_out');
     const actions = await auditActions(su, f.sessionId);
     expect(actions).toContain('operator_session.signed_out');
@@ -1346,9 +1321,11 @@ describe('logout with a retired cookie', () => {
       `UPDATE operator_session_retired_tokens SET retired_at = now() - interval '6 seconds' WHERE token_hash = $1`,
       [sha256(f.refreshToken)],
     );
-    const out = await logoutWith(f.refreshToken);
-    expect(out.status).toBe(401);
+    expect(await signOutWith(f.refreshToken)).toBe(false);
     expect(await revokedReason(f.sessionId)).toBe('refresh_reuse_detected');
+    expect(await auditActions(su, f.sessionId)).toContain(
+      'operator_session.refresh_reuse_detected',
+    );
   });
 });
 
@@ -1465,6 +1442,7 @@ describe('changeOwnPassword takes the operator lock before it looks at the sessi
           operatorId,
           sessionId: mine.sessionId,
           passwordHash: NEW_HASH,
+          clearMustChange: true,
         }),
       );
       await sleep(300);
@@ -1480,5 +1458,42 @@ describe('changeOwnPassword takes the operator lock before it looks at the sessi
       operatorId,
     ]);
     expect((rows[0] as { password_hash: string }).password_hash).not.toBe(NEW_HASH);
+  });
+});
+
+describe('a login at the session cap while the oldest session signs out', () => {
+  it('succeeds: the session that was signed out meanwhile is skipped, not revoked twice (no CG004)', async () => {
+    const operatorId = await seedOperator(su);
+    const oldest = await createFamily(h, operatorId);
+    const newer = await createFamily(h, operatorId);
+    const signer = new Client({ connectionString: sandbox.appUrl() });
+    await signer.connect();
+    try {
+      // The sign-out has changed the oldest row but not committed yet.
+      await signer.query('BEGIN');
+      await signer.query(
+        `UPDATE operator_sessions SET revoked_at = now(), revoked_reason = 'signed_out' WHERE id = $1`,
+        [oldest.sessionId],
+      );
+      // The login at the cap (2 live, cap 2) wants to end the oldest one and waits for its row.
+      let settled = false;
+      const login = h.database
+        .withTransaction({ isolation: 'read committed' }, (tx) =>
+          h.service.createFamily(tx, { operatorId, app: 'manager_web', maxLiveSessions: 2 }),
+        )
+        .finally(() => {
+          settled = true;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(settled, 'the login waits for the row lock').toBe(false);
+      await signer.query('COMMIT');
+      const created = await login;
+      expect(created.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(await revokedReason(oldest.sessionId)).toBe('signed_out');
+      expect((await sessionRow(su, newer.sessionId)).revoked_at).toBeNull();
+      expect((await sessionRow(su, created.sessionId)).revoked_at).toBeNull();
+    } finally {
+      await signer.end();
+    }
   });
 });
