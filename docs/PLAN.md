@@ -65,6 +65,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | St
 - [ ] Integration tests run against a real PostgreSQL once P1-32 exists
 - [ ] A failing step blocks merging
 - [ ] Dependency audit and secret scanning run
+- [ ] CI runs type-check and unit tests for every package, so a missing translation fails the build
 
 #### P1-07 Database access layer and migration runner
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-10 | Status: done (2026-12-21)
@@ -181,10 +182,10 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16
 
 #### P1-22 Shared UI package
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-05 | Status: approved
-- [ ] English and Filipino strings, one file per feature; CI fails on a missing key
-- [ ] `can()` works from the contract's permission enum
-- [ ] Money and date formatters take integer minor units and UTC
-- [ ] No DOM or React Native imports
+- [x] English and Filipino strings, one file per feature; CI fails on a missing key
+- [x] `can()` works from the contract's permission enum
+- [x] Money and date formatters take integer minor units and UTC
+- [x] No DOM or React Native imports
 
 #### P1-23 Shared API client
 Owner: web-builder | Rules: 11 | High-risk: yes | Depends on: P1-05 | Status: approved
@@ -208,6 +209,8 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | S
 - [ ] A page reload keeps the user signed in; a revoked session returns to login
 - [ ] The operator can see and end their own sessions
 - [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
+- [ ] Form validation schemas shared with mobile live in `packages/ui-shared` (adds `zod` to it)
+- [ ] The lockout message says how long to wait, from the server `Retry-After` header
 
 #### P1-26 Operators screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
@@ -233,6 +236,8 @@ Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 |
 - [ ] It uses the shared strings and shows server health through the shared API client
 - [ ] Light and dark themes, and phone and tablet layouts, switch correctly
 - [ ] The development build process is documented, including what iOS needs
+- [ ] Dates and times are checked on real Android and iOS devices, including an unknown time zone
+- [ ] The five tab names and the server health text are added to `packages/ui-shared` (web-builder)
 
 #### P1-30 Client shell scaffold
 Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
@@ -297,4 +302,5 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] `GET /auth/me`, which is in the contract, is built
 - [ ] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
 - [ ] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
+- [ ] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations
 
