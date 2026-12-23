@@ -157,8 +157,44 @@ is `src/db`; Drizzle and `pg` are imported nowhere else (lint refuses it). Redis
    Run it again whenever you change a password.
 4. `pnpm db:migrate`: applies the files in `apps/server/migrations`. Run it again after pulling new migrations.
 
+The first owner and the demo data come after this: see "First owner and demo data" below.
+
 Both commands build the server first and read `.env` and `.env.admin` in the repository root. `start:api` and `start:worker` read `.env` only. They print what they did and never a
 password or connection string.
+
+### First owner and demo data (P1-20, `src/setup`)
+
+Run these after `pnpm db:migrate`, in the repository root.
+
+```bash
+pnpm db:create-owner   # once per club: the organization and its first owner
+pnpm db:seed           # development only: demo branches, permission-set presets and operators
+```
+
+- Both connect with `DATABASE_URL` (the application role) from `.env` and never read `.env.admin`. They refuse a
+  database that is not fully migrated, like the API.
+- `db:create-owner` asks for the organization name, currency (PHP only, **permanent**), time zone, language, user
+  name, display name and the password, typed twice and not shown. It needs an interactive terminal (PowerShell or
+  Windows Terminal; not a pipe, not Git Bash's own window). It then shows a summary without the password; type
+  `yes` to create. Any other answer, or Ctrl+C, changes nothing. It takes no arguments, so no password reaches the
+  shell history or the process list, and nothing is stored in a file or logged. It refuses when an owner or an
+  organization exists; organization, owner and audit entries are written in one transaction under the management
+  lock. After the last question the terminal is given back, so Ctrl+C during the database work stops the command
+  and the open transaction is rolled back (the same for `db:seed`). A following question appears only after a
+  short pause without input, and what arrives before it is dropped: that covers a pasted block unless part of it is
+  delayed by more than 150 ms. While it asks, only Enter, Backspace and Ctrl+C or Ctrl+D edit or end a line (no arrow keys).
+- `db:seed` has two guards. `NODE_ENV` must be `development` or `test` (unset refuses): add
+  `NODE_ENV=development` to `.env`. And, because a copied `.env` or a shell variable can say that on a real club,
+  it needs an interactive terminal for input and output (so passwords never go to a pipe or a file), shows the
+  database (name, host, port; no credentials) and the organization name, and writes nothing until that name is
+  typed exactly. No flag or variable skips this. It needs the owner to exist. It makes the branches `DEMO-MAIN` and
+  `DEMO-NORTH`, the sets Manager, Cashier, Tournament staff and Viewer, and the operators `demo_manager`,
+  `demo_cashier`, `demo_tournament` and `demo_viewer`. Their random temporary passwords are printed once. An operator
+  is assigned only to a set the seed itself made: if a set with a preset name already existed, or the seeded set was
+  deleted or given an organization-level key, or the branch is archived, the operator is not created and the output
+  says why. Audit entries carry the reason `first-run-setup` or `demo-seed`. Running
+  it again adds only what was never made: it does not rename back, reset a password or bring back a deleted set
+  (markers `demo_seed.*` in `settings`). A lost demo password is reset by the owner in the manager app.
 
 ### Roles
 
@@ -285,7 +321,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 ### Organization and branches (P1-19, `src/modules/organization`)
 
 - Create and archive replay the first response; operators and permission sets still answer with the current row.
-- Writes follow the operators API: management lock, caller read again, audit in the same transaction. The currency is never written; whatever first stores it (P1-20) checks it with `isIsoCurrencyCode`.
+- Writes follow the operators API: management lock, caller read again, audit in the same transaction. The API never writes the currency; first-run setup writes it once, from `SUPPORTED_CURRENCIES` of `@club/domain`.
 - A time zone must be spelled as in `pg_timezone_names` and be accepted by `isIanaTimeZone`.
 - **Archiving** keeps the assignments, raises `auth_version` of everyone assigned to the branch and ends the mobile sessions of those left without `mobile.use`. The audit entry lists everyone assigned to the branch, 40 per row. Lock order: management lock, caller, the assigned operators by id, the branch row.
 - **`branch_in_use`:** a module that owns sessions or shifts registers a check with `BranchUsageRegistry`, and whatever opens one must lock the branch row `FOR SHARE` and read `status = 'active'` in the same transaction.

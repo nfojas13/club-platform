@@ -3,7 +3,8 @@ import type { Transaction } from './database.js';
 
 /**
  * The only SQL of the organization and branches API (P1-19). Writers hold the management lock (see
- * `lockManagement`). The currency is never written here, and a branch is never deleted.
+ * `lockManagement`). The currency is written once, by `insert` (first-run setup), and never
+ * changed; a branch is never deleted.
  */
 
 export type OrganizationRecord = {
@@ -33,6 +34,18 @@ export const organizationRepository = {
           FROM organization`,
     );
     return res.rows[0];
+  },
+
+  /** First-run setup only. A unique index allows one row (ADR 0015). */
+  async insert(tx: Transaction, row: Omit<OrganizationRecord, 'id' | 'version'>): Promise<string> {
+    const res = await tx.db.execute<{ id: string }>(
+      sql`INSERT INTO organization (id, name, currency, time_zone, default_locale)
+          VALUES (uuidv7(), ${row.name}, ${row.currency}, ${row.timeZone}, ${row.defaultLocale})
+          RETURNING id`,
+    );
+    const id = res.rows[0]?.id;
+    if (id === undefined) throw new Error('The organization was not inserted');
+    return id;
   },
 
   async update(

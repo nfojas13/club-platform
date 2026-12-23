@@ -68,6 +68,9 @@ describe('who may call the context factories', () => {
   it('SystemActor is used only in the audit module, the auth module and the worker', () => {
     expect(offenders(/\bSystemActor\b/, /^(modules\/(audit|auth)|worker)\//)).toEqual([]);
   });
+  it('commandActor is used only by the server commands of src/setup', () => {
+    expect(offenders(/\bcommandActor\b/, /^(modules\/audit|setup)\//)).toEqual([]);
+  });
   it('the brand and the issued registry are not imported from elsewhere', () => {
     expect(offenders(/\bisIssuedContext\b/, /^modules\/audit\//)).toEqual([]);
   });
