@@ -1,0 +1,18 @@
+export const shell = {
+  appName: 'Club Manager',
+  navigation: 'Main navigation',
+  openMenu: 'Open menu',
+  operators: 'Operators',
+  permissionSets: 'Permission sets',
+  organization: 'Organization',
+  branches: 'Branches',
+  myAccount: 'My account',
+  branchSwitcher: 'Branch',
+  language: 'Language',
+  english: 'English',
+  filipino: 'Filipino',
+  theme: 'Theme',
+  themeLight: 'Light',
+  themeDark: 'Dark',
+  themeSystem: 'Use device setting',
+};
