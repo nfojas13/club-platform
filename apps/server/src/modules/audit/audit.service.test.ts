@@ -105,6 +105,12 @@ describe('AuditService.record validation (nothing reaches the database when refu
     expect(insert).not.toHaveBeenCalled();
   });
 
+  it('counts a reason in characters, as the database does, not in UTF-16 units', async () => {
+    const emoji = '\u{1F3AE}';
+    expect(await code({ ...valid, reason: emoji.repeat(500) })).toBe('recorded');
+    expect(await code({ ...valid, reason: emoji.repeat(501) })).toBe('invalid_reason');
+  });
+
   it('refuses a context that the factories did not issue', async () => {
     insert.mockClear();
     const forged = {

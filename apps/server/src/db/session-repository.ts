@@ -381,7 +381,10 @@ export const sessionRepository = {
     return rows.map((r) => r.id);
   },
 
-  /** True when the operator holds `mobile.use` in some assignment (the Owner set holds all). */
+  /**
+   * True when the operator holds `mobile.use` in some assignment (the Owner set holds all). An
+   * assignment of an archived branch grants nothing (ADR 0017), as at login.
+   */
   async hasMobileUse(tx: Transaction, operatorId: string): Promise<boolean> {
     const row = first<{ ok: boolean }>(
       await tx.db.execute(sql`
@@ -389,6 +392,8 @@ export const sessionRepository = {
           SELECT 1 FROM operator_assignments a
           JOIN permission_sets ps ON ps.id = a.permission_set_id
           WHERE a.operator_id = ${operatorId}
+            AND (a.branch_id IS NULL OR EXISTS (
+              SELECT 1 FROM branches b WHERE b.id = a.branch_id AND b.status = 'active'))
             AND (ps.system_key = 'owner' OR EXISTS (
               SELECT 1 FROM permission_set_items i
               WHERE i.permission_set_id = ps.id AND i.permission_key = 'mobile.use'))) AS ok`),

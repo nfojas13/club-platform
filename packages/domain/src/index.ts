@@ -34,3 +34,4 @@ export {
 
 // Still imported by the apps/server placeholder; remove both together.
 export const PACKAGE_NAME = '@club/domain';
+export { isIsoCurrencyCode } from './currency.js';

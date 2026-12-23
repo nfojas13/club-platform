@@ -133,7 +133,8 @@ export class AuditService {
       reason !== null &&
       (typeof reason !== 'string' ||
         reason.length < 1 ||
-        reason.length > 500 ||
+        // Characters, as the contract and `char_length` count them, not UTF-16 units.
+        [...reason].length > 500 ||
         !isStorableText(reason))
     ) {
       throw new AuditRecordError('invalid_reason');
