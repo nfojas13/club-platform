@@ -21,4 +21,37 @@ export const auth = {
   unknownDevice: 'Unknown device',
   lastUsed: 'Last used {{time}}',
   endSession: 'Sign out this device',
+  dismiss: 'Dismiss',
+  lockedOutMinutes: 'Too many failed attempts. Try again in {{minutes}} min {{seconds}} s.',
+  lockedOutSeconds: 'Too many failed attempts. Try again in {{seconds}} s.',
+  signedOut: 'You have signed out.',
+  endedInAnotherTab: 'The session ended in another tab, so this one is signed out too.',
+  operatorChanged: 'Someone else signed in from another tab. Nothing was signed out from here.',
+  signOutFailed:
+    'Sign-out did not happen: you are still signed in. Check the connection and try again.',
+  signOutUnconfirmed:
+    'Sign-out could not be confirmed. This app has closed your session, but it may still be active on the server. Sign in again and end it under My account, or ask an administrator.',
+  temporaryExpired: 'The temporary password has expired. Ask an administrator for a new one.',
+  signingOut: 'Signing out…',
+  currentPasswordWrong:
+    'The current password is wrong. If you changed it a moment ago, use the new one.',
+  passwordOutcomeUnknown:
+    'No answer came back, so your password may or may not have changed. Do not assume either. Sign out, then sign in with the new password; if that fails, use the old one.',
+  passwordRefusedAfterUnknown:
+    'The server refused the current password, possibly because your earlier change did go through. Try the new password as the current one, or sign out and sign in with the new password.',
+  changingPassword: 'Changing password…',
+  otherDevicesSignedOut: 'Password changed. Your other devices were signed out.',
+  appWeb: 'Web browser',
+  appMobile: 'Mobile app',
+  created: 'Signed in {{time}}',
+  expires: 'Ends {{time}} at the latest',
+  noSessions: 'No signed-in devices were returned.',
+  sessionEndedOk: 'The device was signed out.',
+  sessionAlreadyEnded: 'That device was already signed out.',
+  sessionEndFailed:
+    'Could not confirm that the device was signed out. Check the list and try again.',
+  endNamedSession: 'Sign out this device: {{device}}, {{time}}',
+  account: 'My account',
+  previousSignOutUnconfirmed:
+    'The earlier sign-out could not be confirmed, so that session may still be active on the server. Its owner can end it under My account, or ask an administrator.',
 };

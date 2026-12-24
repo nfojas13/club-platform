@@ -3,6 +3,10 @@ import { Menu, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
+import { AccountControls, SignOutButton } from '../auth/AccountControls';
+import { ChangePasswordForm } from '../auth/ChangePasswordForm';
+import { useAuth } from '../auth/context';
+import { LoginForm } from '../auth/LoginForm';
 import { ErrorState, LoadingState } from '../components/states';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/cn';
@@ -45,6 +49,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 /** The menu on phones: a dialog, so focus stays inside and Escape closes it. */
 function MenuDrawer() {
   const { t } = useT();
+  const auth = useAuth();
   const [open, setOpen] = useState(false);
   // Set when the menu closes for a reason that makes its button the wrong place for focus.
   const focusContent = useRef(false);
@@ -62,6 +67,11 @@ function MenuDrawer() {
     wide?.addEventListener('change', closeIfWide);
     return () => wide?.removeEventListener('change', closeIfWide);
   }, [open]);
+
+  const choose = () => {
+    focusContent.current = true;
+    setOpen(false);
+  };
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -92,12 +102,12 @@ function MenuDrawer() {
               </Button>
             </Dialog.Close>
           </div>
-          <NavList
-            onNavigate={() => {
-              focusContent.current = true;
-              setOpen(false);
-            }}
-          />
+          <NavList onNavigate={choose} />
+          {auth && (
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              <AccountControls auth={auth} onNavigate={choose} />
+            </div>
+          )}
           <div
             role="group"
             aria-label={t('shell:settings')}
@@ -111,7 +121,7 @@ function MenuDrawer() {
   );
 }
 
-/** The frame before anyone is signed in. P1-25 puts the sign-in screen here. */
+/** The frame before the app can be used: loading, sign-in and the forced password change. */
 function SignedOutFrame({ children }: { children: ReactNode }) {
   const { t } = useT();
   return (
@@ -122,7 +132,9 @@ function SignedOutFrame({ children }: { children: ReactNode }) {
           <DisplaySettings hideLabels />
         </div>
       </header>
-      <main className="p-4">{children}</main>
+      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-md p-4">
+        {children}
+      </main>
     </div>
   );
 }
@@ -145,6 +157,7 @@ function OfflineBanner() {
 export function AppShell() {
   const { t } = useT();
   const state = useOperator();
+  const auth = useAuth();
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const shownPath = useRef(pathname);
@@ -156,6 +169,28 @@ export function AppShell() {
     main.current?.focus();
   }, [pathname]);
 
+  const usable = state.status === 'signed-in' && !state.operator.mustChangePassword;
+  // Signing in removed the form that had focus: start at the content.
+  useEffect(() => {
+    if (usable && auth?.takeFocusRequest()) main.current?.focus();
+  }, [usable, auth]);
+
+  if (state.status === 'signed-in' && state.operator.mustChangePassword && auth) {
+    return (
+      <>
+        <OfflineBanner />
+        <SignedOutFrame>
+          <div className="flex flex-col gap-4 py-6">
+            <h1 className="text-xl font-semibold">{t('auth:changePassword')}</h1>
+            <p>{t('auth:mustChangePassword')}</p>
+            <ChangePasswordForm auth={auth} />
+            <SignOutButton auth={auth} />
+          </div>
+        </SignedOutFrame>
+      </>
+    );
+  }
+
   if (state.status !== 'signed-in') {
     return (
       <>
@@ -163,12 +198,18 @@ export function AppShell() {
         <SignedOutFrame>
           {state.status === 'loading' && <LoadingState />}
           {state.status === 'error' && <ErrorState error={state.error} onRetry={state.retry} />}
-          {state.status === 'signed-out' && (
-            <div className="py-12 text-center">
-              <h1 className="text-xl font-semibold">{t('shell:signedOutTitle')}</h1>
-              <p className="mt-2 text-muted-foreground">{t('shell:signedOutBody')}</p>
-            </div>
-          )}
+          {state.status === 'signed-out' &&
+            (auth ? (
+              <div className="flex flex-col gap-4 py-6">
+                <h1 className="text-xl font-semibold">{t('auth:signIn')}</h1>
+                <LoginForm auth={auth} />
+              </div>
+            ) : (
+              <div className="py-12 text-center">
+                <h1 className="text-xl font-semibold">{t('shell:signedOutTitle')}</h1>
+                <p className="mt-2 text-muted-foreground">{t('shell:signedOutBody')}</p>
+              </div>
+            ))}
         </SignedOutFrame>
       </>
     );
@@ -189,13 +230,14 @@ export function AppShell() {
           </p>
         )}
         <OfflineBanner />
-        <div className="flex items-center gap-2 p-2 md:gap-4 md:px-4">
+        <div className="flex flex-wrap items-center gap-2 p-2 md:gap-4 md:px-4">
           <MenuDrawer />
           <p className="hidden font-semibold sm:block">{t('shell:appName')}</p>
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <BranchSwitcher />
             <div className="hidden gap-2 md:flex">
               <DisplaySettings hideLabels />
+              {auth && <AccountControls auth={auth} />}
             </div>
           </div>
         </div>

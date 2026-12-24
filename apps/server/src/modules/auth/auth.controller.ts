@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Headers,
   HttpCode,
   Inject,
@@ -9,13 +10,14 @@ import {
   Res,
   UseFilters,
 } from '@nestjs/common';
-import type { LoginResponse, MobileLoginResponse } from '@club/contracts';
+import type { CurrentOperator, LoginResponse, MobileLoginResponse } from '@club/contracts';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AnyOperator, Caller, Public, type CallerContext } from '../../auth/permissions/index.js';
 import { parseIdempotencyKey } from '../../db/index.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
 import { ChangePasswordService } from './change-password.service.js';
+import { CurrentOperatorService } from './current-operator.service.js';
 import { LoginService, type LoginApp, type LoginResult } from './login.service.js';
 import { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
 import { refreshCookie } from '../sessions/index.js';
@@ -48,7 +50,19 @@ export class AuthController {
   constructor(
     @Inject(LoginService) private readonly logins: LoginService,
     @Inject(ChangePasswordService) private readonly passwords: ChangePasswordService,
+    @Inject(CurrentOperatorService) private readonly current: CurrentOperatorService,
   ) {}
+
+  /** Takes nothing from the request but the verified principal. */
+  @Get('me')
+  @AnyOperator({ allowedWhilePasswordChange: true })
+  me(
+    @Caller() caller: CallerContext,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CurrentOperator> {
+    setNoStore(res);
+    return this.current.read(caller.principal);
+  }
 
   @Public()
   @Post('login')

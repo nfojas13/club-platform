@@ -163,8 +163,8 @@ export function createRequests(send: Send, session: Session, clock: Clock) {
     })) as Request;
 
   /**
-   * Not repeated after a lost answer: a change that did happen would be refused as a wrong current
-   * password and counted towards the limit. After a NetworkError, ask the operator to sign in.
+   * Not repeated by itself after a lost answer (a NetworkError: the change may have happened). The
+   * caller may send the same body again with the same key, and the server replays its success.
    */
   async function changePassword(body: ChangePasswordRequest, idempotencyKey: string) {
     await perform({

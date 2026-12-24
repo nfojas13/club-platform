@@ -17,6 +17,7 @@ import {
   type AuthSleep,
 } from './auth.tokens.js';
 import { ChangePasswordService } from './change-password.service.js';
+import { CurrentOperatorService } from './current-operator.service.js';
 import { LoginService } from './login.service.js';
 import { PasswordHasher } from './password-hasher.js';
 import { SessionsModule } from '../sessions/index.js';
@@ -115,6 +116,7 @@ export class AuthModule implements OnModuleInit {
         { provide: AUDIT_PORT, useClass: AuthAuditWriter },
         LoginService,
         ChangePasswordService,
+        CurrentOperatorService,
         UnlockService,
         AccessTokenPrincipalSource,
       ],

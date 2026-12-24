@@ -17,12 +17,14 @@ export {
 export {
   IdempotencyService,
   IdempotencyResponseError,
+  idempotencyKeyReused,
   withIdempotency,
   purgeIdempotencyKeys,
   type IdempotentResult,
   type IdempotentOutcome,
   type IdempotencyOptions,
   type JsonValue,
+  type StoredMatch,
 } from './idempotency.js';
 export {
   IdempotencyCodes,

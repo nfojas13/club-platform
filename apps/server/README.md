@@ -378,6 +378,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 10. **R10** Keep the purge job running and alert when it does not. The job is **not scheduled yet**: scheduling it in the worker, with an alert after 25 hours without a run, is required before production.
 11. **R11** The response DTOs of idempotent endpoints are id-only or redacted, and a unit test checks a sample of each against `refuseToStore`.
 12. **R12** Payment and webhook endpoints never rely on idempotency alone: de-duplicate on the provider's event id with a unique constraint.
+13. **R13** An operation whose own checks would refuse a repeat of its success (change-password: the old password is no longer current) asks `lookup` before those checks. It still authenticates and applies its rate limit first, answers only `'same_request'` from the stored row, and lets everything else go through its checks and `run`.
 
 ### Audit module (`src/modules/audit`)
 

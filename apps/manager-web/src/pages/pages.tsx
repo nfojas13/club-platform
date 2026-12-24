@@ -7,7 +7,7 @@ import { useOperator } from '../operator/context';
 import { useT } from '../i18n';
 
 /** Heading and browser tab title of one screen. */
-function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({ title, children }: { title: string; children: ReactNode }) {
   const { t } = useT();
   const appName = t('shell:appName');
   useEffect(() => {

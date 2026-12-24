@@ -21,7 +21,7 @@ export const shell = {
   settings: 'Display settings',
   noBranch: 'No branch',
   signedOutTitle: 'You are signed out',
-  signedOutBody: 'Sign-in is not available in this version yet.',
+  signedOutBody: 'Sign in to continue.',
   sampleProfile: 'Sample profile for development. No server data is shown.',
   homeBody: 'Choose a section from the menu.',
   comingSoon: 'This screen is not built yet.',

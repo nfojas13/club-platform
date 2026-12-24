@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CurrentOperator } from '@club/contracts';
-import { PERMISSION_KEYS } from '@club/contracts';
 import type { Logger } from 'pino';
 import { LOGGER } from '../../common/tokens.js';
 import { authRepository, type OperatorRow } from '../../db/auth-repository.js';
@@ -16,10 +15,11 @@ import {
   type AuthClock,
   type AuthSleep,
 } from './auth.tokens.js';
+import { loadProfile } from './current-operator.service.js';
 import { identifierHash, normalizeIp, normalizeUsername } from './identifiers.js';
 import { LoginGate } from './login-gate.js';
 import { PasswordHasher } from './password-hasher.js';
-import { MOBILE_PERMISSION, buildProfile, holdsPermission } from './profile.js';
+import { MOBILE_PERMISSION, holdsPermission } from './profile.js';
 import { SessionService } from '../sessions/index.js';
 import { QueueFullError } from './semaphore.js';
 import { decideThrottle } from './throttle.js';
@@ -342,9 +342,8 @@ export class LoginService {
       );
       if (!same) return { kind: 'failed', cause: 'wrong_password' };
     }
-    const data = await authRepository.profileData(tx, current.id);
-    const catalogue: readonly string[] = PERMISSION_KEYS;
-    const preview = buildProfile(current, '', data, catalogue);
+    // The session does not exist yet; its id is put in below.
+    const preview = await loadProfile(tx, current, '');
     // Checked after the password, so that "no permission" cannot be used to guess passwords.
     if (input.app === 'manager_mobile' && !holdsPermission(preview, MOBILE_PERMISSION)) {
       return {

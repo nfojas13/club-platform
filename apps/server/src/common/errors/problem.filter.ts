@@ -30,6 +30,9 @@ function statusOfMiddlewareError(error: unknown): { status: number; type: string
 
 export function writeProblem(res: Response, problem: Problem): void {
   res.status(problem.status).setHeader('Content-Type', PROBLEM_CONTENT_TYPE);
+  // The contract lists both on every error answer, and ADR 0017 on every response.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
   res.send(JSON.stringify(problem));
 }
 
