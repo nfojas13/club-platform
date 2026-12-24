@@ -82,6 +82,8 @@ export function StaleNotice({ onReload }: { onReload: () => void }) {
 interface Field {
   name: 'reason' | 'temporaryPassword';
   label: string;
+  /** May be left empty. */
+  optional?: boolean;
   secret?: boolean;
   hint?: string;
   schema: Parameters<typeof validateForm<Record<string, string>>>[0];
@@ -166,7 +168,11 @@ export function ActionDialog<T = Operator>({
       report({ text, failed: true });
       return onClose();
     }
-    if (hasCode(error, 'operator_already_disabled') || hasCode(error, 'operator_not_disabled')) {
+    if (
+      ['operator_already_disabled', 'operator_not_disabled', 'branch_already_archived'].some(
+        (other) => hasCode(error, other),
+      )
+    ) {
       await reload();
     }
     const refused = field && serverFields(error)[field.name];
@@ -216,7 +222,7 @@ export function ActionDialog<T = Operator>({
             {...(field.secret
               ? { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' }
               : {})}
-            required
+            required={!field.optional}
             hint={field.hint}
             value={value}
             onChange={(event) => setValue(event.target.value)}
