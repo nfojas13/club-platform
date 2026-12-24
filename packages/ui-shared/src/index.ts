@@ -26,6 +26,18 @@ export {
   statusReasonSchema,
   type AssignmentChoice,
 } from './operator-schemas.js';
+export {
+  applyPermissionChanges,
+  holdsForAllBranches,
+  NO_CHANGES,
+  permissionLock,
+  permissionSetNameSchema,
+  permissionSetUsers,
+  togglePermission,
+  type PermissionChanges,
+  type PermissionLock,
+  type SetUser,
+} from './permission-sets.js';
 export { waitTime } from './wait.js';
 export { CURRENCIES, formatMoney, type FormatMoneyOptions } from './money.js';
 export {
@@ -36,6 +48,8 @@ export {
   type DateFormatOptions,
 } from './datetime.js';
 export {
+  areaMessageKey,
+  permissionMessageKey,
   DEFAULT_LANGUAGE,
   LANGUAGES,
   NAMESPACES,
