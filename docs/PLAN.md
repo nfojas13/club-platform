@@ -230,10 +230,10 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-25 | S
 - [x] Sets can be duplicated, and show who uses them
 
 #### P1-28 Organization and branch screens
-Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-19, P1-25 | Status: approved
-- [ ] Organization name, currency, time zone and language can be edited
-- [ ] Branches can be created, edited and archived with a confirmation
-- [ ] The branch switcher updates without a reload
+Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-19, P1-25 | Status: approved
+- [x] Organization name, time zone and language can be edited; the currency is shown read-only (ADR 0017)
+- [x] Branches can be created, edited and archived with a confirmation
+- [x] The branch switcher updates without a reload
 
 #### P1-29 Manager Mobile scaffold
 Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | Status: approved
@@ -316,6 +316,9 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations; also `operator_already_disabled`, `operator_not_disabled` and `operation_in_progress`
 - [ ] A password change attempted with an expired temporary password ends the session, as the contract says (today it only answers 403)
 - [ ] Repeating a password change with the same key cannot add login attempt rows without limit
+- [ ] Renaming an archived branch is refused by the server (today the API allows it; the screens do not offer it)
+- [ ] `branch_already_archived` is added to the contract with the other missing error codes, with both translations
+- [ ] The server offers the list of time zones it accepts (today the web app builds it from the browser and corrects old names; `America/Coral_Harbour` is still listed)
 - [ ] The server says which operators the caller may manage and which permission sets they may grant, so the web app can hide the rest (contract first)
 - [ ] Display names refuse zero-width and other invisible characters (contract, server and `ui-shared` together)
 - [ ] The server says when a temporary password has expired, instead of the web app judging it by the device clock
