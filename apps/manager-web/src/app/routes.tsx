@@ -3,6 +3,10 @@ import { AccountPage } from '../auth/AccountPage';
 import { NewOperator } from '../operators/NewOperator';
 import { OperatorDetail } from '../operators/OperatorDetail';
 import { OperatorList } from '../operators/OperatorList';
+import { BranchDetail } from '../organization/BranchDetail';
+import { BranchList } from '../organization/BranchList';
+import { NewBranch } from '../organization/NewBranch';
+import { OrganizationPage } from '../organization/OrganizationPage';
 import { NewPermissionSet } from '../permissionSets/NewPermissionSet';
 import { PermissionSetDetail } from '../permissionSets/PermissionSetDetail';
 import { PermissionSetList } from '../permissionSets/PermissionSetList';
@@ -19,12 +23,26 @@ export const routes: RouteObject[] = [
       {
         errorElement: <RouteError />,
         children: [
-          ...NAV.filter((entry) => !['operators', 'permissionSets'].includes(entry.screen)).map(
-            (entry) => ({
-              path: entry.path,
-              element: <ScreenPage key={entry.screen} entry={entry} />,
-            }),
-          ),
+          ...NAV.filter((entry) => entry.screen === 'home').map((entry) => ({
+            path: entry.path,
+            element: <ScreenPage key={entry.screen} entry={entry} />,
+          })),
+          {
+            path: '/organization',
+            element: (
+              <SessionRoute screen="organization">
+                <OrganizationPage />
+              </SessionRoute>
+            ),
+          },
+          ...[
+            { path: '/branches', page: <BranchList /> },
+            { path: '/branches/new', page: <NewBranch /> },
+            { path: '/branches/:branchId', page: <BranchDetail /> },
+          ].map(({ path, page }) => ({
+            path,
+            element: <SessionRoute screen="branches">{page}</SessionRoute>,
+          })),
           ...[
             { path: '/operators', page: <OperatorList /> },
             { path: '/operators/new', page: <NewOperator /> },

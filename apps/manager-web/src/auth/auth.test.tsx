@@ -322,7 +322,11 @@ describe('restore and revocation', () => {
     open(server, '/branches');
     await home();
     expect(heading()).toBe(resources.en.shell.branches);
-    expect(server.calls.map((call) => call.key)).toEqual(['POST /auth/refresh', 'GET /auth/me']);
+    expect(server.calls.map((call) => call.key)).toEqual([
+      'POST /auth/refresh',
+      'GET /auth/me',
+      'GET /branches',
+    ]);
   });
 
   it('an unreachable server is an error with retry, not a sign-out', async () => {

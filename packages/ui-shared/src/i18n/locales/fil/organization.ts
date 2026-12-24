@@ -3,7 +3,7 @@ import type { organization as english } from '../en/organization.js';
 export const organization: typeof english = {
   title: 'Organisasyon',
   currency: 'Currency',
-  currencyFixed: 'Hindi mapapalitan ang currency.',
+  currencyFixed: 'Itinatakda ang currency sa pag-setup ng club at hindi na mapapalitan.',
   timeZone: 'Time zone',
   defaultLanguage: 'Default na wika',
   branches: 'Mga branch',
@@ -15,5 +15,20 @@ export const organization: typeof english = {
   archived: 'Naka-archive',
   archive: 'I-archive',
   archiveConfirm:
-    'I-archive ang {{name}}? Hindi na gagana ang access na ibinigay para sa branch na ito. Hindi na ito mababawi.',
+    'I-archive ang {{name}}? Mananatili ang access na ibinigay para sa branch na ito pero wala na itong pahihintulutan. Maaaring ma-sign out sa mobile app ang mga operator. Hindi na ito mababawi mula sa app.',
+  reasonHint: 'Itinatala sa audit log.',
+  alreadyArchived: 'Naka-archive na ang branch na ito.',
+  branchGone: 'Hindi available ang branch na ito.',
+  saveName: 'I-save ang pangalan',
+  saveChanges: 'I-save ang mga pagbabago',
+  saved: 'Na-save ang organisasyon.',
+  branchCreated: 'Naidagdag ang branch.',
+  branchRenamed: 'Na-save ang pangalan ng branch.',
+  branchArchived: 'Na-archive ang branch.',
+  languageHint: 'Ginagamit para sa mga operator na hindi pa pumipili ng wika.',
+  timeZoneRefused: 'Hindi tinatanggap ng server ang time zone na ito. Pumili ng iba.',
+  timeZoneConfirm: 'Palitan ang time zone mula {{from}} patungong {{to}}?',
+  timeZoneEffect:
+    'Ipapakita ang mga petsa at oras, at susundin ang mga iskedyul, sa bagong time zone.',
+  savedNow: 'Ang naka-save sa server ngayon: {{value}}',
 };

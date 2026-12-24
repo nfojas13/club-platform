@@ -23,7 +23,7 @@ export function useMayManage() {
  * what the server did, and the profile is asked for again, as the change may concern this operator.
  * Nothing is done once another operator is signed in.
  */
-export function useTracked() {
+export function useTracked(key: readonly string[] = SETS_KEY) {
   const { auth } = useSession();
   const queryClient = useQueryClient();
   return async function tracked<T>(
@@ -42,7 +42,7 @@ export function useTracked() {
     } catch (error) {
       // It may have been done.
       if (same() && outcomeUnknown(error)) {
-        void queryClient.invalidateQueries({ queryKey: SETS_KEY });
+        void queryClient.invalidateQueries({ queryKey: key });
         void auth.check();
       }
       throw error;

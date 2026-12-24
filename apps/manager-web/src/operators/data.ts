@@ -43,6 +43,11 @@ export async function allPages<T>(
 
 export const SETS_KEY = ['permissionSets'];
 
+export const BRANCHES_KEY = ['branches'];
+
+export const listBranches = (auth: AuthStore) =>
+  allPages<Branch>((query) => auth.client.request('get', '/branches', { query }));
+
 export function usePermissionSets() {
   const { auth } = useSession();
   return useQuery({
@@ -57,9 +62,9 @@ export function useBranches() {
   const { auth, me } = useSession();
   const mayList = can(me.permissions, 'branches.view', 'any-branch');
   const query = useQuery({
-    queryKey: ['branches'],
+    queryKey: BRANCHES_KEY,
     enabled: mayList,
-    queryFn: () => allPages<Branch>((query) => auth.client.request('get', '/branches', { query })),
+    queryFn: () => listBranches(auth),
   });
   return mayList
     ? query
@@ -124,12 +129,13 @@ export const hasCode = (error: unknown, code: string) =>
 export const isForbidden = (error: unknown) => error instanceof ApiError && error.status === 403;
 
 /** Codes the server sends for these routes that have no shared string. */
-const OWN_CODES: Partial<Record<string, 'alreadyDisabled' | 'notDisabled' | 'busy'>> = {
-  operator_already_disabled: 'alreadyDisabled',
-  operator_not_disabled: 'notDisabled',
-  operation_in_progress: 'busy',
-  idempotency_request_in_progress: 'busy',
-};
+const OWN_CODES = {
+  operator_already_disabled: 'operators:alreadyDisabled',
+  operator_not_disabled: 'operators:notDisabled',
+  operation_in_progress: 'operators:busy',
+  idempotency_request_in_progress: 'operators:busy',
+  branch_already_archived: 'organization:alreadyArchived',
+} as const;
 
 /** The server may have made the change although no good answer came back. */
 export const outcomeUnknown = (error: unknown) =>
@@ -152,8 +158,8 @@ export function problemText(
         ? t('operators:tooMany')
         : t('operators:tooManySeconds', { seconds });
     }
-    const own = OWN_CODES[error.code as string];
-    if (own) return t(`operators:${own}`);
+    const code = error.code as string;
+    if (Object.hasOwn(OWN_CODES, code)) return t(OWN_CODES[code as keyof typeof OWN_CODES]);
   }
   return failureText(error);
 }

@@ -33,4 +33,12 @@ export function createI18n(language: Language = DEFAULT_LANGUAGE): I18n {
 
 /** `t` for the shell: `t('save')` is from common, other namespaces are written `shell:home`. */
 export const useT = () =>
-  useTranslation(['common', 'shell', 'errors', 'auth', 'operators', 'permissionSets']);
+  useTranslation([
+    'common',
+    'shell',
+    'errors',
+    'auth',
+    'operators',
+    'permissionSets',
+    'organization',
+  ]);
