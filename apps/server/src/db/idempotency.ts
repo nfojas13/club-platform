@@ -89,6 +89,18 @@ export interface IdempotencyOptions {
   readonly lockWaitMs?: number;
 }
 
+/**
+ * What is stored for a key: nothing, the success of this very request, or that of another one.
+ */
+export type StoredMatch = 'none' | 'same_request' | 'other_request';
+
+export const idempotencyKeyReused = (): ProblemException =>
+  new ProblemException(
+    422,
+    IdempotencyCodes.reused,
+    'The Idempotency-Key was already used with a different request.',
+  );
+
 type StoredRow = {
   request_hash: string;
   response_status: number;
@@ -189,9 +201,43 @@ export class IdempotencyService {
     return withIdempotency(this.database, params, operation, { logger: this.logger });
   }
 
+  /**
+   * Reads what is stored for (scope, key), without running anything and without waiting for a
+   * request that is still running. Only for an operation whose own checks would refuse a repeat of
+   * a success (a password change: the old password is no longer the current one). `'none'` is no
+   * promise: the operation must still go through `run`.
+   */
+  async lookup(params: {
+    scope: IdempotencyScope;
+    key: string;
+    requestHash: string;
+  }): Promise<StoredMatch> {
+    const { scope, key, requestHash } = params;
+    assertParams(scope, key, requestHash);
+    return this.database.withTransaction(
+      { isolation: 'read committed', readOnly: true },
+      async (tx) => {
+        const found = await tx.db.execute<{ request_hash: string }>(
+          sql`SELECT request_hash FROM idempotency_keys WHERE scope = ${scope.value} AND key = ${key}`,
+        );
+        const stored = found.rows[0];
+        if (stored === undefined) return 'none';
+        return sameHash(stored.request_hash, requestHash) ? 'same_request' : 'other_request';
+      },
+    );
+  }
+
   /** Deletes keys older than 24 hours (the database never deletes newer ones). Safe to run at any time. */
   purge(retentionHours = IDEMPOTENCY_RETENTION_HOURS): Promise<number> {
     return purgeIdempotencyKeys(this.database, retentionHours, this.logger);
+  }
+}
+
+function assertParams(scope: IdempotencyScope, key: string, requestHash: string): void {
+  // A raw string must never become a scope (see idempotencyScope).
+  if (!isIssuedScope(scope)) throw new TypeError('Invalid idempotency scope');
+  if (!isValidIdempotencyKey(key) || !/^[0-9a-f]{64}$/.test(requestHash)) {
+    throw new TypeError('Invalid idempotency parameters');
   }
 }
 
@@ -202,11 +248,7 @@ export async function withIdempotency(
   options: IdempotencyOptions = {},
 ): Promise<IdempotentOutcome> {
   const { scope, key, requestHash } = params;
-  // A raw string must never become a scope (see idempotencyScope).
-  if (!isIssuedScope(scope)) throw new TypeError('Invalid idempotency scope');
-  if (!isValidIdempotencyKey(key) || !/^[0-9a-f]{64}$/.test(requestHash)) {
-    throw new TypeError('Invalid idempotency parameters');
-  }
+  assertParams(scope, key, requestHash);
   const lockWaitMs = Math.trunc(options.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
   if (!Number.isInteger(lockWaitMs) || lockWaitMs < 1 || lockWaitMs > 60_000) {
     throw new RangeError('Invalid idempotency lock wait');
@@ -221,11 +263,7 @@ export async function withIdempotency(
       const stored = existing.rows[0];
       if (stored !== undefined) {
         if (!sameHash(stored.request_hash, requestHash)) {
-          throw new ProblemException(
-            422,
-            IdempotencyCodes.reused,
-            'The Idempotency-Key was already used with a different request.',
-          );
+          throw idempotencyKeyReused();
         }
         options.logger?.info({ event: 'idempotency_replay' }, 'idempotent request replayed');
         return { status: stored.response_status, body: stored.response_body, replayed: true };

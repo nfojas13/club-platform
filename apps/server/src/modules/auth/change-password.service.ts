@@ -7,7 +7,9 @@ import {
   Database,
   IdempotencyHasher,
   IdempotencyService,
+  idempotencyKeyReused,
   idempotencyScope,
+  type StoredMatch,
   type Transaction,
 } from '../../db/index.js';
 import { AUDIT_PORT, type AuditPort } from './audit-port.js';
@@ -86,6 +88,19 @@ export class ChangePasswordService {
       throw forbidden('temporary_password_expired');
     }
 
+    // The request hash covers the passwords as an HMAC with a server key; the response is 204
+    // without a body, so nothing else secret is stored. The scope names the operator.
+    const scope = idempotencyScope({
+      actor: { type: 'operator', id: operator.id },
+      method: 'POST',
+      routeTemplate: '/api/v1/auth/change-password',
+    });
+    const requestHash = this.requestHasher.hash({
+      scope,
+      body: { currentPassword: input.currentPassword, newPassword: input.newPassword },
+    });
+    const request = { scope, key: input.idempotencyKey, requestHash };
+
     // The strike is reserved BEFORE the password is checked (short transaction, advisory lock), so a
     // burst of parallel requests cannot all pass a limit that none has counted yet. At most the
     // limit's worth of verifications can start per window; the rest get 429 without any hashing.
@@ -99,6 +114,26 @@ export class ChangePasswordService {
       ),
     );
     if (!reservation.reserved) throw new RateLimitedError(reservation.retryAfterSeconds);
+
+    // A repeat of a change that succeeded (the answer was lost) gets the stored 204 (rule 11). Its
+    // current password is no longer the current one, so this comes before the password check, but
+    // after the reservation: a caller without allowance cannot use the 204 to test passwords, and
+    // every request that does not match the stored one goes on to be checked and counted.
+    let stored: StoredMatch;
+    try {
+      stored = await this.idempotency.lookup(request);
+    } catch (err) {
+      await this.refund(idHash, ip);
+      throw err;
+    }
+    if (stored === 'same_request') {
+      await this.refund(idHash, ip);
+      this.logger.info(
+        { event: 'password_change_replayed', operatorId: operator.id },
+        'password change repeated',
+      );
+      return;
+    }
 
     let correct: boolean;
     try {
@@ -129,6 +164,9 @@ export class ChangePasswordService {
       throw forbidden('current_password_incorrect');
     }
 
+    // Only after the password check, so that a key in use never makes guessing free.
+    if (stored === 'other_request') throw idempotencyKeyReused();
+
     const problem = checkNewPassword(input.newPassword, {
       username: operator.username,
       displayName: operator.displayName,
@@ -142,18 +180,8 @@ export class ChangePasswordService {
     const newHash = await this.guarded(() => this.hasher.hash(input.newPassword));
 
     // Everything above is read-only or counts failures and must survive a refusal, so it is outside
-    // the idempotent operation (a refusal there would roll it back). The request hash covers the
-    // passwords as an HMAC; the response is 204 without a body, so nothing secret is stored.
-    const scope = idempotencyScope({
-      actor: { type: 'operator', id: operator.id },
-      method: 'POST',
-      routeTemplate: '/api/v1/auth/change-password',
-    });
-    const requestHash = this.requestHasher.hash({
-      scope,
-      body: { currentPassword: input.currentPassword, newPassword: input.newPassword },
-    });
-    await this.idempotency.run({ scope, key: input.idempotencyKey, requestHash }, async (tx) => {
+    // the idempotent operation (a refusal there would roll it back).
+    await this.idempotency.run(request, async (tx) => {
       const outcome = await this.replace(tx, input, operator, newHash);
       // Not a 2xx: nothing is stored and the key can be used again.
       if (outcome.kind !== 'changed') throw unauthenticated();
