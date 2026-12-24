@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import { retryLocalPortClash } from './connect.js';
 import { runId, serverTarget } from './env.js';
 
 function admin(): Client {
@@ -17,24 +18,35 @@ function admin(): Client {
 export async function setup(): Promise<void> {
   const target = serverTarget();
   runId();
-  const client = admin();
   try {
-    await client.connect();
+    const client = await connected();
+    await client.end().catch(() => undefined);
   } catch {
     throw new Error(
       `PostgreSQL is not reachable at ${target.host}:${target.port} with the superuser from .env.admin. ` +
         'Start the local stack with "docker compose up -d --wait" and try again. Integration tests are never skipped.',
     );
-  } finally {
-    await client.end().catch(() => undefined);
   }
+}
+
+/** A connected superuser client. */
+function connected(): Promise<Client> {
+  return retryLocalPortClash(async () => {
+    const client = admin();
+    try {
+      await client.connect();
+    } catch (err) {
+      await client.end().catch(() => undefined);
+      throw err;
+    }
+    return client;
+  });
 }
 
 /** Safety net: drops whatever a crashed test left behind, then proves nothing is left. */
 export async function teardown(): Promise<void> {
   const id = runId();
-  const client = admin();
-  await client.connect();
+  const client = await connected();
   try {
     const dbs = await client.query(`SELECT datname FROM pg_database WHERE datname LIKE $1`, [
       `club_it_${id}_%`,

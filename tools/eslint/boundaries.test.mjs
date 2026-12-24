@@ -4,7 +4,7 @@ import { existsSync, globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ALLOWED_IMPORTS } from './boundaries.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -23,6 +23,13 @@ const web = 'apps/manager-web/src/a.tsx';
 const mobile = 'apps/manager-mobile/src/a.tsx';
 const domain = 'packages/domain/src/a.ts';
 const ui = 'packages/ui-shared/src/a.ts';
+
+// The first lint loads the configuration, its plugins and the parser. That takes many times longer
+// than any later one, and seconds when the other packages' checks are running: it gets a hook and
+// a timeout of its own, so that the first test is not charged for it.
+beforeAll(async () => {
+  await ruleIds(server, 'export const x = 1;\n');
+}, 60_000);
 
 describe('forbidden code fails lint', () => {
   it.each([

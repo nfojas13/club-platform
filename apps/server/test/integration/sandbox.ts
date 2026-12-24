@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Client } from 'pg';
+import { Client, Pool, type PoolClient } from 'pg';
 import { Secret } from '../../src/common/secret.js';
 import { bootstrapRoles } from '../../src/db/roles/bootstrap.js';
 import { migrate, type MigrateResult } from '../../src/db/migrations/runner.js';
 import type { BootstrapConfig } from '../../src/db/config.js';
+import { connectClient, retryLocalPortClash } from './connect.js';
 import { runId, serverTarget } from './env.js';
 
 let counter = 0;
@@ -44,6 +45,8 @@ export class Sandbox {
   readonly migratorPassword = randomBytes(20).toString('hex');
   readonly outsiderPassword = randomBytes(20).toString('hex');
   readonly dirs: string[] = [];
+  /** Superuser connections that `as` reuses, one pool for each URL. */
+  readonly #superPools = new Map<string, Pool>();
 
   private constructor(readonly id: string) {
     const prefix = `${runId()}_${id}`;
@@ -126,30 +129,62 @@ export class Sandbox {
   /** A connection as the superuser, for set-up and for looking at the state only. */
   async superClient(database = this.database): Promise<Client> {
     const t = serverTarget();
-    const client = new Client({
+    return connectClient({
       host: t.host,
       port: t.port,
       user: t.superuser,
       password: t.superuserPassword,
       database,
     });
-    await client.connect();
-    return client;
   }
 
   async connect(url: string): Promise<Client> {
-    const client = new Client({ connectionString: url });
-    await client.connect();
-    return client;
+    return connectClient({ connectionString: url });
   }
 
-  /** Runs `work` on a connection of the given URL, and closes it. */
+  /**
+   * Runs `work` on a connection of the given URL that no one else is using.
+   *
+   * The application and migration roles get a new connection every time: what happens at login is
+   * part of what the tests look at. The superuser only sets up and looks at the state, thousands of
+   * times in a run, so its connections are reused. Opening one for each look left so many
+   * TIME_WAIT entries behind on Windows that connects now and then failed with EADDRINUSE.
+   */
   async as<T>(url: string, work: (client: Client) => Promise<T>): Promise<T> {
+    if (url === this.superUrl()) return this.#asSuperuser(url, work);
     const client = await this.connect(url);
     try {
       return await work(client);
     } finally {
       await client.end();
+    }
+  }
+
+  async #asSuperuser<T>(url: string, work: (client: Client) => Promise<T>): Promise<T> {
+    let pool = this.#superPools.get(url);
+    if (pool === undefined) {
+      pool = new Pool({ connectionString: url, idleTimeoutMillis: 60_000, allowExitOnIdle: true });
+      // An idle connection that the server ends is dropped by the pool; this stops a crash.
+      pool.on('error', () => undefined);
+      this.#superPools.set(url, pool);
+    }
+    const from = pool;
+    const client: PoolClient = await retryLocalPortClash(() => from.connect());
+    let reusable = false;
+    try {
+      const result = await work(client);
+      try {
+        // The next caller must find a session like a new one: no open transaction, setting, lock
+        // or temporary table.
+        await client.query('ROLLBACK');
+        await client.query('DISCARD ALL');
+        reusable = true;
+      } catch {
+        // The connection was ended by the work: it is thrown away.
+      }
+      return result;
+    } finally {
+      client.release(!reusable);
     }
   }
 
@@ -189,6 +224,8 @@ export class Sandbox {
   }
 
   async destroy(): Promise<void> {
+    await Promise.all([...this.#superPools.values()].map((pool) => pool.end()));
+    this.#superPools.clear();
     const admin = await this.superClient('postgres');
     try {
       await admin.query(`DROP DATABASE IF EXISTS ${this.database} WITH (FORCE)`);

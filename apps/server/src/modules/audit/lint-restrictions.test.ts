@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The audit table is written only through AuditService. The ESLint rule that says so is tested
@@ -20,6 +20,13 @@ async function messages(file: string, code: string): Promise<string[]> {
     .filter((m) => m.ruleId === 'no-restricted-imports')
     .map((m) => m.message);
 }
+
+// The first lint loads the configuration, its plugins and the parser. That takes many times longer
+// than any later one, and seconds when the other packages' checks are running: it gets a hook and
+// a timeout of its own, so that the first test is not charged for it.
+beforeAll(async () => {
+  await messages('apps/server/src/modules/other/thing.ts', 'export const x = 1;\n');
+}, 60_000);
 
 describe('imports of the audit table', () => {
   const outside = 'apps/server/src/modules/other/thing.ts';
