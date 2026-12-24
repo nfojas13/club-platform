@@ -53,7 +53,7 @@ export const fieldProblem = {
       ? undefined
       : 'Use 3 to 64 letters, digits, dots, underscores or hyphens.',
   displayName: (value: string): string | undefined =>
-    displayName.safeParse(value).success && isStorableName(value) ? undefined : `Use ${NAME_RULE}.`,
+    displayName.safeParse(value).success ? undefined : `Use ${NAME_RULE}.`,
 };
 
 /** The password policy of ADR 0017, the same as for every other new password. */

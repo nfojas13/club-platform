@@ -655,6 +655,7 @@ describe('accounts that cannot sign in (criterion 4)', () => {
         operatorId: who.id,
         sessionId: res.json.operator.sessionId,
         authVersion: row!.auth_version as number,
+        temporaryPasswordExpired: false,
         idempotencyKey: randomUUID(),
         currentPassword: PASSWORD,
         newPassword: NEW_PASSWORD,
@@ -1675,5 +1676,131 @@ describe('merge with P1-11, P1-12 and P1-16: the guard, the principal source and
     expect(
       await auditCount(`action = 'operator.login_failed' AND entity_id = $1`, [who.id]),
     ).toBeLessThanOrEqual(5);
+  });
+});
+
+// ---------------------------------------------------------------------------- P1-37
+
+describe('P1-37 login and password change follow-ups', () => {
+  const change = (token: string, currentPassword: string, newPassword: string, key?: string) =>
+    post(
+      api,
+      '/auth/change-password',
+      { currentPassword, newPassword },
+      {
+        authorization: `Bearer ${token}`,
+        ...(key === undefined ? {} : { 'idempotency-key': key }),
+      },
+    );
+  const endedEvents = (sessionId: string) =>
+    rows(
+      `SELECT actor_type, app, reason FROM audit_log
+       WHERE entity_id = $1 AND action = 'operator_session.revoked'`,
+      [sessionId],
+    );
+
+  it('audits, once, the session ended by too many wrong current passwords', async () => {
+    const who = await seedOperator(nextName('toomany'));
+    const res = await login(api, who.username);
+    for (let i = 0; i < 6; i++) await change(res.json.accessToken, 'wrong wrong', NEW_PASSWORD);
+    expect(await endedEvents(res.json.operator.sessionId)).toEqual([
+      { actor_type: 'system', app: 'server', reason: 'password_change_failures' },
+    ]);
+  });
+
+  it('ends and audits the session on a change with an expired temporary password', async () => {
+    const who = await seedOperator(nextName('expiredchange'), {
+      mustChange: true,
+      mustChangeBy: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    const res = await login(api, who.username);
+    await rows(`UPDATE operators SET must_change_by = now() - interval '1 minute' WHERE id = $1`, [
+      who.id,
+    ]);
+    const late = await change(res.json.accessToken, PASSWORD, NEW_PASSWORD);
+    expect([late.status, late.json.code]).toEqual([403, 'temporary_password_expired']);
+    const [session] = await rows('SELECT revoked_reason FROM operator_sessions WHERE id = $1', [
+      res.json.operator.sessionId,
+    ]);
+    expect(session!.revoked_reason).toBe('temporary_password_expired');
+    expect(await endedEvents(res.json.operator.sessionId)).toEqual([
+      { actor_type: 'system', app: 'server', reason: 'temporary_password_expired' },
+    ]);
+    expect((await change(res.json.accessToken, PASSWORD, NEW_PASSWORD)).status).toBe(401);
+  });
+
+  const attemptRows = async () =>
+    (await rows(`SELECT count(*)::int AS n FROM login_attempts WHERE kind = 'password_change'`))[0]!
+      .n as number;
+
+  it('writes no attempt rows for a repeat of a change that succeeded', async () => {
+    const who = await seedOperator(nextName('replay'));
+    const first = await login(api, who.username);
+    const key = randomUUID();
+    expect((await change(first.json.accessToken, PASSWORD, NEW_PASSWORD, key)).status).toBe(204);
+    const again = await login(api, who.username, NEW_PASSWORD);
+    const before = await attemptRows();
+    for (let i = 0; i < 25; i++) {
+      expect((await change(again.json.accessToken, PASSWORD, NEW_PASSWORD, key)).status).toBe(204);
+    }
+    expect(await attemptRows()).toBe(before);
+  });
+
+  it('bounds the rows of a refused new password repeated with one key', async () => {
+    const who = await seedOperator(nextName('refused'));
+    const res = await login(api, who.username);
+    const key = randomUUID();
+    const before = await attemptRows();
+    const statuses: number[] = [];
+    for (let i = 0; i < 25; i++) {
+      statuses.push((await change(res.json.accessToken, PASSWORD, 'short', key)).status);
+    }
+    expect(statuses).toEqual([...Array<number>(20).fill(422), ...Array<number>(5).fill(429)]);
+    // One strike and one refund for each attempt that was let through.
+    expect((await attemptRows()) - before).toBe(40);
+  });
+
+  it('at the attempt cap answers 429 to a matching repeat and to any other request', async () => {
+    const who = await seedOperator(nextName('capped'));
+    const first = await login(api, who.username);
+    const key = randomUUID();
+    expect((await change(first.json.accessToken, PASSWORD, NEW_PASSWORD, key)).status).toBe(204);
+    const { accessToken } = (await login(api, who.username, NEW_PASSWORD)).json;
+    // The change was one attempt; 19 refused new passwords reach the cap of 20.
+    for (let i = 0; i < 19; i++) {
+      expect((await change(accessToken, NEW_PASSWORD, 'short')).status).toBe(422);
+    }
+    const before = await attemptRows();
+    for (const [current, next] of [
+      [PASSWORD, NEW_PASSWORD],
+      ['a wrong guess here', NEW_PASSWORD],
+    ] as const) {
+      const reply = await change(accessToken, current, next, key);
+      expect([reply.status, reply.json.code]).toEqual([429, 'rate_limited']);
+    }
+    expect(await attemptRows()).toBe(before);
+  });
+
+  it.each([
+    ['a double space', 'Front  desk', 'Front desk'],
+    ['hidden characters', ' Ma\u200bria\u00ad\u2019s\u2028 phone\ufe0f ', 'Maria\u2019s phone'],
+    ['a lone surrogate', 'PC \ud800one', 'PC one'],
+    ['100 emoji', '\u{1F600}'.repeat(100), '\u{1F600}'.repeat(100)],
+    ['nothing but hidden characters', '\u200b\u200b', null],
+  ])('signs in with a device name holding %s, cleaned', async (_what, sent, stored) => {
+    const who = await seedOperator(nextName('device'));
+    const res = await login(api, who.username, PASSWORD, { deviceLabel: sent });
+    expect(res.status).toBe(200);
+    const [session] = await rows('SELECT device_label FROM operator_sessions WHERE id = $1', [
+      res.json.operator.sessionId,
+    ]);
+    expect(session!.device_label).toBe(stored);
+    const [entry] = await rows(
+      `SELECT changes FROM audit_log WHERE entity_id = $1 AND action = 'operator.login_succeeded'`,
+      [who.id],
+    );
+    expect((entry!.changes as { deviceLabel?: { new: string } }).deviceLabel?.new ?? null).toBe(
+      stored,
+    );
   });
 });

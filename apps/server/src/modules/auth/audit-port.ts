@@ -40,7 +40,8 @@ export const AUTH_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
     fields: {
       sessionId: { type: 'uuid' },
       app: APP,
-      deviceLabel: { type: 'string', maxLength: 100 },
+      // 100 code points in the contract, up to 200 UTF-16 units as the audit counts.
+      deviceLabel: { type: 'string', maxLength: 200 },
     },
   },
   {

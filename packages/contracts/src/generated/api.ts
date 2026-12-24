@@ -188,7 +188,7 @@ export interface paths {
         put?: never;
         /**
          * Changes the password of the signed-in operator.
-         * @description Revokes every other session of the operator and keeps the current one. Clears mustChangePassword. A wrong current password answers 403 current_password_incorrect (not 401, so that clients do not try to refresh). Failures are counted per operator and per session: after 5 the session is revoked, and too many answer 429 rate_limited with Retry-After. The new password follows the same policy as every password, and must differ from the current one and from the display name. Audited as a security event without any password value. Once mustChangeBy has passed, the call is refused with 403 temporary_password_expired and the session is revoked; an administrator must reset the password.
+         * @description Revokes every other session of the operator and keeps the current one. Clears mustChangePassword. A wrong current password answers 403 current_password_incorrect (not 401, so that clients do not try to refresh). Wrong current passwords are counted per operator and per session: the 5th on a session revokes it. Two limits per operator over 15 minutes answer 429 rate_limited with Retry-After: 5 wrong current passwords, and 20 counted attempts in all. An attempt is counted when it goes on to the password check, whether or not the password is right or the new password is then refused; a request refused by either limit is not counted. A repeat of a successful change with the same Idempotency-Key and body answers the stored 204 without being counted, but answers 429 like any other request once either limit is reached. The new password follows the same policy as every password, and must differ from the current one and from the display name. Audited as a security event without any password value. Once mustChangeBy has passed, the call is refused with 403 temporary_password_expired and the session is revoked; an administrator must reset the password.
          */
         post: operations["changeOwnPassword"];
         delete?: never;
@@ -433,14 +433,14 @@ export interface paths {
         post?: never;
         /**
          * Deletes a set that nobody uses.
-         * @description A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned.
+         * @description A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set holds now, else 403 cannot_grant_permission. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned.
          */
         delete: operations["deletePermissionSet"];
         options?: never;
         head?: never;
         /**
          * Renames a set or changes its permissions.
-         * @description A set with a systemKey answers 409 system_permission_set_locked. Changes apply at once to every operator who has the set.
+         * @description A set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set will have afterwards; renaming it, or adding or removing keys (including emptying it), also needs every permission it holds now, even when nobody is assigned: otherwise 403 cannot_grant_permission. Removing keys also needs the caller to cover every operator who has the set (403 owner_required or target_outranks_caller). Changes apply at once to every operator who has the set.
          */
         patch: operations["updatePermissionSet"];
         trace?: never;
@@ -504,7 +504,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Renames a branch. */
+        /**
+         * Renames a branch.
+         * @description Giving an archived branch a different name answers 409 branch_already_archived.
+         */
         patch: operations["updateBranch"];
         trace?: never;
     };
@@ -2205,6 +2208,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

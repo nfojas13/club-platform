@@ -1,27 +1,9 @@
 import { Injectable, type PipeTransform } from '@nestjs/common';
 import { z } from 'zod';
 import { ProblemException } from '../../common/errors/problem.js';
+import { LONE_SURROGATE, hasForbiddenCharacter, isStorableName } from '../../common/names.js';
 
-/** No control or bidirectional-control characters (contract: DisplayName, names, reasons). */
-export function hasForbiddenCharacter(text: string): boolean {
-  for (const char of text) {
-    const c = char.codePointAt(0) ?? 0;
-    if (
-      c <= 0x1f ||
-      (c >= 0x7f && c <= 0x9f) ||
-      c === 0x200e ||
-      c === 0x200f ||
-      (c >= 0x202a && c <= 0x202e) ||
-      (c >= 0x2066 && c <= 0x2069)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export const LONE_SURROGATE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+export { hasForbiddenCharacter, isStorableName };
 
 export const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const entityId = z.string().regex(UUID_PATTERN);
@@ -32,11 +14,7 @@ export const username = z
   .max(64)
   .regex(/^[A-Za-z0-9._-]+$/);
 
-export const displayName = z
-  .string()
-  .min(1)
-  .max(100)
-  .refine((s) => !hasForbiddenCharacter(s) && !LONE_SURROGATE.test(s) && s.trim().length > 0);
+export const displayName = z.string().min(1).max(100).refine(isStorableName);
 
 /** Length and strength are checked by the password policy (after NFKC); this only bounds the cost. */
 export const temporaryPassword = z.string().min(1).max(1024);

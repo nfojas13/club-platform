@@ -1921,3 +1921,46 @@ describe('no secret leaves the server', () => {
     expect(capture.text).not.toContain('$argon2');
   });
 });
+
+// ---------------------------------------------------------------------------- P1-37
+
+describe('display names the database or the audit log would refuse (P1-37)', () => {
+  const make = (displayName: string) =>
+    call('POST', '/operators', {
+      as: owner,
+      body: { username: name('named'), displayName, temporaryPassword: 'temporary-password-1' },
+    });
+  const rename = (id: string, version: number, displayName: string) =>
+    call('PATCH', `/operators/${id}`, { as: owner, body: { version, displayName } });
+  // Double space, padding, zero-width joiner, soft hyphen, variation selector.
+  const refused = ['Ana  Cruz', ' Ana', 'Ana ', 'Ana\u200dCruz', 'An\u00ada', 'Ana \u2764\ufe0f'];
+
+  it('refuses them with 400 on create and rename, never a server error', async () => {
+    const target = await make('Ana');
+    expect(target.status).toBe(201);
+    for (const displayName of [...refused, '\u{1F600}'.repeat(101)]) {
+      for (const reply of [
+        await make(displayName),
+        await rename(target.body.id, target.body.version, displayName),
+      ]) {
+        problem(reply, 400, 'validation_failed');
+        expect(reply.body.errors[0].pointer).toBe('/displayName');
+      }
+    }
+  });
+
+  it('accepts 100 emoji on create and rename, and audits them in full', async () => {
+    const first = '\u{1F600}'.repeat(100);
+    const second = '\u{1F3AE}'.repeat(100);
+    const created = await make(first);
+    expect(created.status).toBe(201);
+    const renamed = await rename(created.body.id, created.body.version, second);
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.displayName).toBe(second);
+    const [entry] = await q(
+      `SELECT changes FROM audit_log WHERE entity_id = $1 AND action = 'operator.updated'`,
+      [created.body.id],
+    );
+    expect(entry?.changes).toEqual({ displayName: { old: first, new: second } });
+  });
+});

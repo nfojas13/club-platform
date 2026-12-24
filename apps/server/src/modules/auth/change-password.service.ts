@@ -9,7 +9,6 @@ import {
   IdempotencyService,
   idempotencyKeyReused,
   idempotencyScope,
-  type StoredMatch,
   type Transaction,
 } from '../../db/index.js';
 import { AUDIT_PORT, type AuditPort } from './audit-port.js';
@@ -25,6 +24,11 @@ import { QueueFullError } from './semaphore.js';
 /** Wrong current passwords: this many end the session, and the operator is slowed down meanwhile. */
 export const PASSWORD_CHANGE_MAX_FAILURES = 5;
 const PASSWORD_CHANGE_WINDOW_SECONDS = 900;
+/**
+ * All attempts that may write a strike in one window, right password or not: it bounds the rows a
+ * caller can add to `login_attempts` (a refused new password, repeated, is refunded every time).
+ */
+export const PASSWORD_CHANGE_MAX_ATTEMPTS = 20;
 
 export interface ChangePasswordInput {
   readonly operatorId: string;
@@ -36,6 +40,8 @@ export interface ChangePasswordInput {
   readonly currentPassword: string;
   readonly newPassword: string;
   readonly ip: string | undefined;
+  /** The guard's verdict by the database clock. The service also checks its own clock. */
+  readonly temporaryPasswordExpired: boolean;
 }
 
 type Outcome =
@@ -78,13 +84,15 @@ export class ChangePasswordService {
       throw unauthenticated();
     }
     const now = this.clock();
-    if (operator.mustChangeBy !== null && operator.mustChangeBy.getTime() <= now.getTime()) {
-      await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
-        this.sessions.endSession(tx, {
-          sessionId: input.sessionId,
-          reason: 'temporary_password_expired',
-        }),
+    if (
+      input.temporaryPasswordExpired ||
+      (operator.mustChangeBy !== null && operator.mustChangeBy.getTime() <= now.getTime())
+    ) {
+      const ending = { sessionId: input.sessionId, reason: 'temporary_password_expired' };
+      const ended = await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+        this.sessions.endSession(tx, ending),
       );
+      if (ended) await this.sessions.auditEnded(ending);
       throw forbidden('temporary_password_expired');
     }
 
@@ -104,36 +112,44 @@ export class ChangePasswordService {
     // The strike is reserved BEFORE the password is checked (short transaction, advisory lock), so a
     // burst of parallel requests cannot all pass a limit that none has counted yet. At most the
     // limit's worth of verifications can start per window; the rest get 429 without any hashing.
-    const reservation = await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
-      authRepository.reservePasswordChange(
-        tx,
-        idHash,
-        ip,
-        PASSWORD_CHANGE_MAX_FAILURES,
-        PASSWORD_CHANGE_WINDOW_SECONDS,
-      ),
+    //
+    // A repeat of a change that succeeded (the answer was lost) gets the stored 204 (rule 11) and
+    // writes nothing. Its current password is no longer the current one, so this comes before the
+    // password check, but only AFTER both limits, under the same lock. The 204 records nothing, so
+    // at either limit it must not be given: matching and non-matching requests both get 429, or the
+    // answer would test passwords for free. A genuine repeat waits for the window like any other.
+    // Below the limits every request that does not match is counted before the lock is released.
+    const reservation = await this.database.withTransaction(
+      { isolation: 'read committed' },
+      async (tx) => {
+        const used = await authRepository.lockPasswordChanges(
+          tx,
+          idHash,
+          PASSWORD_CHANGE_WINDOW_SECONDS,
+        );
+        if (
+          used.failures >= PASSWORD_CHANGE_MAX_FAILURES ||
+          used.attempts >= PASSWORD_CHANGE_MAX_ATTEMPTS
+        ) {
+          return { kind: 'limited' as const, retryAfterSeconds: used.retryAfterSeconds };
+        }
+        const stored = await this.idempotency.lookupIn(tx, request);
+        if (stored === 'same_request') return { kind: 'replay' as const };
+        await authRepository.addPasswordChangeStrike(tx, idHash, ip);
+        return { kind: 'reserved' as const, stored };
+      },
     );
-    if (!reservation.reserved) throw new RateLimitedError(reservation.retryAfterSeconds);
-
-    // A repeat of a change that succeeded (the answer was lost) gets the stored 204 (rule 11). Its
-    // current password is no longer the current one, so this comes before the password check, but
-    // after the reservation: a caller without allowance cannot use the 204 to test passwords, and
-    // every request that does not match the stored one goes on to be checked and counted.
-    let stored: StoredMatch;
-    try {
-      stored = await this.idempotency.lookup(request);
-    } catch (err) {
-      await this.refund(idHash, ip);
-      throw err;
+    if (reservation.kind === 'limited') {
+      throw new RateLimitedError(reservation.retryAfterSeconds);
     }
-    if (stored === 'same_request') {
-      await this.refund(idHash, ip);
+    if (reservation.kind === 'replay') {
       this.logger.info(
         { event: 'password_change_replayed', operatorId: operator.id },
         'password change repeated',
       );
       return;
     }
+    const { stored } = reservation;
 
     let correct: boolean;
     try {
@@ -148,18 +164,16 @@ export class ChangePasswordService {
     // A right password never burns the allowance, whatever happens next (policy refusal, retry).
     if (correct) await this.refund(idHash, ip);
     if (!correct) {
+      const ending = { sessionId: input.sessionId, reason: 'password_change_failures' };
       const revoked = await this.database.withTransaction(
         { isolation: 'read committed' },
         async (tx) => {
           const failures = await authRepository.addPasswordChangeFailure(tx, input.sessionId);
           if (failures < PASSWORD_CHANGE_MAX_FAILURES) return false;
-          await this.sessions.endSession(tx, {
-            sessionId: input.sessionId,
-            reason: 'password_change_failures',
-          });
-          return true;
+          return this.sessions.endSession(tx, ending);
         },
       );
+      if (revoked) await this.sessions.auditEnded(ending);
       this.logger.info({ event: 'password_change_refused', revoked }, 'current password wrong');
       throw forbidden('current_password_incorrect');
     }

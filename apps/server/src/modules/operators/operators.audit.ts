@@ -8,6 +8,8 @@ import type { AuditActionDefinition } from '../audit/index.js';
  */
 const STATUS = { type: 'enum', values: ['active', 'disabled'] } as const;
 const COUNT = { type: 'integer' } as const;
+/** A name is at most 100 code points, which is at most 200 UTF-16 units. */
+const NAME = { type: 'string', maxLength: 200 } as const;
 
 export const OPERATOR_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   {
@@ -15,7 +17,7 @@ export const OPERATOR_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
     entityType: 'operator',
     fields: {
       username: { type: 'string', maxLength: 64 },
-      displayName: { type: 'string', maxLength: 100 },
+      displayName: NAME,
       status: STATUS,
       mustChangeBy: { type: 'timestamp' },
     },
@@ -23,7 +25,7 @@ export const OPERATOR_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   {
     action: 'operator.updated',
     entityType: 'operator',
-    fields: { displayName: { type: 'string', maxLength: 100 } },
+    fields: { displayName: NAME },
   },
   {
     action: 'operator.password_reset',

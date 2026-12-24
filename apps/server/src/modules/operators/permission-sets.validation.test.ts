@@ -2,15 +2,15 @@ import { PERMISSION_KEYS } from '@club/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   createPermissionSetBody,
-  isStorableSetName,
   updatePermissionSetBody,
   versionQuery,
 } from './permission-sets.validation.js';
+import { isStorableName } from './validation.js';
 
 describe('permission set names', () => {
   it.each(['Cashier', 'Shift lead (night)', 'Tagapamahala ñ', 'x'.repeat(100), '🎮'.repeat(100)])(
     'accepts %s',
-    (name) => expect(isStorableSetName(name)).toBe(true),
+    (name) => expect(isStorableName(name)).toBe(true),
   );
 
   it.each([
@@ -29,7 +29,7 @@ describe('permission set names', () => {
     ['variation selector', 'a\ufe0f'],
     ['tag character', 'a\u{e0041}'],
     ['lone surrogate', 'a\ud800'],
-  ])('refuses %s', (_label, name) => expect(isStorableSetName(name)).toBe(false));
+  ])('refuses %s', (_label, name) => expect(isStorableName(name)).toBe(false));
 });
 
 describe('permission set bodies', () => {

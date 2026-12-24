@@ -56,6 +56,10 @@ const invalidField = (pointer: string): ProblemException =>
     { pointer, code: 'invalid_value' },
   ]);
 
+/** Every key held for all branches. */
+const holdsAll = (grants: PermissionGrants, keys: readonly string[]): boolean =>
+  canGrantSet(grants, { systemKey: null, keys }, null);
+
 /** The constraints of the database, should the checks above ever miss one. */
 function translateSetError(err: unknown): unknown {
   if (err instanceof DatabaseQueryError) {
@@ -161,6 +165,7 @@ export class PermissionSetsService implements OnModuleInit {
   /**
    * Who may edit (all must hold):
    *  - every key of the RESULTING set is held by the caller for all branches (contract);
+   *  - a change or delete also needs every key the set holds NOW, even when nobody is assigned;
    *  - removing keys also needs the caller to cover every operator who holds the set;
    *  - an organization-level key cannot enter a set that is assigned to one branch (ADR 0017).
    * A change of the keys raises `auth_version` of every holder, and losing `mobile.use` with the
@@ -227,6 +232,9 @@ export class PermissionSetsService implements OnModuleInit {
         }
         throw cannotGrant();
       }
+      // Changing a set, used or not, also needs what it holds now: otherwise a weaker caller could
+      // empty or rename a stronger set that nobody is assigned to.
+      if ((renamed || keysChanged) && !holdsAll(grants, current)) throw cannotGrant();
       if (assignments.some((a) => a.branchId !== null) && added.some(isOrganizationLevel)) {
         throw invalidField('/permissions');
       }
@@ -270,6 +278,8 @@ export class PermissionSetsService implements OnModuleInit {
       const set = await this.editable(tx, id, version);
       await repo.lockSetForUpdate(tx, set.id);
       if ((await repo.assignmentsOfSet(tx, set.id)).length > 0) throw inUse();
+      const held = set.permissions.filter((k) => CATALOGUE.has(k));
+      if (!holdsAll(actor.snapshot.grants, held)) throw cannotGrant();
       await repo.deleteSet(tx, set.id);
       await this.record(tx, actor, 'permission_set.deleted', set.id, {
         name: { old: set.name },

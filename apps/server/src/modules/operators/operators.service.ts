@@ -93,6 +93,14 @@ export function translateError(err: unknown): unknown {
     if (err.code === '23505' && err.constraint === 'operators_username_lower_key') {
       return problem(409, 'username_taken', 'That username is already in use.');
     }
+    if (err.code === '23514' && err.constraint?.startsWith('operators_display_name') === true) {
+      return new ProblemException(
+        400,
+        ProblemCodes.validationFailed,
+        'One or more fields are not valid.',
+        [{ pointer: '/displayName', code: 'invalid_value' }],
+      );
+    }
     if (err.code === '55P03') {
       return problem(409, 'operation_in_progress', 'Another change is in progress. Retry shortly.');
     }

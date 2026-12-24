@@ -241,6 +241,7 @@ describe('rule-11 a repeated password change', () => {
       operatorId: who.id,
       sessionId: session.sessionId,
       authVersion: row!.auth_version,
+      temporaryPasswordExpired: false,
       idempotencyKey: randomUUID(),
       currentPassword: PASSWORD,
       newPassword: NEW,

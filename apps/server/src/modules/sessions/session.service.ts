@@ -547,9 +547,40 @@ export class SessionService {
     return authVersion === undefined ? undefined : { authVersion };
   }
 
-  /** Ends one session with a reason, inside the caller's transaction (no audit: the caller audits). */
-  async endSession(tx: Transaction, input: { sessionId: string; reason: string }): Promise<void> {
-    await sessionRepository.revoke(tx, { id: input.sessionId, reason: input.reason });
+  /**
+   * Ends one session with a reason, inside the caller's transaction. True when this call ended it;
+   * the caller then calls `auditEnded` after the commit, so that a failing audit cannot keep the
+   * session alive (as for reuse, see `#revokeForReuse`).
+   */
+  async endSession(
+    tx: Transaction,
+    input: { sessionId: string; reason: string },
+  ): Promise<boolean> {
+    const revoked = await sessionRepository.revoke(tx, {
+      id: input.sessionId,
+      reason: input.reason,
+    });
+    return revoked !== undefined;
+  }
+
+  /** The security event of a session ended by the server, in its own transaction. Never throws. */
+  async auditEnded(input: { sessionId: string; reason: string }): Promise<void> {
+    try {
+      await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+        this.audit.record(tx, {
+          action: 'operator_session.revoked',
+          entity: { type: 'operator_session', id: input.sessionId },
+          actor: { type: 'system' },
+          app: 'server',
+          reason: input.reason,
+        }),
+      );
+    } catch (err) {
+      this.logger.error(
+        { err, family: input.sessionId, action: 'operator_session.revoked' },
+        'security event could not be audited',
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
