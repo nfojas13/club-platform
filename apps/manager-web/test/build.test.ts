@@ -22,11 +22,16 @@ const read = (file: string) => readFileSync(path.join(out, file), 'utf8');
 
 beforeAll(() => {
   // The least favourable settings: none of them may bring the sample profile into a build.
-  execFileSync(process.execPath, [vite, 'build', '--mode', 'development', '--outDir', out], {
-    cwd: app,
-    env: { ...process.env, NODE_ENV: 'development' },
-    stdio: 'pipe',
-  });
+  // --bypass-lock: acceptance.build.test.ts may be building at the same time, into its own folder.
+  execFileSync(
+    process.execPath,
+    [vite, 'build', '--bypass-lock', '--mode', 'development', '--outDir', out],
+    {
+      cwd: app,
+      env: { ...process.env, NODE_ENV: 'development' },
+      stdio: 'pipe',
+    },
+  );
 }, 120_000);
 
 afterAll(() => rmSync(out, { recursive: true, force: true }));

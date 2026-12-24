@@ -21,11 +21,12 @@ const vite = path.join(app, 'node_modules/vite/bin/vite.js');
 const temp = mkdtempSync(path.join(tmpdir(), 'p1-24-'));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 
+// --bypass-lock: build.test.ts may be building at the same time, into its own folder.
 async function build(name: string, args: string[] = [], env: Record<string, string> = {}) {
   const out = path.join(temp, name);
   await promisify(execFile)(
     process.execPath,
-    [vite, 'build', '--outDir', out, '--emptyOutDir', ...args],
+    [vite, 'build', '--bypass-lock', '--outDir', out, '--emptyOutDir', ...args],
     { cwd: app, env: { ...process.env, NODE_ENV: 'production', ...env } },
   );
   return out;
