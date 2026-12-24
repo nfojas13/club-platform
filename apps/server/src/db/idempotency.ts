@@ -202,29 +202,23 @@ export class IdempotencyService {
   }
 
   /**
-   * Reads what is stored for (scope, key), without running anything and without waiting for a
-   * request that is still running. Only for an operation whose own checks would refuse a repeat of
-   * a success (a password change: the old password is no longer the current one). `'none'` is no
-   * promise: the operation must still go through `run`.
+   * Reads what is stored for (scope, key) in the caller's transaction, without running anything and
+   * without waiting for a request that is still running. Only for an operation whose own checks
+   * would refuse a repeat of a success (a password change: the old password is no longer the
+   * current one). `'none'` is no promise: the operation must still go through `run`.
    */
-  async lookup(params: {
-    scope: IdempotencyScope;
-    key: string;
-    requestHash: string;
-  }): Promise<StoredMatch> {
+  async lookupIn(
+    tx: Transaction,
+    params: { scope: IdempotencyScope; key: string; requestHash: string },
+  ): Promise<StoredMatch> {
     const { scope, key, requestHash } = params;
     assertParams(scope, key, requestHash);
-    return this.database.withTransaction(
-      { isolation: 'read committed', readOnly: true },
-      async (tx) => {
-        const found = await tx.db.execute<{ request_hash: string }>(
-          sql`SELECT request_hash FROM idempotency_keys WHERE scope = ${scope.value} AND key = ${key}`,
-        );
-        const stored = found.rows[0];
-        if (stored === undefined) return 'none';
-        return sameHash(stored.request_hash, requestHash) ? 'same_request' : 'other_request';
-      },
+    const found = await tx.db.execute<{ request_hash: string }>(
+      sql`SELECT request_hash FROM idempotency_keys WHERE scope = ${scope.value} AND key = ${key}`,
     );
+    const stored = found.rows[0];
+    if (stored === undefined) return 'none';
+    return sameHash(stored.request_hash, requestHash) ? 'same_request' : 'other_request';
   }
 
   /** Deletes keys older than 24 hours (the database never deletes newer ones). Safe to run at any time. */

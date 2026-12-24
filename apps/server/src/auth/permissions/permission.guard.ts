@@ -74,7 +74,8 @@ export class PermissionGuard implements CanActivate {
     const snapshot = await this.permissions.loadFor(principal);
     if (snapshot === undefined) throw unauthenticated();
 
-    if (snapshot.password.expired) {
+    const handledByRoute = mark.kind === 'any-operator' && mark.handlesExpiredPassword === true;
+    if (snapshot.password.expired && !handledByRoute) {
       throw new ProblemException(
         403,
         ProblemCodes.temporaryPasswordExpired,

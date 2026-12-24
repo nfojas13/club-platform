@@ -42,7 +42,12 @@ export type PermissionScope = 'organization' | 'branch-filtered';
 
 export type AccessMark =
   | { readonly kind: 'public' }
-  | { readonly kind: 'any-operator'; readonly allowedWhilePasswordChange: boolean }
+  | {
+      readonly kind: 'any-operator';
+      readonly allowedWhilePasswordChange: boolean;
+      /** The handler itself refuses an expired temporary password, and ends the session. */
+      readonly handlesExpiredPassword?: boolean;
+    }
   | {
       readonly kind: 'permission';
       readonly key: PermissionKey;
@@ -66,13 +71,21 @@ export interface RequirePermissionOptions {
 /** No sign-in needed. Only for the routes the contract marks `x-public`. Method level only. */
 export const Public = (): CustomDecorator => SetMetadata(ACCESS_METADATA, { kind: 'public' });
 
-/** Any signed-in, active operator, for their own data only (`x-any-operator`). */
+/**
+ * Any signed-in, active operator, for their own data only (`x-any-operator`).
+ * `handlesExpiredPassword` is for change-password only: the guard lets an expired temporary
+ * password through, and the handler MUST refuse it (the contract also ends the session there).
+ */
 export const AnyOperator = (
-  options: { readonly allowedWhilePasswordChange?: true } = {},
+  options: {
+    readonly allowedWhilePasswordChange?: true;
+    readonly handlesExpiredPassword?: true;
+  } = {},
 ): CustomDecorator =>
   SetMetadata(ACCESS_METADATA, {
     kind: 'any-operator',
     allowedWhilePasswordChange: options.allowedWhilePasswordChange === true,
+    handlesExpiredPassword: options.handlesExpiredPassword === true,
   });
 
 export function RequirePermission(

@@ -724,3 +724,19 @@ describe('mobile refresh and archived branches', () => {
     expect((await login()).status).toBe(403);
   });
 });
+
+// ---------------------------------------------------------------------------- P1-37
+
+describe('an archived branch is not renamed (P1-37)', () => {
+  it('rule-10 answers 409 branch_already_archived and changes and audits nothing', async () => {
+    const boss = await mkOperator(name('boss'));
+    await assign(boss, await mkSet('boss', ['branches.manage']));
+    const id = await mkBranch('archived');
+    const [before] = await q('SELECT * FROM branches WHERE id = $1', [id]);
+    const rename = (version: number) =>
+      call('PATCH', `/branches/${id}`, { as: boss, body: { version, name: 'New name' } });
+    problem(await rename(before?.version as number), 409, 'branch_already_archived');
+    expect((await q('SELECT * FROM branches WHERE id = $1', [id]))[0]).toEqual(before);
+    expect(await q('SELECT 1 FROM audit_log WHERE entity_id = $1', [id])).toEqual([]);
+  });
+});

@@ -104,7 +104,7 @@ export class AuthController {
 
   @Post('change-password')
   @HttpCode(204)
-  @AnyOperator({ allowedWhilePasswordChange: true })
+  @AnyOperator({ allowedWhilePasswordChange: true, handlesExpiredPassword: true })
   async changePassword(
     @Body(new ZodValidationPipe(changePasswordBody)) body: z.output<typeof changePasswordBody>,
     @Caller() caller: CallerContext,
@@ -119,6 +119,8 @@ export class AuthController {
       operatorId: caller.principal.operatorId,
       sessionId: caller.principal.sessionId,
       authVersion: caller.principal.authVersion,
+      // The database's verdict; the service ends the session and answers 403.
+      temporaryPasswordExpired: caller.permissions.password.expired,
       idempotencyKey: key,
       currentPassword: body.currentPassword,
       newPassword: body.newPassword,

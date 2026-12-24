@@ -608,8 +608,13 @@ describe('PATCH /permission-sets/{id}', () => {
       403,
       'cannot_grant_permission',
     );
-    // Removing what the editor lacks from a set nobody holds is allowed.
-    expect((await patch(admin, strong, { version: 1, permissions: ['hosts.view'] })).status).toBe(
+    // Removing a key needs holding it, also from a set nobody holds (P1-37).
+    problem(
+      await patch(admin, strong, { version: 1, permissions: ['hosts.view'] }),
+      403,
+      'cannot_grant_permission',
+    );
+    expect((await patch(owner, strong, { version: 1, permissions: ['hosts.view'] })).status).toBe(
       200,
     );
   });
@@ -744,7 +749,8 @@ describe('DELETE /permission-sets/{id}', () => {
     const set = await mkSet('gone', ['hosts.view', 'payments.refund']);
     const label = (await setRow(set))?.name as string;
     problem(await remove(admin, set, 2), 409, 'stale_version');
-    const reply = await remove(admin, set, 1);
+    problem(await remove(admin, set, 1), 403, 'cannot_grant_permission');
+    const reply = await remove(owner, set, 1);
     expect(reply.status).toBe(204);
     expect(reply.body).toBeUndefined();
     expect(await setRow(set)).toBeUndefined();
@@ -989,5 +995,28 @@ describe('the management lock (every write of a set)', () => {
     await client.query('COMMIT');
     await client.end();
     expect((await pending).status).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------- P1-37
+
+describe('a set nobody is assigned to is still protected (P1-37)', () => {
+  it('rule-10 emptying, renaming or deleting it needs the permissions it holds now', async () => {
+    const set = await mkSet('unused', ['payments.refund']);
+    const before = await setRow(set);
+    for (const attempt of [
+      () => patch(admin, set, { version: 1, permissions: [] }),
+      () => patch(admin, set, { version: 1, permissions: ['hosts.view'] }),
+      () => patch(admin, set, { version: 1, name: unknownName() }),
+      () => remove(admin, set, 1),
+    ]) {
+      problem(await attempt(), 403, 'cannot_grant_permission');
+    }
+    expect(await setRow(set)).toEqual(before);
+    expect(await keysOf(set)).toEqual(['payments.refund']);
+    expect(await auditFor(set)).toEqual([]);
+    // Who holds the keys may do all of it.
+    expect((await patch(owner, set, { version: 1, name: unknownName() })).status).toBe(200);
+    expect((await remove(owner, set, 2)).status).toBe(204);
   });
 });

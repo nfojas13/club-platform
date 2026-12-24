@@ -16,6 +16,7 @@ import {
   type AuthSleep,
 } from './auth.tokens.js';
 import { loadProfile } from './current-operator.service.js';
+import { cleanDeviceLabel } from './device-label.js';
 import { identifierHash, normalizeIp, normalizeUsername } from './identifiers.js';
 import { LoginGate } from './login-gate.js';
 import { PasswordHasher } from './password-hasher.js';
@@ -87,7 +88,8 @@ export class LoginService {
     // First of all, and without touching the database: too many requests of one client at once.
     const release = this.#gate.enter(ip);
     try {
-      return await this.run(input, ip);
+      // Cleaned once, for the session row and the audit alike.
+      return await this.run({ ...input, deviceLabel: cleanDeviceLabel(input.deviceLabel) }, ip);
     } finally {
       release();
     }

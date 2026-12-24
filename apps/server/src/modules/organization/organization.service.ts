@@ -45,6 +45,8 @@ const problem = (status: number, code: string, detail: string): ProblemException
 const notFound = (): ProblemException => problem(404, ProblemCodes.notFound, 'Not found.');
 const staleVersion = (): ProblemException =>
   problem(409, 'stale_version', 'The record was changed by someone else. Reload it and try again.');
+const alreadyArchived = (): ProblemException =>
+  problem(409, 'branch_already_archived', 'The branch is already archived.');
 const codeTaken = (): ProblemException =>
   problem(409, 'branch_code_taken', 'That branch code is already in use.');
 
@@ -203,6 +205,7 @@ export class OrganizationService implements OnModuleInit {
       const branch = await this.branchOf(tx, id);
       if (branch.version !== body.version) throw staleVersion();
       if (body.name === undefined || body.name === branch.name) return branch;
+      if (branch.status === 'archived') throw alreadyArchived();
       await repo.renameBranch(tx, branch.id, body.name);
       await this.record(tx, actor, 'branch.updated', branch.id, {
         name: { old: branch.name, new: body.name },
@@ -237,7 +240,7 @@ export class OrganizationService implements OnModuleInit {
       const branch = await this.branchOf(tx, id);
       if (branch.version !== body.version) throw staleVersion();
       if (branch.status === 'archived') {
-        throw problem(409, 'branch_already_archived', 'The branch is already archived.');
+        throw alreadyArchived();
       }
       const holders = await operatorAdminRepository.operatorIdsOfBranch(tx, branch.id);
       for (const operatorId of holders) await this.permissions.loadTargetGrantsIn(tx, operatorId);

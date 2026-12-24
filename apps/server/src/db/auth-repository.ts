@@ -257,20 +257,18 @@ export const authRepository = {
   },
 
   /**
-   * Reserves one wrong-current-password attempt for an operator, atomically: under an advisory lock
-   * it counts the net failures of the window and, below the limit, writes the strike at once, before
-   * the password is checked. So parallel requests cannot all pass a check that none has counted yet.
-   * A strike whose password turns out correct is cancelled with `refundPasswordChange` (a success
-   * row; the net count is failures minus successes). A strike left by a crashed request ages out
-   * with the window. The lock is held for these statements only, never while Argon2 runs.
+   * Takes the operator's password-change lock until the transaction ends and counts the window.
+   * `failures` are the net wrong passwords (strikes minus refunds), `attempts` every strike
+   * written. The caller decides and, under the same lock, writes the strike BEFORE the password is
+   * checked, so parallel requests cannot all pass a check that none has counted yet. A strike whose
+   * password turns out correct is cancelled with `refundPasswordChange` (a success row). A strike
+   * left by a crashed request ages out with the window. The lock is never held while Argon2 runs.
    */
-  async reservePasswordChange(
+  async lockPasswordChanges(
     tx: Transaction,
     identifierHash: string,
-    ip: string,
-    limit: number,
     seconds: number,
-  ): Promise<{ reserved: true } | { reserved: false; retryAfterSeconds: number }> {
+  ): Promise<{ failures: number; attempts: number; retryAfterSeconds: number }> {
     await tx.db.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${'pwchange:' + identifierHash}, 0))`,
     );
@@ -288,16 +286,21 @@ export const authRepository = {
         AND attempted_at > clock_timestamp() - make_interval(secs => ${seconds})`);
     const row = result.rows[0];
     if (row === undefined) throw new Error('failure count returned no row');
-    if (Number(row.fails) - Number(row.ok) >= limit) {
-      return {
-        reserved: false,
-        retryAfterSeconds: Math.max(1, Math.min(seconds, Math.ceil(Number(row.wait ?? seconds)))),
-      };
-    }
+    return {
+      failures: Number(row.fails) - Number(row.ok),
+      attempts: Number(row.fails),
+      retryAfterSeconds: Math.max(1, Math.min(seconds, Math.ceil(Number(row.wait ?? seconds)))),
+    };
+  },
+
+  async addPasswordChangeStrike(
+    tx: Transaction,
+    identifierHash: string,
+    ip: string,
+  ): Promise<void> {
     await tx.db.execute(sql`
       INSERT INTO login_attempts (kind, identifier_hash, ip, succeeded, attempted_at)
       VALUES ('password_change', ${identifierHash}, ${ip}::inet, false, clock_timestamp())`);
-    return { reserved: true };
   },
 
   /** Cancels one reserved strike: the current password was right (or could not be checked). */
