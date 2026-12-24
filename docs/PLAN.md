@@ -206,16 +206,16 @@ Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 | St
 
 #### P1-25 Web login and session handling
 Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | Status: approved
-- [ ] Login, logout, forced password change and lockout messages work
-- [ ] No token is ever stored in localStorage or sessionStorage
-- [ ] A page reload keeps the user signed in; a revoked session returns to login
-- [ ] The operator can see and end their own sessions
-- [ ] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
-- [ ] Form validation schemas shared with mobile live in `packages/ui-shared` (adds `zod` to it)
-- [ ] The lockout message says how long to wait, from the server `Retry-After` header
-- [ ] `GET /auth/me` is built first (backend-builder, the P1-37 item), so a reload can restore permissions
-- [ ] The app signs out before switching operator, and explains an unconfirmed sign-out in both languages
-- [ ] A password change whose answer was lost is never reported as simply a wrong password, and answers that arrive after the operator changed are not shown
+- [x] Login, logout, forced password change and lockout messages work
+- [x] No token is ever stored in localStorage or sessionStorage
+- [x] A page reload keeps the user signed in; a revoked session returns to login
+- [x] The operator can see and end their own sessions
+- [x] Sign-out refreshes first when the access token has expired, and never treats that 401 as signed out (until the contract allows a cookie-only sign-out)
+- [x] Form validation schemas shared with mobile live in `packages/ui-shared` (adds `zod` to it)
+- [x] The lockout message says how long to wait, from the server `Retry-After` header
+- [x] `GET /auth/me` is built first (backend-builder, the P1-37 item), so a reload can restore permissions
+- [x] The app signs out before switching operator, and explains an unconfirmed sign-out in both languages
+- [x] A password change whose answer was lost is never reported as simply a wrong password, and answers that arrive after the operator changed are not shown
 
 #### P1-26 Operators screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
@@ -301,15 +301,24 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14
 
 #### P1-37 Login and session follow-ups
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 | Status: approved
-- [ ] Retrying a password change that already succeeded returns the stored result and counts no failed attempt
+- [x] Retrying a password change that already succeeded returns the stored result and counts no failed attempt
 - [ ] Sessions ended during a password change (expired temporary password, too many failures) are audited
 - [ ] Refresh ignores `mobile.use` held only on archived branches, as login does (before P1-19 archives branches)
 - [ ] The owner can unlock a locked login through an endpoint (lead-architect adds it to the contract first)
 - [ ] A device name with a double space or hidden character does not make login fail with a server error (before any mobile app ships)
 - [ ] An operator display name the database would reject is cleaned or refused with a validation error on create and rename, never a server error
 - [ ] Emptying, renaming or deleting a permission set requires holding its current permissions, even when nobody is assigned to it
-- [ ] `GET /auth/me`, which is in the contract, is built
+- [x] `GET /auth/me`, which is in the contract, is built
 - [ ] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
 - [ ] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
 - [ ] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations
+- [ ] A password change attempted with an expired temporary password ends the session, as the contract says (today it only answers 403)
+- [ ] Repeating a password change with the same key cannot add login attempt rows without limit
+
+#### P1-38 Web idle sign-out
+Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
+- [ ] Required before the web app is used in a real club: an unattended signed-in web app does not stay signed in
+- [ ] The human decides the idle time, whether wall displays are exempt, and whether closing the browser signs out
+- [ ] The server enforces the idle limit, and background checks and their refreshes do not count as activity (contract and ADR first)
+- [ ] The web app signs out in every tab after that time without keyboard or pointer input, and a later reload does not restore the session
 
