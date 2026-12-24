@@ -44,8 +44,8 @@ export class OutboxPermanentError extends Error {
 /**
  * The consumers that exist, by name. The producer fans an event out to exactly these, so a name is
  * added in the same change as its handler: a row for a consumer that nobody runs is never delivered.
- * Phase 1 has none yet; realtime (P1-21) is the first.
+ * `realtime` sends events to the manager sockets (ADR 0019).
  */
-export const OUTBOX_CONSUMER_NAMES: readonly string[] = [];
+export const OUTBOX_CONSUMER_NAMES: readonly string[] = ['realtime'];
 
 export const CONSUMER_NAME = /^[a-z][a-z0-9_.-]{0,63}$/;

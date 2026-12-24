@@ -84,6 +84,35 @@ The `__Secure-` cookie works only over HTTPS; browsers treat `localhost` as secu
 
 The idempotency store keeps an HMAC-SHA-256 (server-held key) of the canonical request and the response, never the body, scoped to caller, method and concrete path including ids, for 24 hours.
 
+## WebSocket protocol (manager socket)
+
+`/ws/v1/manager`, text frames, one JSON object each. No token in the URL. Design: `docs/adr/0019-websocket-gateway.md`.
+
+| Client sends (closed schema)                         | Server answers             |
+| ---------------------------------------------------- | -------------------------- |
+| `AuthenticateRequest`, first and again before expiry | `connection.authenticated` |
+| `SubscribeRequest`, the whole topic set              | `subscription.updated`     |
+| `HeartbeatRequest`                                   | `connection.heartbeat`     |
+
+Anything else, a binary frame, or a message before `authenticate` closes the socket. The server sends
+`connection.error` and then closes. Limits, close codes and the path are `SOCKET_LIMITS`,
+`SOCKET_CLOSE` and `MANAGER_SOCKET_PATH` in `src/index.ts`. Examples are in `examples/realtime/`.
+
+Connection limits (`SOCKET_LIMITS`). The client address is the one HTTP uses (`TRUST_PROXY`), IPv6 by
+its /64. Several operators may share one address.
+
+| Limit                                 | Value | When reached                                   |
+| ------------------------------------- | ----- | ---------------------------------------------- |
+| `upgradeBurstPerAddress`              | 60    | the upgrade gets HTTP 429, without a WebSocket |
+| `upgradesPerSecondPerAddress`         | 2     | refill of the burst above                      |
+| `maxUnauthenticatedSocketsPerAddress` | 20    | `connection.error` `unavailable`, close 1013   |
+| `maxUnauthenticatedSockets`           | 200   | the same, for all addresses together           |
+| `maxSocketsPerSession`                | 10    | the same, at the socket's first `authenticate` |
+| `maxSocketsPerOperator`               | 20    | the same, over all sessions of one operator    |
+| `maxSockets`                          | 500   | `connection.error` `unavailable`, close 1013   |
+
+In every case a client reconnects with backoff and jitter. It does not sign out.
+
 ## Adding an event
 
 Add `<Name>Data` and `<Name>Event` to `schemas/events.schema.json`, as for `SessionUpdated`. The event fixes

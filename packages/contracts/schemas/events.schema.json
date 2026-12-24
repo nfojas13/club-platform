@@ -7,7 +7,10 @@
       "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
       "required": ["id", "type", "v", "occurredAt", "data"],
       "properties": {
-        "id": { "type": "string", "format": "uuid" },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
         "type": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
@@ -23,8 +26,13 @@
           "format": "uuid",
           "description": "Absent when the event does not belong to one branch."
         },
-        "occurredAt": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
-        "data": { "type": "object", "additionalProperties": true }
+        "occurredAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true
+        }
       }
     },
     "SessionUpdatedData": {
@@ -32,20 +40,38 @@
       "description": "The example event of P1-04. Phase 2 adds the remaining session fields.",
       "required": ["sessionId", "stationId", "startedAt", "version"],
       "properties": {
-        "sessionId": { "type": "string", "format": "uuid" },
-        "stationId": { "type": "string", "format": "uuid" },
-        "startedAt": { "$ref": "common.schema.json#/$defs/UtcTimestamp" },
-        "version": { "$ref": "common.schema.json#/$defs/EntityVersion" }
+        "sessionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "stationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "startedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
       }
     },
     "SessionUpdatedEvent": {
       "allOf": [
-        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
         {
           "properties": {
-            "type": { "const": "session.updated" },
-            "v": { "const": 1 },
-            "data": { "$ref": "#/$defs/SessionUpdatedData" }
+            "type": {
+              "const": "session.updated"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/SessionUpdatedData"
+            }
           }
         }
       ]
@@ -55,7 +81,9 @@
       "description": "Sent only to the manager socket of the revoked session, which the server then closes.",
       "required": ["sessionId", "reason"],
       "properties": {
-        "sessionId": { "$ref": "common.schema.json#/$defs/EntityId" },
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
         "reason": {
           "type": "string",
           "description": "signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string.",
@@ -65,12 +93,272 @@
     },
     "OperatorSessionRevokedEvent": {
       "allOf": [
-        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
         {
           "properties": {
-            "type": { "const": "operator_session.revoked" },
-            "v": { "const": 1 },
-            "data": { "$ref": "#/$defs/OperatorSessionRevokedData" }
+            "type": {
+              "const": "operator_session.revoked"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/OperatorSessionRevokedData"
+            }
+          }
+        }
+      ]
+    },
+    "Topic": {
+      "type": "string",
+      "description": "A subscription topic. Phase 1 has only branch:{branchId} (permission branches.view in that branch). An open string: the server refuses what it does not know as topic_unavailable.",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "AuthenticateRequest": {
+      "type": "object",
+      "description": "Client to manager socket. The first message, and sent again with a new token of the same session before the current one expires. Never log it.",
+      "required": ["type", "accessToken"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "authenticate"
+        },
+        "accessToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": false
+    },
+    "SubscribeRequest": {
+      "type": "object",
+      "description": "Client to manager socket. Replaces the whole set of subscriptions; an empty list ends all.",
+      "required": ["type", "requestId", "topics"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "subscribe"
+        },
+        "requestId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "topics": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Topic"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "HeartbeatRequest": {
+      "type": "object",
+      "description": "Client to manager socket, every heartbeatIntervalSeconds. Answered with connection.heartbeat.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "heartbeat"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ConnectionAuthenticatedData": {
+      "type": "object",
+      "description": "Answers each accepted authenticate.",
+      "required": ["sessionId", "expiresInSeconds", "heartbeatIntervalSeconds"],
+      "properties": {
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "expiresInSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "description": "Until the token just sent expires. Authenticate again before that."
+        },
+        "heartbeatIntervalSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1
+        }
+      }
+    },
+    "ConnectionAuthenticatedEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "connection.authenticated"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/ConnectionAuthenticatedData"
+            }
+          }
+        }
+      ]
+    },
+    "RefusedTopic": {
+      "type": "object",
+      "required": ["topic", "code"],
+      "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic"
+        },
+        "code": {
+          "type": "string",
+          "description": "topic_unavailable. The same answer for an unknown topic, an unknown branch and a missing permission. An open string.",
+          "pattern": "^[a-z][a-z_]*$"
+        }
+      }
+    },
+    "SubscriptionUpdatedData": {
+      "type": "object",
+      "description": "Answers subscribe (with its requestId). Sent without requestId when the server ends a subscription because access changed.",
+      "required": ["topics", "refused"],
+      "properties": {
+        "requestId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "topics": {
+          "type": "array",
+          "description": "Every topic that is now active on this socket.",
+          "items": {
+            "$ref": "#/$defs/Topic"
+          }
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefusedTopic"
+          }
+        }
+      }
+    },
+    "SubscriptionUpdatedEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "subscription.updated"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/SubscriptionUpdatedData"
+            }
+          }
+        }
+      ]
+    },
+    "ConnectionHeartbeatData": {
+      "type": "object",
+      "required": ["expiresInSeconds"],
+      "properties": {
+        "expiresInSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "description": "Until the token of the last accepted authenticate expires."
+        }
+      }
+    },
+    "ConnectionHeartbeatEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "connection.heartbeat"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/ConnectionHeartbeatData"
+            }
+          }
+        }
+      ]
+    },
+    "ConnectionErrorData": {
+      "type": "object",
+      "description": "Sent just before the server closes the socket, when it can still send.",
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string.",
+          "pattern": "^[a-z][a-z_]*$"
+        }
+      }
+    },
+    "ConnectionErrorEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "connection.error"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/ConnectionErrorData"
+            }
+          }
+        }
+      ]
+    },
+    "BranchUpdatedData": {
+      "type": "object",
+      "description": "A branch changed or was archived. Ids and version only: load the branch over REST. Topic branch:{branchId}.",
+      "required": ["branchId", "version"],
+      "properties": {
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "BranchUpdatedEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "branch.updated"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/BranchUpdatedData"
+            }
           }
         }
       ]

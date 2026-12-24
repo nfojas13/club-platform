@@ -62,7 +62,6 @@ function live(client: ApiClient, sockets: FakeSocket[], extra: Partial<RealtimeO
   return createRealtime({
     session: client.session,
     url: 'wss://club.example/ws/v1/manager',
-    openingMessages: (token) => [token],
     createSocket: (url) => {
       const socket = new FakeSocket(url);
       sockets.push(socket);
@@ -92,8 +91,11 @@ describe('A: realtime can be restarted from a session listener', () => {
     expect(sockets).toHaveLength(2);
     expect(sockets[0]?.closed).toBe(true);
     expect(sockets[1]?.closed).toBe(false);
-    sockets[1]?.onopen?.({});
-    expect(sockets[1]?.sent).toEqual([await client.session.accessToken()]);
+    sockets[1]?.accept();
+    expect(sockets[1]?.message(0)).toEqual({
+      type: 'authenticate',
+      accessToken: await client.session.accessToken(),
+    });
     expect(realtime.status).toBe('open');
   });
 
@@ -417,10 +419,11 @@ describe('K: callbacks that throw', () => {
       onStatus: broken,
       onResync: broken,
       onEvent: broken,
+      onRefused: broken,
     });
     realtime.start();
     await vi.advanceTimersByTimeAsync(0);
-    sockets[0]?.onopen?.({});
+    sockets[0]?.accept();
     sockets[0]?.receive({ id: '0', type: 'session.updated', v: 1, data: {} });
     sockets[0]?.onclose?.({});
     await vi.advanceTimersByTimeAsync(1000);

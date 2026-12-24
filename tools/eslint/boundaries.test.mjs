@@ -23,6 +23,8 @@ const web = 'apps/manager-web/src/a.tsx';
 const mobile = 'apps/manager-mobile/src/a.tsx';
 const domain = 'packages/domain/src/a.ts';
 const ui = 'packages/ui-shared/src/a.ts';
+const clientTest = 'apps/server/test/integration/realtime-client.acceptance.int.test.ts';
+const apiClient = "export * from '../../../../packages/api-client/src/client.js';";
 
 // The first lint loads the configuration, its plugins and the parser. That takes many times longer
 // than any later one, and seconds when the other packages' checks are running: it gets a hook and
@@ -90,6 +92,17 @@ describe('forbidden code fails lint', () => {
     [server, "export * from '@club/server/modules/ledger/post-entry.js';", IMPORT],
     ['e2e/web/a.spec.ts', "export * from '@club/domain';", IMPORT],
     ['e2e/web/a.spec.ts', "export * from '../../apps/server/src/index.js';", IMPORT],
+    // The one exception for the shared client is one file and one package.
+    ['apps/server/test/integration/other.int.test.ts', apiClient, IMPORT],
+    ['apps/server/test/integration/realtime-client.int.test.ts', apiClient, IMPORT],
+    [
+      'apps/server/src/modules/realtime/a.ts',
+      "export * from '../../../../../packages/api-client/src/client.js';",
+      IMPORT,
+    ],
+    [clientTest, "export * from '@club/api-client';", IMPORT],
+    [clientTest, "export * from '../../../../packages/ui-shared/src/index.js';", IMPORT],
+    [clientTest, "export * from '../../../manager-web/src/a.js';", IMPORT],
     // Only test and config files get the test tools, and nothing else.
     [domain, "export * from 'fast-check';", IMPORT],
     [domain, "export * from './test/clock.js';", IMPORT],
@@ -191,6 +204,7 @@ describe('allowed code passes lint', () => {
     [web, "export const a = new URL('logo.svg', import.meta.url);"],
     [server, "export * from '@club/server/src/modules/ledger/index.js';"],
     ['e2e/web/a.spec.ts', "export * from '@club/contracts';"],
+    [clientTest, apiClient],
   ])('%s: %s', async (file, code) => {
     expect(await ruleIds(file, code)).toEqual([]);
   });

@@ -124,6 +124,8 @@ No endpoint marks an intent as paid, for any role.
 One endpoint per audience: `/ws/v1/manager`, `/ws/v1/host`, `/ws/v1/companion`, `/ws/v1/public`. The
 token is sent in the first message, not the URL, so it does not reach access logs. The socket is closed
 when the session is revoked.
+The manager socket is specified in `packages/contracts/README.md` and ADR 0019; Phase 1 has the topic
+`branch:{id}` only.
 
 ```json
 { "id": "uuid", "type": "session.updated", "v": 1, "branchId": "uuid",
@@ -137,7 +139,7 @@ when the session is revoked.
 
 | Direction | Types |
 |---|---|
-| Server to manager | `station.updated`, `session.updated`, `session.warning`, `order.created`, `shift.updated`, `invoice.updated`, `payment_intent.updated`, `refund_request.updated`, `payment_exception.created`, `notification.created`, `stock.low`, `season.updated`, `leaderboard.updated`, `tournament.updated`, `match.updated`, `operator_session.revoked` |
+| Server to manager | `station.updated`, `session.updated`, `session.warning`, `order.created`, `shift.updated`, `invoice.updated`, `payment_intent.updated`, `refund_request.updated`, `payment_exception.created`, `notification.created`, `stock.low`, `season.updated`, `leaderboard.updated`, `tournament.updated`, `match.updated`, `operator_session.revoked`, `branch.updated`, `connection.authenticated`, `connection.heartbeat`, `connection.error`, `subscription.updated` |
 | Server to host | `host.command`, `session.started`, `session.updated`, `session.ended`, `session.warning`, `payment_intent.updated`, `challenge.progress`, `level.up`, `season.results`, `match.ready`, `chat.message` |
 | Host to server | `host.heartbeat`, `host.command_result`, `host.activity` (for AFK), `host.tamper_detected`, `chat.message` |
 | Server to Companion | `print.job`, `drawer.open`, `display.show_qr`, `display.clear` |

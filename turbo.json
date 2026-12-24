@@ -6,6 +6,15 @@
     "lint": { "dependsOn": ["^build"] },
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["^build"] },
+    // One server test imports the api-client source (tools/eslint/boundaries.mjs, TEST_EXCEPTIONS).
+    "@club/server#lint": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../packages/api-client/src/**"]
+    },
+    "@club/server#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../../packages/api-client/src/**"]
+    },
     // Reads every package.json, which the cache key for this package does not cover.
     "@club/eslint#test": { "dependsOn": ["^build"], "cache": false }
   }
