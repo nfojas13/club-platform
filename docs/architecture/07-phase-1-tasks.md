@@ -104,6 +104,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | St
 - [ ] A failing step blocks merging
 - [ ] Dependency audit and secret scanning run
 - [ ] CI runs type-check and unit tests for every package, so a missing translation fails the build
+- [ ] CI runs the server integration tests, including the shared client against the real gateway
 
 #### P1-07 Database access layer and migration runner
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-10 | Status: done (2026-12-21)
@@ -213,11 +214,11 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-19
 
 #### P1-21 WebSocket gateway
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16 | Status: approved
-- [ ] The token is sent in the first message; a socket without one closes after a short timeout
-- [ ] Topic subscriptions check permission and branch
-- [ ] Revoking a session closes its socket within 5 seconds
-- [ ] An outbox event reaches subscribers; message size and rate are limited
-- [ ] The client-to-server messages (authenticate, subscribe, acknowledgement, authentication errors) and a heartbeat are defined in the contract first (lead-architect), and the shared client uses them
+- [x] The token is sent in the first message; a socket without one closes after a short timeout
+- [x] Topic subscriptions check permission and branch
+- [x] Revoking a session closes its socket within 5 seconds
+- [x] An outbox event reaches subscribers; message size and rate are limited
+- [x] The client-to-server messages (authenticate, subscribe, acknowledgement, authentication errors) and a heartbeat are defined in the contract first (lead-architect), and the shared client uses them
 
 Note (2026-12-24): the contract is done (manager socket, events `connection.*`, `subscription.updated`, `branch.updated`);
 design in ADR 0019 (Accepted, 2026-12-24), including per-address and per-operator connection limits.
@@ -286,6 +287,7 @@ Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 |
 - [ ] The five tab names and the server health text are added to `packages/ui-shared` (web-builder)
 - [ ] On real devices, redirects are not followed and the insecure-connection switch exists only in development builds
 - [ ] Decide how server health is shown: `/health/*` is only on the internal listener (ADR 0017)
+- [ ] The server setting `AUTH_ALLOWED_ORIGINS` covers the mobile app if its live connection sends an `Origin` header (ADR 0019)
 
 #### P1-30 Client shell scaffold
 Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
@@ -333,6 +335,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] The web app tells an operator when a new version is ready and offers to reload
 - [ ] Checked in real Chrome and Edge: saving a new or reset temporary password does not overwrite the administrator's own saved login
 - [ ] A native speaker has checked the Filipino text, above all the permission descriptions for money, personal data and remote access
+- [ ] Production sets `TRUST_PROXY` and the API port is reachable only through the proxy; otherwise the per-address socket limits apply to everyone together (ADR 0019)
 
 #### P1-36 Scheduled purge jobs
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
@@ -367,6 +370,7 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] The API says who uses a permission set, so the web app does not load every operator to find out (contract first)
 - [ ] One permission set can be read by its id, and editing and deleting one accept an idempotency key (contract first)
 - [ ] Code shared by the operator and permission set screens moves out of the operators folder (web-builder)
+- [ ] A database query that never answers cannot use up the server's connections (client-side query timeout or TCP keepalive on the pool; the gateway's held reads stay below the pool size)
 
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
