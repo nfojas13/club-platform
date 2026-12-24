@@ -256,10 +256,10 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-15, P1-24 | S
 - [x] A password change whose answer was lost is never reported as simply a wrong password, and answers that arrive after the operator changed are not shown
 
 #### P1-26 Operators screens
-Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-17, P1-25 | Status: approved
-- [ ] List, create, edit, disable, reset password, assign sets per branch, sign out devices
-- [ ] Actions without permission are hidden; a 403 is still handled
-- [ ] A 409 offers to reload without losing typed input
+Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-17, P1-25 | Status: approved
+- [x] List, create, edit, disable, reset password, assign sets per branch, sign out devices
+- [x] Actions without permission are hidden; a 403 is still handled
+- [x] A 409 offers to reload without losing typed input
 
 #### P1-27 Permission set screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-18, P1-25 | Status: approved
@@ -328,6 +328,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] The install guide says how to mark a server as production and how to recover a lost owner account
 - [ ] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
 - [ ] The web app tells an operator when a new version is ready and offers to reload
+- [ ] Checked in real Chrome and Edge: saving a new or reset temporary password does not overwrite the administrator's own saved login
 
 #### P1-36 Scheduled purge jobs
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
@@ -349,9 +350,13 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [x] `GET /auth/me`, which is in the contract, is built
 - [ ] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
 - [ ] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
-- [ ] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations
+- [ ] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations; also `operator_already_disabled`, `operator_not_disabled` and `operation_in_progress`
 - [ ] A password change attempted with an expired temporary password ends the session, as the contract says (today it only answers 403)
 - [ ] Repeating a password change with the same key cannot add login attempt rows without limit
+- [ ] The server says which operators the caller may manage and which permission sets they may grant, so the web app can hide the rest (contract first)
+- [ ] Display names refuse zero-width and other invisible characters (contract, server and `ui-shared` together)
+- [ ] The server says when a temporary password has expired, instead of the web app judging it by the device clock
+- [ ] Outside sign-in, a 429 is not worded as too many failed attempts (web-builder)
 
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
