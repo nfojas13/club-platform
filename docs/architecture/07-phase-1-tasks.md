@@ -262,10 +262,10 @@ Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-17, P1-25 | S
 - [x] A 409 offers to reload without losing typed input
 
 #### P1-27 Permission set screens
-Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-18, P1-25 | Status: approved
-- [ ] Permissions are grouped by area with a plain-language description in both languages
-- [ ] The Owner set is shown as read-only
-- [ ] Sets can be duplicated, and show who uses them
+Owner: web-builder | Rules: none | High-risk: yes | Depends on: P1-18, P1-25 | Status: approved
+- [x] Permissions are grouped by area with a plain-language description in both languages
+- [x] The Owner set is shown as read-only
+- [x] Sets can be duplicated, and show who uses them
 
 #### P1-28 Organization and branch screens
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-19, P1-25 | Status: approved
@@ -329,6 +329,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
 - [ ] The web app tells an operator when a new version is ready and offers to reload
 - [ ] Checked in real Chrome and Edge: saving a new or reset temporary password does not overwrite the administrator's own saved login
+- [ ] A native speaker has checked the Filipino text, above all the permission descriptions for money, personal data and remote access
 
 #### P1-36 Scheduled purge jobs
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
@@ -357,6 +358,9 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] Display names refuse zero-width and other invisible characters (contract, server and `ui-shared` together)
 - [ ] The server says when a temporary password has expired, instead of the web app judging it by the device clock
 - [ ] Outside sign-in, a 429 is not worded as too many failed attempts (web-builder)
+- [ ] The API says who uses a permission set, so the web app does not load every operator to find out (contract first)
+- [ ] One permission set can be read by its id, and editing and deleting one accept an idempotency key (contract first)
+- [ ] Code shared by the operator and permission set screens moves out of the operators folder (web-builder)
 
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
