@@ -88,7 +88,7 @@ interface Field {
 }
 
 /** A change that needs a confirmation, with at most one thing to type. */
-export function ActionDialog({
+export function ActionDialog<T = Operator>({
   title,
   identity,
   repeatable = true,
@@ -119,8 +119,8 @@ export function ActionDialog({
   current?: string;
   /** Why the action no longer applies. */
   blocked?: string | undefined;
-  send: (value: string, version: number, idempotencyKey: string) => Promise<Operator | undefined>;
-  onDone: (changed: Operator | undefined) => void;
+  send: (value: string, version: number, idempotencyKey: string) => Promise<T | undefined>;
+  onDone: (changed: T | undefined) => void;
   onClose: () => void;
   report: Report;
 }) {

@@ -42,3 +42,26 @@ export function fieldProblemMessageKey(code: string) {
     ? (`errors:field.${code as KnownFieldProblemCode}` as const)
     : ('errors:unknownField' as const);
 }
+
+type Descriptions = Resources['permissionSets']['permission'];
+type Described = {
+  [Area in keyof Descriptions]: `${Area}.${keyof Descriptions[Area] & string}`;
+}[keyof Descriptions];
+
+/** The i18next key of a permission area's name, or undefined for one newer than this app. */
+export function areaMessageKey(area: string) {
+  return Object.hasOwn(en.permissionSets.area, area)
+    ? (`permissionSets:area.${area as keyof Resources['permissionSets']['area']}` as const)
+    : undefined;
+}
+
+/** The i18next key of a permission's description, or undefined for one newer than this app. */
+export function permissionMessageKey(key: string) {
+  const [area = '', action = ''] = key.split('.');
+  const actions = Object.hasOwn(en.permissionSets.permission, area)
+    ? en.permissionSets.permission[area as keyof Descriptions]
+    : {};
+  return Object.hasOwn(actions, action)
+    ? (`permissionSets:permission.${key as Described}` as const)
+    : undefined;
+}

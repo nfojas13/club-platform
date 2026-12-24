@@ -15,7 +15,7 @@ export type Branch = components['schemas']['Branch'];
 export const OPERATORS_KEY = ['operators'];
 export const detailKey = (id: string) => ['operators', 'detail', id];
 
-/** The pages of these screens exist only with a real session (see OperatorsRoute). */
+/** The pages of these screens exist only with a real session (see app/SessionRoute). */
 export function useSession() {
   const auth = useAuth();
   const state = useOperator();
@@ -25,7 +25,7 @@ export function useSession() {
 }
 
 /** Every page of a short list. */
-async function allPages<T>(
+export async function allPages<T>(
   load: (query: {
     limit: number;
     cursor?: string;
@@ -41,10 +41,12 @@ async function allPages<T>(
   return items;
 }
 
+export const SETS_KEY = ['permissionSets'];
+
 export function usePermissionSets() {
   const { auth } = useSession();
   return useQuery({
-    queryKey: ['permissionSets'],
+    queryKey: SETS_KEY,
     queryFn: () =>
       allPages<PermissionSet>((query) => auth.client.request('get', '/permission-sets', { query })),
   });
