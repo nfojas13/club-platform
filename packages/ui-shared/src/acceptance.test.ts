@@ -435,7 +435,7 @@ describe('platform: no DOM or React Native imports', () => {
     .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f))
     .map((f) => join(SRC, f));
 
-  it('imports only its own files and the contracts package', () => {
+  it('imports only its own files, the contracts package and zod', () => {
     expect(sources.length).toBeGreaterThan(5);
     for (const file of sources) {
       const code = readFileSync(file, 'utf8');
@@ -443,17 +443,17 @@ describe('platform: no DOM or React Native imports', () => {
         ...code.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"]+)['"]/g),
       ].map((m) => m[1]!);
       for (const specifier of specifiers) {
-        expect(specifier, relative(SRC, file)).toMatch(/^(\.{1,2}\/|@club\/contracts$)/);
+        expect(specifier, relative(SRC, file)).toMatch(/^(\.{1,2}\/|@club\/contracts$|zod$)/);
       }
     }
   });
 
-  it('declares no dependency other than the contracts package', () => {
+  it('declares no dependency other than the contracts package and zod', () => {
     const manifest = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8')) as Record<
       string,
       Record<string, string> | undefined
     >;
-    expect(Object.keys(manifest.dependencies ?? {})).toEqual(['@club/contracts']);
+    expect(Object.keys(manifest.dependencies ?? {})).toEqual(['@club/contracts', 'zod']);
     expect(manifest.peerDependencies).toBeUndefined();
   });
 

@@ -23,7 +23,7 @@ export const shell: typeof english = {
   settings: 'Mga setting ng display',
   noBranch: 'Walang branch',
   signedOutTitle: 'Naka-sign out ka',
-  signedOutBody: 'Hindi pa available ang pag-sign in sa bersyong ito.',
+  signedOutBody: 'Mag-sign in para magpatuloy.',
   sampleProfile:
     'Sample na profile para sa development. Walang data mula sa server ang ipinapakita.',
   homeBody: 'Pumili ng seksyon mula sa menu.',

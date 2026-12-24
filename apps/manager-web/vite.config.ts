@@ -32,7 +32,9 @@ export default defineConfig(({ command, mode }) => {
   return {
     define: {
       // Decided by the command, not by NODE_ENV or --mode, so no build can turn it on.
-      __SAMPLE_PROFILE__: JSON.stringify(command === 'serve' && mode !== 'production'),
+      __SAMPLE_PROFILE__: JSON.stringify(
+        command === 'serve' && mode !== 'production' && process.env.SAMPLE_PROFILE === '1',
+      ),
     },
     server: {
       // The origin is listed in AUTH_ALLOWED_ORIGINS, so the port must not move by itself.

@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react';
 
 export type CurrentOperator = components['schemas']['CurrentOperator'];
 
-/** Who is using the app. P1-25 fills this from the real session. */
+/** Who is using the app, from the real session (auth/store.ts). */
 export type OperatorState =
   | { readonly status: 'loading' }
   | { readonly status: 'signed-out' }

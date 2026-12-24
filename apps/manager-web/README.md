@@ -12,8 +12,21 @@ React admin app, installable as a PWA.
 - `pnpm --filter @club/manager-web build` then `preview`: the built app with its service worker, on
   <http://localhost:4173>.
 
-There is no sign-in yet (P1-25). The development server shows a made-up, labelled sample profile; a
-build shows the signed-out screen, and fails if anything from `src/dev/` gets into it.
+Sign in with an operator of the local server (`pnpm db:create-owner`, or the demo operators of
+`pnpm db:seed`). The refresh cookie is `Secure`: browsers accept it on `localhost` or https only
+(Safari needs https).
+
+To work on screens without a server, start the development server with `SAMPLE_PROFILE=1` set: it
+shows a made-up, labelled profile. A build never does, and fails if anything from `src/dev/` gets
+into it.
+
+## Session (`src/auth/`)
+
+- `@club/api-client` keeps the access token in memory; `store.ts` turns its events into screen state.
+- Every change of operator gives a new `QueryClient` and rebuilds the screens. Server data must go
+  through that client, never into a module variable.
+- The profile (`GET /auth/me`) is asked for again every minute while visible and on focus, so a
+  revoked session returns to sign-in.
 
 ## Rules for screens
 

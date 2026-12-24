@@ -3,8 +3,8 @@ import type { ComponentProps } from 'react';
 import { cn } from '../../lib/cn';
 
 const button = cva(
-  // At least 44px high, for touch screens.
-  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50',
+  // At least 44px high, for touch screens. While busy use aria-disabled: `disabled` drops focus.
+  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
   {
     variants: {
       variant: {
