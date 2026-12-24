@@ -2,7 +2,10 @@
   "$schema": "../../node_modules/turbo/schema.json",
   "extends": ["//"],
   "tasks": {
-    // money.test.ts reads the currency list of packages/domain, so a change there must rerun it.
-    "test": { "inputs": ["$TURBO_DEFAULT$", "../domain/src/currency.ts"] }
+    // Tests read the currency list and the organization-level areas of packages/domain, so a
+    // change to either must rerun them.
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "../domain/src/currency.ts", "../domain/src/operator-access.ts"]
+    }
   }
 }
