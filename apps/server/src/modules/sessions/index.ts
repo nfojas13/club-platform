@@ -25,3 +25,4 @@ export {
   type SessionSettings,
   type SessionSettingsInput,
 } from './sessions.tokens.js';
+export { normalizeOrigin } from './refresh-cookie.js';

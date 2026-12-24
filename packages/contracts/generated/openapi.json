@@ -2755,6 +2755,354 @@
           }
         }
       },
+      "Topic": {
+        "type": "string",
+        "description": "A subscription topic. Phase 1 has only branch:{branchId} (permission branches.view in that branch). An open string: the server refuses what it does not know as topic_unavailable.",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "AuthenticateRequest": {
+        "type": "object",
+        "description": "Client to manager socket. The first message, and sent again with a new token of the same session before the current one expires. Never log it.",
+        "required": [
+          "type",
+          "accessToken"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "authenticate"
+          },
+          "accessToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "SubscribeRequest": {
+        "type": "object",
+        "description": "Client to manager socket. Replaces the whole set of subscriptions; an empty list ends all.",
+        "required": [
+          "type",
+          "requestId",
+          "topics"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "subscribe"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "topics": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "HeartbeatRequest": {
+        "type": "object",
+        "description": "Client to manager socket, every heartbeatIntervalSeconds. Answered with connection.heartbeat.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "heartbeat"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectionAuthenticatedData": {
+        "type": "object",
+        "description": "Answers each accepted authenticate.",
+        "required": [
+          "sessionId",
+          "expiresInSeconds",
+          "heartbeatIntervalSeconds"
+        ],
+        "properties": {
+          "sessionId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Until the token just sent expires. Authenticate again before that."
+          },
+          "heartbeatIntervalSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          }
+        }
+      },
+      "ConnectionAuthenticatedEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "connection.authenticated"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConnectionAuthenticatedData"
+          }
+        }
+      },
+      "RefusedTopic": {
+        "type": "object",
+        "required": [
+          "topic",
+          "code"
+        ],
+        "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "code": {
+            "type": "string",
+            "description": "topic_unavailable. The same answer for an unknown topic, an unknown branch and a missing permission. An open string.",
+            "pattern": "^[a-z][a-z_]*$"
+          }
+        }
+      },
+      "SubscriptionUpdatedData": {
+        "type": "object",
+        "description": "Answers subscribe (with its requestId). Sent without requestId when the server ends a subscription because access changed.",
+        "required": [
+          "topics",
+          "refused"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "topics": {
+            "type": "array",
+            "description": "Every topic that is now active on this socket.",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefusedTopic"
+            }
+          }
+        }
+      },
+      "SubscriptionUpdatedEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "subscription.updated"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubscriptionUpdatedData"
+          }
+        }
+      },
+      "ConnectionHeartbeatData": {
+        "type": "object",
+        "required": [
+          "expiresInSeconds"
+        ],
+        "properties": {
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Until the token of the last accepted authenticate expires."
+          }
+        }
+      },
+      "ConnectionHeartbeatEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "connection.heartbeat"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConnectionHeartbeatData"
+          }
+        }
+      },
+      "ConnectionErrorData": {
+        "type": "object",
+        "description": "Sent just before the server closes the socket, when it can still send.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string.",
+            "pattern": "^[a-z][a-z_]*$"
+          }
+        }
+      },
+      "ConnectionErrorEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "connection.error"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConnectionErrorData"
+          }
+        }
+      },
+      "BranchUpdatedData": {
+        "type": "object",
+        "description": "A branch changed or was archived. Ids and version only: load the branch over REST. Topic branch:{branchId}.",
+        "required": [
+          "branchId",
+          "version"
+        ],
+        "properties": {
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "BranchUpdatedEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "branch.updated"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BranchUpdatedData"
+          }
+        }
+      },
       "PermissionKey": {
         "type": "string",
         "description": "Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.",
@@ -3823,6 +4171,21 @@
           },
           {
             "$ref": "#/components/schemas/OperatorSessionRevokedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionAuthenticatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SubscriptionUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionHeartbeatEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionErrorEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BranchUpdatedEvent"
           }
         ]
       }

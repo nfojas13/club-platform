@@ -23,7 +23,7 @@ flowchart LR
       WORKER["server-worker<br/>billing, outbox, jobs, polling"]
     end
     PG[("PostgreSQL<br/>system of record")]
-    REDIS[("Redis<br/>rebuildable cache, pub/sub")]
+    REDIS[("Redis<br/>rebuildable cache")]
     FILES[("File share<br/>deployments, PUF")]
     WEB["Manager web / PWA"]
     LMOB["Manager Mobile<br/>on LAN"]
@@ -51,8 +51,10 @@ flowchart LR
   COMP -- "Local window / HTTP localhost" --> DISP
   API -- "SQL" --> PG
   WORKER -- "SQL" --> PG
-  API <-- "pub/sub" --> REDIS
-  WORKER -- "pub/sub" --> REDIS
+  API <-- "cache" --> REDIS
+  WORKER -- "cache" --> REDIS
+  WORKER -. "NOTIFY, delivered to the API by PostgreSQL" .-> PG
+  PG -. "LISTEN" .-> API
   WORKER -- "HTTPS: create, status, cancel, refund" --> GW
   API -- "HTTPS: create intent" --> GW
   WALLET -- "scans QR and pays" --> GW
@@ -130,6 +132,9 @@ per consumer (gamification, notifications, realtime, printing). Delivery is at l
 consumer must be idempotent, normally through a unique key on the source event. WebSocket messages
 are hints: after a reconnect, clients refetch over REST rather than replaying events.
 
+The worker's `realtime` consumer passes messages to the API process with PostgreSQL `NOTIFY`; the API
+holds one `LISTEN` connection. Redis is not involved ([ADR 0019](../adr/0019-websocket-gateway.md)).
+
 ## 5. Trust boundaries
 
 | Boundary | Authentication | What is not trusted |
@@ -149,7 +154,8 @@ are hints: after a reconnect, clients refetch over REST rather than replaying ev
 | Host loses server | Session `pending`; the PC runs for up to 180 s (configurable), then locks |
 | Internet down | Club keeps running; cash and deposit work; cashless reports itself unavailable |
 | Relay down | Polling confirms payments, a little later |
-| Redis down | Live updates fall back to REST polling; no data lost |
+| Redis down | Only cached data is rebuilt or read from PostgreSQL; live updates are not affected; no data lost |
+| API loses its `LISTEN` connection | It closes manager sockets; clients reconnect and refetch over REST |
 | Companion offline | Print jobs are stored on the server and locally; sales continue |
 | Mobile loses connection mid-payment | It retries with the same idempotency key or refetches the intent; it never queues money operations offline |
 | Backup restored | Reconciliation re-queries the provider for the lost window before cashless reopens |

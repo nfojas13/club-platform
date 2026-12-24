@@ -24,6 +24,15 @@ export const ALLOWED_IMPORTS = {
   e2e: ['packages/contracts'],
 };
 
+/**
+ * Single test files that may import one more workspace folder, by relative path only. This one runs
+ * the shared client against the real gateway and needs both sides in one process.
+ * @type {Record<string, string>}
+ */
+const TEST_EXCEPTIONS = {
+  'apps/server/test/integration/realtime-client.acceptance.int.test.ts': 'packages/api-client',
+};
+
 const UI_PLATFORM_PACKAGE = /^(react-dom|react-native|expo|@react-native|@expo)([-/]|$)/;
 /** The database driver and Drizzle belong to the data layer, `apps/server/src/db`. Tests may use them. */
 const DATA_LAYER_PACKAGE = /^(pg|pg-[a-z-]+|drizzle-orm|drizzle-kit)(\/|$)/;
@@ -79,7 +88,8 @@ function findProblem(filename, rawSpecifier) {
     if (isExemptDomainFile(target) && !isExemptDomainFile(filename)) {
       return 'packages/domain source may not import its test or config files, which are exempt from its rules.';
     }
-    return (to && checkWorkspace(from, to)) || checkServerModule(filename, target);
+    const excepted = TEST_EXCEPTIONS[segments(filename).join('/')] === to;
+    return (to && !excepted && checkWorkspace(from, to)) || checkServerModule(filename, target);
   }
   if (
     from === 'apps/server' &&

@@ -2,4 +2,9 @@
 export const EVENT_TYPES = [
   'session.updated',
   'operator_session.revoked',
+  'connection.authenticated',
+  'subscription.updated',
+  'connection.heartbeat',
+  'connection.error',
+  'branch.updated',
 ] as const;

@@ -382,6 +382,150 @@ namespace Club.Contracts
     }
 
     /// <summary>
+    /// Client to manager socket. The first message, and sent again with a new token of the same session before the current one expires. Never log it.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class AuthenticateRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+    }
+
+    /// <summary>
+    /// Client to manager socket. Replaces the whole set of subscriptions; an empty list ends all.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SubscribeRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("requestId")]
+        public required System.Guid RequestId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("topics")]
+        public required System.Collections.Generic.ICollection<string> Topics { get; init; }
+
+    }
+
+    /// <summary>
+    /// Client to manager socket, every heartbeatIntervalSeconds. Answered with connection.heartbeat.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HeartbeatRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+    }
+
+    /// <summary>
+    /// Answers each accepted authenticate.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ConnectionAuthenticatedData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public required System.Guid SessionId { get; init; }
+
+        /// <summary>
+        /// Until the token just sent expires. Authenticate again before that.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expiresInSeconds")]
+        public required int ExpiresInSeconds { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("heartbeatIntervalSeconds")]
+        public required int HeartbeatIntervalSeconds { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class RefusedTopic
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("topic")]
+        public required string Topic { get; init; }
+
+        /// <summary>
+        /// topic_unavailable. The same answer for an unknown topic, an unknown branch and a missing permission. An open string.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        public required string Code { get; init; }
+
+    }
+
+    /// <summary>
+    /// Answers subscribe (with its requestId). Sent without requestId when the server ends a subscription because access changed.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SubscriptionUpdatedData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("requestId")]
+        public System.Guid? RequestId { get; init; } = default!;
+
+        /// <summary>
+        /// Every topic that is now active on this socket.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("topics")]
+        public required System.Collections.Generic.ICollection<string> Topics { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("refused")]
+        public required System.Collections.Generic.ICollection<RefusedTopic> Refused { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ConnectionHeartbeatData
+    {
+
+        /// <summary>
+        /// Until the token of the last accepted authenticate expires.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expiresInSeconds")]
+        public required int ExpiresInSeconds { get; init; }
+
+    }
+
+    /// <summary>
+    /// Sent just before the server closes the socket, when it can still send.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ConnectionErrorData
+    {
+
+        /// <summary>
+        /// bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        public required string Code { get; init; }
+
+    }
+
+    /// <summary>
+    /// A branch changed or was archived. Ids and version only: load the branch over REST. Topic branch:{branchId}.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class BranchUpdatedData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
     /// Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]

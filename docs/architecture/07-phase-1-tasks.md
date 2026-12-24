@@ -219,6 +219,9 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-16
 - [ ] An outbox event reaches subscribers; message size and rate are limited
 - [ ] The client-to-server messages (authenticate, subscribe, acknowledgement, authentication errors) and a heartbeat are defined in the contract first (lead-architect), and the shared client uses them
 
+Note (2026-12-24): the contract is done (manager socket, events `connection.*`, `subscription.updated`, `branch.updated`);
+design in ADR 0019 (Accepted, 2026-12-24), including per-address and per-operator connection limits.
+
 #### P1-22 Shared UI package
 Owner: web-builder | Rules: none | High-risk: no | Depends on: P1-05 | Status: approved
 - [x] English and Filipino strings, one file per feature; CI fails on a missing key
@@ -370,6 +373,7 @@ Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: y
 - [ ] Required before the web app is used in a real club: an unattended signed-in web app does not stay signed in
 - [ ] The human decides the idle time, whether wall displays are exempt, and whether closing the browser signs out
 - [ ] The server enforces the idle limit, and background checks and their refreshes do not count as activity (contract and ADR first)
+- [ ] Token renewal by the realtime client (the socket's `authenticate` with a refreshed token, and the refresh behind it) does not count as activity, so an open socket does not keep an unattended app signed in
 - [ ] The web app signs out in every tab after that time without keyboard or pointer input, and a later reload does not restore the session
 
 <!-- TASKS:END -->

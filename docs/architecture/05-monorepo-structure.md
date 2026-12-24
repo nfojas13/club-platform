@@ -57,6 +57,10 @@ C# solutions use `.slnx`, the default format of the .NET 10 SDK.
 
 ## Dependency rules (checked by lint in CI)
 
+One exception, for a test only: `apps/server/test/integration/realtime-client.acceptance.int.test.ts` may
+import `packages/api-client` by relative path, to run the shared client against the real gateway. No
+other file and no other package. The list is `TEST_EXCEPTIONS` in `tools/eslint/boundaries.mjs`.
+
 ```mermaid
 flowchart TD
   contracts["contracts"]

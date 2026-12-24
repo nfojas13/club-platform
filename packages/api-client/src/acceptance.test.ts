@@ -22,8 +22,8 @@ import {
   type FetchResponse,
   type RefreshTokenStore,
   type SessionEvent,
-  type SocketLike,
 } from './index.js';
+import { FakeSocket as ScriptedSocket } from './test/fake.js';
 
 // The package has no DOM or Node types: declare the little that the tests use.
 declare const setImmediate: (callback: () => void) => void;
@@ -1327,34 +1327,21 @@ describe('P1-23 errors and logs hold no tokens', () => {
   });
 });
 
-class FakeSocket implements SocketLike {
-  onopen: ((event: unknown) => void) | null = null;
-  onmessage: ((event: unknown) => void) | null = null;
-  onclose: ((event: unknown) => void) | null = null;
-  onerror: ((event: unknown) => void) | null = null;
-  readonly messages: string[] = [];
-  closed = false;
+class FakeSocket extends ScriptedSocket {
   constructor(
-    readonly url: string,
+    url: string,
     readonly at: number,
-  ) {}
-  send(data: string): void {
-    this.messages.push(data);
+  ) {
+    super(url);
   }
-  close(): void {
+  override close(): void {
     this.closed = true;
     this.onclose?.({ code: 1000 });
-  }
-  open(): void {
-    this.onopen?.({});
   }
   drop(): void {
     this.closed = true;
     this.onerror?.({});
     this.onclose?.({ code: 1006 });
-  }
-  receive(value: unknown): void {
-    this.onmessage?.({ data: typeof value === 'string' ? value : JSON.stringify(value) });
   }
 }
 
@@ -1369,7 +1356,6 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
     const realtime = createRealtime({
       session: tab.client.session,
       url: URL,
-      openingMessages: (token) => [JSON.stringify({ token })],
       createSocket: (url) => {
         const s = new FakeSocket(url, clock.time);
         sockets.push(s);
@@ -1395,18 +1381,18 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
     };
     return { tab, realtime, sockets, events, last, nextSocket, resyncs: () => resyncs };
   }
-  const tokenOf = (s: FakeSocket) => (JSON.parse(s.messages[0]!) as { token: string }).token;
+  const tokenOf = (s: FakeSocket) => s.message(0).accessToken as string;
 
   it('sends the token in the first message, never in the URL, and resyncs on every connection', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     await flush();
     expect(t.last().url).toBe(URL);
     expect(server.secrets.has(tokenOf(t.last()))).toBe(true);
     expect(t.resyncs()).toBe(1);
     t.last().drop();
     await t.nextSocket();
-    t.last().open();
+    t.last().accept();
     await flush();
     expect(t.resyncs()).toBe(2);
     expect(t.last().url).toBe(URL);
@@ -1430,7 +1416,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
     const t = await setup();
     const waits: number[] = [];
     for (let i = 0; i < 6; i++) {
-      t.last().open();
+      t.last().accept();
       await flush();
       t.last().drop();
       waits.push(await t.nextSocket());
@@ -1441,13 +1427,14 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('after a long outage connects with a fresh token', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
+    t.last().silent = true;
     await flush();
     const first = tokenOf(t.last());
     await clock.advance(ACCESS_TTL + 60_000);
     t.last().drop();
     await t.nextSocket();
-    t.last().open();
+    t.last().accept();
     await flush();
     expect(tokenOf(t.last())).not.toBe(first);
     expect(server.claims(tokenOf(t.last()))!.exp * 1000).toBeGreaterThan(clock.time);
@@ -1456,11 +1443,18 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('keeps trying while the refresh cannot be answered, without signing out', async () => {
     const t = await setup();
-    t.last().open();
-    await clock.advance(ACCESS_TTL + 60_000);
-    server.faults.push(() => 'offline');
+    t.last().accept();
+    // The token runs out with no timer having run, as after a sleep: nothing has refreshed yet.
+    clock.time += ACCESS_TTL + 60_000;
+    let lost = 0;
+    server.faults.push((s) => {
+      if (s.path !== '/auth/refresh') return;
+      lost += 1;
+      return 'offline';
+    });
     t.last().drop();
     await clock.advance(120_000);
+    expect(lost).toBeGreaterThan(1);
     expect(t.tab.client.session.status).toBe('signed_in');
     server.faults = [];
     const count = t.sockets.length;
@@ -1471,7 +1465,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('delivers known events and ignores unknown or broken messages', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     const event = {
       id: '0190a000-0000-7000-8000-000000000001',
       type: 'session.updated',
@@ -1491,7 +1485,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('does not reconnect after stop', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     t.realtime.stop();
     await clock.advance(600_000);
     expect(t.sockets).toHaveLength(1);
@@ -1500,7 +1494,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('closes and stays closed after sign-out', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     await clock.settle(t.tab.client.session.signOut());
     await clock.advance(600_000);
     expect(t.sockets).toHaveLength(1);
@@ -1509,7 +1503,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('closes when another tab signs in as another operator', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     const other = webTab(t.tab.browser);
     await signIn(other, 'ben');
     await clock.advance(600_000);
@@ -1519,7 +1513,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('closes when a sign-in in the same tab replaces the operator, without a sign-out', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     await signIn(t.tab, 'ben');
     await clock.advance(1_000);
     // The connection authenticated as ana must not go on feeding ben's screen.
@@ -1528,7 +1522,7 @@ describe('P1-23 the WebSocket reconnects with backoff and tells the app to refet
 
   it('signs out when the server says this session was revoked, not for another session', async () => {
     const t = await setup();
-    t.last().open();
+    t.last().accept();
     const revoked = (sessionId: string) => ({
       id: '0190a000-0000-7000-8000-000000000002',
       type: 'operator_session.revoked',

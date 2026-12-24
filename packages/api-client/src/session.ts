@@ -38,7 +38,6 @@ type SignedOutReason = Extract<SessionEvent, { type: 'signed_out' }>['reason'];
 interface Access {
   readonly token: string;
   readonly expiresAt: string;
-  readonly receivedAt: number;
 }
 
 const CSRF: ParameterCsrfHeader = 'club-web';
@@ -219,18 +218,20 @@ export class Session {
     await this.accessToken().catch(() => undefined);
   }
 
-  /**
-   * A socket cannot answer 401, so renew a token that is about to expire, or one that may be why
-   * the last connection failed.
-   */
-  socketToken(suspect: boolean): Promise<string> {
+  /** The token to open a socket with. A socket cannot answer 401, so renew one about to expire. */
+  socketToken(): Promise<string> {
     const access = this.#access;
     if (access === undefined) return this.accessToken();
-    const now = this.#clock.now();
-    const stale =
-      Date.parse(access.expiresAt) - now < SOCKET_EXPIRY_MARGIN_MS ||
-      (suspect && now - access.receivedAt > SOCKET_EXPIRY_MARGIN_MS);
-    return stale ? this.refreshAfter(access.token) : Promise.resolve(access.token);
+    const expiring = Date.parse(access.expiresAt) - this.#clock.now() < SOCKET_EXPIRY_MARGIN_MS;
+    return expiring ? this.refreshAfter(access.token) : Promise.resolve(access.token);
+  }
+
+  /**
+   * A token newer than `sent`, for a socket whose server refuses that one or says it is about to
+   * expire. The server's word counts here, not this device's clock.
+   */
+  socketTokenAfter(sent: string): Promise<string> {
+    return this.refreshAfter(sent);
   }
 
   /** The server said, over the socket, that this session is revoked. */
@@ -364,7 +365,7 @@ export class Session {
     const replaced =
       takeover ||
       (this.#sessionId !== undefined && sessionId !== undefined && sessionId !== this.#sessionId);
-    this.#access = { token, expiresAt, receivedAt: this.#clock.now() };
+    this.#access = { token, expiresAt };
     this.#sessionId = sessionId ?? this.#sessionId;
     const wasSignedIn = this.#status === 'signed_in';
     this.#status = 'signed_in';

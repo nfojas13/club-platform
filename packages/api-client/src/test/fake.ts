@@ -220,10 +220,24 @@ export class FakeSocket implements SocketLike {
   readonly sent: string[] = [];
   closed = false;
 
+  /** After `accept`, renewals and heartbeats are answered unless the server goes silent. */
+  accepted = false;
+  silent = false;
+  expiresInSeconds = 900;
+
   constructor(readonly url: string) {}
 
   send(data: string): void {
     this.sent.push(data);
+    const { type } = this.message(-1);
+    // Later, as a network would: never from inside `send`.
+    queueMicrotask(() => {
+      if (!this.accepted || this.silent || this.closed) return;
+      if (type === 'authenticate') this.authenticated();
+      if (type === 'heartbeat') {
+        this.receive(envelope('connection.heartbeat', { expiresInSeconds: this.expiresInSeconds }));
+      }
+    });
   }
   close(): void {
     this.closed = true;
@@ -231,4 +245,48 @@ export class FakeSocket implements SocketLike {
   receive(message: unknown): void {
     this.onmessage?.({ data: typeof message === 'string' ? message : JSON.stringify(message) });
   }
+
+  /** What the client sent, parsed; -1 is the latest. */
+  message(index: number): { type?: string; [key: string]: unknown } {
+    try {
+      return (JSON.parse(this.sent.at(index) ?? 'null') as { type?: string } | null) ?? {};
+    } catch {
+      return {};
+    }
+  }
+  authenticated(): void {
+    this.receive(
+      envelope('connection.authenticated', {
+        sessionId: 'session-1',
+        expiresInSeconds: this.expiresInSeconds,
+        heartbeatIntervalSeconds: 25,
+      }),
+    );
+  }
+  /** Answers the latest subscribe, or the one with `requestId`. */
+  subscribed(refused: string[] = [], requestId = this.message(-1).requestId): void {
+    const asked = (this.message(-1).topics ?? []) as string[];
+    this.receive(
+      envelope('subscription.updated', {
+        requestId,
+        topics: asked.filter((topic) => !refused.includes(topic)),
+        refused: refused.map((topic) => ({ topic, code: 'topic_unavailable' })),
+      }),
+    );
+  }
+  /** The server's side of a whole handshake. */
+  accept(): void {
+    this.onopen?.({});
+    this.authenticated();
+    this.subscribed();
+    this.accepted = true;
+  }
 }
+
+export const envelope = (type: string, data: object) => ({
+  id: '0',
+  type,
+  v: 1,
+  occurredAt: '2026-12-24T00:00:00Z',
+  data,
+});

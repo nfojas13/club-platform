@@ -198,8 +198,9 @@ const RAW_HANDLER = new RegExp(
     String.raw`\b(${RECEIVERS})\.(get|post|put|patch|delete|all|options|head)\(`,
     String.raw`^\s*\.(post|put|patch|delete|all|options|head)\(`,
     String.raw`^\s*\.get\(\s*['"\`/]`,
-    String.raw`getHttpAdapter\(|getInstance\(|getHttpServer\(|createServer\(|\bexpress\(|\.route\(|\bRouter\(`,
+    String.raw`getHttpAdapter\(|getInstance\s*[<(]|getHttpServer\(|createServer\(|\bexpress\(|\.route\(|\bRouter\(`,
     String.raw`\.on\(\s*['"\`]request`,
+    String.raw`\.on\(\s*['"\`]upgrade`,
   ].join('|'),
 );
 
@@ -215,6 +216,8 @@ describe('no route handler outside the controllers', () => {
       'const s = http.createServer(app)',
       'const r = Router()',
       'app.getHttpServer().on',
+      "httpServer.on('upgrade', handler)",
+      'adapter.getInstance<Express>()',
       'expressApp.route("/x")',
       'app.useStaticAssets(dir)',
     ]) {
@@ -234,6 +237,13 @@ describe('no route handler outside the controllers', () => {
         'app.use((_req: Request, res: Response) => {',
         'const bound = app.getHttpServer().address();',
         'const health = app.get(HealthService);',
+        // AuthModule sets `trust proxy`; no route is added.
+        'const instance = this.adapter.httpAdapter.getInstance<{',
+        // The gateway borrows Express's request prototype for `req.ip`; no route is added.
+        'this.adapter.httpAdapter.getInstance<{ readonly request: object }>(),',
+        // The manager socket (ADR 0019): the guard does not reach an upgrade, so the gateway does
+        // its own checks.
+        "(this.adapter.httpAdapter.getHttpServer() as Server).on('upgrade', gateway.upgrade);",
       ].sort(),
     );
   });

@@ -22,6 +22,7 @@ import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { AuditModule } from '../modules/audit/index.js';
 import { OperatorsModule } from '../modules/operators/index.js';
 import { OrganizationModule } from '../modules/organization/index.js';
+import { RealtimeConsumer, RealtimeModule } from '../modules/realtime/index.js';
 import { AccessTokenPrincipalSource, AuthModule, loadAuthConfig } from '../modules/auth/index.js';
 import { HealthService } from '../modules/health/index.js';
 import { installShutdown, type ProcessLike } from './shutdown.js';
@@ -146,6 +147,9 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
                   AuthModule.register({ config: authConfig }),
                   OperatorsModule.register(),
                   OrganizationModule.register(),
+                  RealtimeModule.register({
+                    allowedOrigins: authConfig.sessions.allowedOrigins ?? [],
+                  }),
                 ]),
           ]
         : [],
@@ -191,7 +195,7 @@ export async function runWorker(deps: RunDeps): Promise<RunningWorker | undefine
         deps.withDatabase
           ? [
               database,
-              OutboxModule.forWorker({ imports: [database] }),
+              OutboxModule.forWorker({ imports: [database], consumers: [RealtimeConsumer] }),
               JobQueueModule.register({ imports: [database], supervise: true }),
             ]
           : [],

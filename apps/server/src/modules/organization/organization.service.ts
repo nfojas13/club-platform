@@ -17,6 +17,7 @@ import {
   type BranchRecord,
   type OrganizationRecord,
 } from '../../db/organization-repository.js';
+import { OutboxPublisher } from '../../outbox/index.js';
 import { AuditService } from '../audit/index.js';
 import {
   DEFAULT_LIMIT,
@@ -74,6 +75,7 @@ export class OrganizationService implements OnModuleInit {
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
+    @Inject(OutboxPublisher) private readonly outbox: OutboxPublisher,
   ) {}
 
   onModuleInit(): void {
@@ -205,7 +207,7 @@ export class OrganizationService implements OnModuleInit {
       await this.record(tx, actor, 'branch.updated', branch.id, {
         name: { old: branch.name, new: body.name },
       });
-      return this.branchOf(tx, branch.id);
+      return this.publishUpdated(tx, branch.id);
     });
   }
 
@@ -285,7 +287,7 @@ export class OrganizationService implements OnModuleInit {
           body.reason,
         );
       }
-      return this.branchOf(tx, branch.id);
+      return this.publishUpdated(tx, branch.id);
     });
   }
 
@@ -300,6 +302,18 @@ export class OrganizationService implements OnModuleInit {
   private async branchOf(tx: Transaction, id: string): Promise<BranchRecord> {
     const branch = await repo.findBranch(tx, id);
     if (branch === undefined) throw notFound();
+    return branch;
+  }
+
+  /** Tells the sockets, in the same transaction, and returns the branch as it is now. */
+  private async publishUpdated(tx: Transaction, id: string): Promise<BranchRecord> {
+    const branch = await this.branchOf(tx, id);
+    await this.outbox.publish(tx, {
+      type: 'branch.updated',
+      aggregateType: 'branch',
+      aggregateId: branch.id,
+      payload: { branchId: branch.id, version: branch.version },
+    });
     return branch;
   }
 

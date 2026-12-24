@@ -688,6 +688,146 @@ export interface components {
             occurredAt: components["schemas"]["UtcTimestamp"];
             data: components["schemas"]["OperatorSessionRevokedData"];
         };
+        /** @description A subscription topic. Phase 1 has only branch:{branchId} (permission branches.view in that branch). An open string: the server refuses what it does not know as topic_unavailable. */
+        Topic: string;
+        /** @description Client to manager socket. The first message, and sent again with a new token of the same session before the current one expires. Never log it. */
+        AuthenticateRequest: {
+            /** @constant */
+            type: "authenticate";
+            accessToken: string;
+        };
+        /** @description Client to manager socket. Replaces the whole set of subscriptions; an empty list ends all. */
+        SubscribeRequest: {
+            /** @constant */
+            type: "subscribe";
+            requestId: components["schemas"]["EntityId"];
+            topics: components["schemas"]["Topic"][];
+        };
+        /** @description Client to manager socket, every heartbeatIntervalSeconds. Answered with connection.heartbeat. */
+        HeartbeatRequest: {
+            /** @constant */
+            type: "heartbeat";
+        };
+        /** @description Answers each accepted authenticate. */
+        ConnectionAuthenticatedData: {
+            sessionId: components["schemas"]["EntityId"];
+            /**
+             * Format: int32
+             * @description Until the token just sent expires. Authenticate again before that.
+             */
+            expiresInSeconds: number;
+            /** Format: int32 */
+            heartbeatIntervalSeconds: number;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        ConnectionAuthenticatedEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "connection.authenticated";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["ConnectionAuthenticatedData"];
+        };
+        RefusedTopic: {
+            topic: components["schemas"]["Topic"];
+            /** @description topic_unavailable. The same answer for an unknown topic, an unknown branch and a missing permission. An open string. */
+            code: string;
+        };
+        /** @description Answers subscribe (with its requestId). Sent without requestId when the server ends a subscription because access changed. */
+        SubscriptionUpdatedData: {
+            requestId?: components["schemas"]["EntityId"];
+            /** @description Every topic that is now active on this socket. */
+            topics: components["schemas"]["Topic"][];
+            refused: components["schemas"]["RefusedTopic"][];
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        SubscriptionUpdatedEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "subscription.updated";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["SubscriptionUpdatedData"];
+        };
+        ConnectionHeartbeatData: {
+            /**
+             * Format: int32
+             * @description Until the token of the last accepted authenticate expires.
+             */
+            expiresInSeconds: number;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        ConnectionHeartbeatEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "connection.heartbeat";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["ConnectionHeartbeatData"];
+        };
+        /** @description Sent just before the server closes the socket, when it can still send. */
+        ConnectionErrorData: {
+            /** @description bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string. */
+            code: string;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        ConnectionErrorEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "connection.error";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["ConnectionErrorData"];
+        };
+        /** @description A branch changed or was archived. Ids and version only: load the branch over REST. Topic branch:{branchId}. */
+        BranchUpdatedData: {
+            branchId: components["schemas"]["EntityId"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        BranchUpdatedEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "branch.updated";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["BranchUpdatedData"];
+        };
         /**
          * @description Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.
          * @enum {string}
@@ -978,7 +1118,7 @@ export interface components {
         /** @description Only in a login request. Only the maximum length is checked, so that a short password is a wrong password that counts toward the limits, not a different answer. */
         LoginPassword: string;
         /** @description Every event of this contract version. Narrow it by type. */
-        KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"];
+        KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"] | components["schemas"]["ConnectionAuthenticatedEvent"] | components["schemas"]["SubscriptionUpdatedEvent"] | components["schemas"]["ConnectionHeartbeatEvent"] | components["schemas"]["ConnectionErrorEvent"] | components["schemas"]["BranchUpdatedEvent"];
     };
     responses: {
         /** @description Any error (RFC 9457). */
@@ -1138,6 +1278,21 @@ export type SessionUpdatedData = components['schemas']['SessionUpdatedData'];
 export type SessionUpdatedEvent = components['schemas']['SessionUpdatedEvent'];
 export type OperatorSessionRevokedData = components['schemas']['OperatorSessionRevokedData'];
 export type OperatorSessionRevokedEvent = components['schemas']['OperatorSessionRevokedEvent'];
+export type Topic = components['schemas']['Topic'];
+export type AuthenticateRequest = components['schemas']['AuthenticateRequest'];
+export type SubscribeRequest = components['schemas']['SubscribeRequest'];
+export type HeartbeatRequest = components['schemas']['HeartbeatRequest'];
+export type ConnectionAuthenticatedData = components['schemas']['ConnectionAuthenticatedData'];
+export type ConnectionAuthenticatedEvent = components['schemas']['ConnectionAuthenticatedEvent'];
+export type RefusedTopic = components['schemas']['RefusedTopic'];
+export type SubscriptionUpdatedData = components['schemas']['SubscriptionUpdatedData'];
+export type SubscriptionUpdatedEvent = components['schemas']['SubscriptionUpdatedEvent'];
+export type ConnectionHeartbeatData = components['schemas']['ConnectionHeartbeatData'];
+export type ConnectionHeartbeatEvent = components['schemas']['ConnectionHeartbeatEvent'];
+export type ConnectionErrorData = components['schemas']['ConnectionErrorData'];
+export type ConnectionErrorEvent = components['schemas']['ConnectionErrorEvent'];
+export type BranchUpdatedData = components['schemas']['BranchUpdatedData'];
+export type BranchUpdatedEvent = components['schemas']['BranchUpdatedEvent'];
 export type PermissionKey = components['schemas']['PermissionKey'];
 export type PermissionName = components['schemas']['PermissionName'];
 export type Username = components['schemas']['Username'];

@@ -7,11 +7,21 @@ public static class EventTypes
 {
     public const string SessionUpdated = "session.updated";
     public const string OperatorSessionRevoked = "operator_session.revoked";
+    public const string ConnectionAuthenticated = "connection.authenticated";
+    public const string SubscriptionUpdated = "subscription.updated";
+    public const string ConnectionHeartbeat = "connection.heartbeat";
+    public const string ConnectionError = "connection.error";
+    public const string BranchUpdated = "branch.updated";
 
     public static readonly System.Collections.Generic.IReadOnlySet<string> All =
         new System.Collections.Generic.HashSet<string>
         {
             SessionUpdated,
             OperatorSessionRevoked,
+            ConnectionAuthenticated,
+            SubscriptionUpdated,
+            ConnectionHeartbeat,
+            ConnectionError,
+            BranchUpdated,
         };
 }

@@ -1,0 +1,15 @@
+{
+  "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4c02",
+  "type": "subscription.updated",
+  "v": 1,
+  "occurredAt": "2026-12-24T06:00:00Z",
+  "data": {
+    "topics": [],
+    "refused": [
+      {
+        "topic": "branch:0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4c01",
+        "code": "topic_unavailable"
+      }
+    ]
+  }
+}
