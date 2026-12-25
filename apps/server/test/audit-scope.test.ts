@@ -24,7 +24,7 @@ beforeAll(async () => {
   api = await startTestApi([ScopeModule]);
 });
 afterAll(async () => {
-  await api.app.close();
+  await api.close();
 });
 
 describe('CallerAuditScope', () => {

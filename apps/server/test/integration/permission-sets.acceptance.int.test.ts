@@ -41,6 +41,7 @@ const ALL_KEYS = [...PERMISSION_KEYS] as string[];
 
 let sandbox: Sandbox;
 let app: INestApplication;
+let internalApp: INestApplication;
 let base: string;
 let ownerSetId: string;
 let counter = 0;
@@ -69,6 +70,7 @@ beforeAll(async () => {
       DATABASE_URL: sandbox.appUrl(),
       NODE_ENV: 'test',
       API_PORT: String(port),
+      INTERNAL_PORT: String(await freePort()),
       LOG_LEVEL: 'silent',
       TRUST_PROXY: 'false',
       AUTH_JWT_SIGNING_KEY: 'Zk3vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMa',
@@ -84,6 +86,7 @@ beforeAll(async () => {
   });
   if (!running) throw new Error(`the API did not start: ${errors.join('')}`);
   app = running.app;
+  internalApp = running.internalApp;
   base = `http://127.0.0.1:${running.port}/api/v1`;
 
   await q("INSERT INTO organization (id, name) VALUES (uuidv7(), 'Pixel Arena')");
@@ -109,6 +112,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await app?.close();
+  await internalApp?.close();
   await sandbox?.destroy();
 });
 

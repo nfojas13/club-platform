@@ -11,7 +11,7 @@ import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { writeProblem } from '../common/errors/problem.filter.js';
 import { problemFor } from '../common/errors/problem.js';
-import { ApiModule, WorkerModule } from '../app.module.js';
+import { ApiModule, InternalModule, WorkerModule } from '../app.module.js';
 import type { AccessControlModuleOptions } from '../auth/permissions/index.js';
 import { ConfigError, loadConfig, type AppConfig } from '../common/config/config.js';
 import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
@@ -54,6 +54,9 @@ export interface RunningApi {
   readonly config: AppConfig;
   /** The port the server is actually bound to. */
   readonly port: number;
+  /** The internal listener: health and metrics. */
+  readonly internalApp: INestApplication;
+  readonly internalPort: number;
 }
 
 export interface RunningWorker {
@@ -75,6 +78,30 @@ export async function createApiApp(
       abortOnError: false,
     },
   );
+  await prepare(app, logger);
+  return app;
+}
+
+/**
+ * Builds the application of the internal listener (health and metrics) without listening.
+ * `health` is the public application's HealthService. Tests use this directly.
+ */
+export async function createInternalApp(
+  config: AppConfig,
+  logger: Logger,
+  health: HealthService,
+): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(
+    InternalModule.register({ config, logger }, health),
+    // Every route is a GET: no request body is read.
+    { logger: new NestLogger(logger), abortOnError: false, bodyParser: false },
+  );
+  await prepare(app, logger);
+  return app;
+}
+
+/** What both listeners share: request ID, path prefix, problem format for unknown routes. */
+async function prepare(app: NestExpressApplication, logger: Logger): Promise<void> {
   app.disable('x-powered-by');
   // Before everything else, so that even a malformed body and an unknown route have a request ID.
   app.use(requestIdMiddleware(logger));
@@ -84,7 +111,23 @@ export async function createApiApp(
   app.use((_req: Request, res: Response) => {
     writeProblem(res, problemFor(404));
   });
-  return app;
+}
+
+/** Listens and returns the bound port. A failure names the setting to change. */
+async function listenOn(
+  app: NestExpressApplication,
+  port: number,
+  host: string,
+  setting: string,
+): Promise<number> {
+  try {
+    await app.listen(port, host);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? 'unknown error';
+    throw new Error(`Cannot listen on ${host}:${port} (${code}); check ${setting}`, { cause: err });
+  }
+  const bound = app.getHttpServer().address();
+  return typeof bound === 'object' && bound !== null ? bound.port : port;
 }
 
 /** A database that is not ready ends the process like a configuration error does: fixed text, exit 1. */
@@ -162,8 +205,23 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
     return refuseStart(err, deps);
   }
   const health = app.get(HealthService);
+  let internalApp: NestExpressApplication;
+  try {
+    internalApp = await createInternalApp(config, logger, health);
+  } catch (err) {
+    await app.close();
+    throw err;
+  }
+  // The internal listener closes last, so that readiness answers (not ready) until the end.
+  const close = async (): Promise<void> => {
+    try {
+      await app.close();
+    } finally {
+      await internalApp.close();
+    }
+  };
   installShutdown({
-    close: () => app.close(),
+    close,
     beforeClose: () => {
       health.beginDrain();
     },
@@ -172,11 +230,23 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
     logger,
     proc: deps.proc,
   });
-  await app.listen(config.port, config.host);
-  const bound = app.getHttpServer().address();
-  const port = typeof bound === 'object' && bound !== null ? bound.port : config.port;
+  let internalPort: number;
+  let port: number;
+  try {
+    internalPort = await listenOn(
+      internalApp,
+      config.internalPort,
+      config.internalHost,
+      'INTERNAL_PORT and INTERNAL_HOST',
+    );
+    port = await listenOn(app, config.port, config.host, 'API_PORT and HOST');
+  } catch (err) {
+    await close();
+    throw err;
+  }
+  logger.info({ host: config.internalHost, port: internalPort }, 'internal listener listening');
   logger.info({ host: config.host, port, nodeEnv: config.nodeEnv }, 'api listening');
-  return { app, config, port };
+  return { app, config, port, internalApp, internalPort };
 }
 
 /** Entry point of the worker process: the same modules and configuration, without HTTP. */

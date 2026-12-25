@@ -5,7 +5,8 @@ import type { INestApplication, Type } from '@nestjs/common';
 import { loadConfig, type AppConfig } from '../src/common/config/config.js';
 import { createLogger, type Logger } from '../src/common/logging/logger.js';
 import { NoPrincipalSource } from '../src/auth/permissions/index.js';
-import { createApiApp } from '../src/bootstrap/run.js';
+import { HealthService } from '../src/modules/health/index.js';
+import { createApiApp, createInternalApp } from '../src/bootstrap/run.js';
 import { op, pub, PROBE_CONTRACT } from './access-probe.module.js';
 
 /** A fake secret. Any test that can print configuration checks that this never appears. */
@@ -66,7 +67,11 @@ export async function freePort(): Promise<number> {
 export interface TestApi {
   readonly app: INestApplication;
   readonly base: string;
+  /** The internal listener, where health is served (ADR 0017). */
+  readonly internalApp: INestApplication;
+  readonly internalBase: string;
   readonly capture: LogCapture;
+  readonly close: () => Promise<void>;
 }
 
 /** Starts the real API on a free port of 127.0.0.1, with extra test-only modules if given. */
@@ -88,7 +93,19 @@ export async function startTestApi(extraModules: readonly Type[] = []): Promise<
   });
   await app.listen(0, '127.0.0.1');
   const { port } = addressOf(app);
-  return { app, base: `http://127.0.0.1:${port}`, capture };
+  const internalApp = await createInternalApp(config, logger, app.get(HealthService));
+  await internalApp.listen(0, '127.0.0.1');
+  return {
+    app,
+    base: `http://127.0.0.1:${port}`,
+    internalApp,
+    internalBase: `http://127.0.0.1:${addressOf(internalApp).port}`,
+    capture,
+    close: async () => {
+      await app.close();
+      await internalApp.close();
+    },
+  };
 }
 
 export function addressOf(app: INestApplication): { address: string; port: number } {

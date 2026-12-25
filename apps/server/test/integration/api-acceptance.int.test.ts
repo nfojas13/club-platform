@@ -1,0 +1,882 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { MANAGER_SOCKET_PATH, PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addressOf } from '../helpers.js';
+import { SocketClient } from '../socket-client.js';
+import { contractOperations, createWorld, type Operation, type World } from './access-matrix.js';
+import { ApiHarness, PASSWORD, type ApiReply, type SignedIn } from './api-harness.js';
+import { rowsOf } from './sandbox.js';
+
+/**
+ * P1-33 API acceptance tests, written from the plan, the contract and the ADRs.
+ *
+ * Every operation of the contract has a successful call here (valid body, effect verified) by an
+ * operator who holds only the key the contract asks for. A new operation without one fails
+ * `every operation has a successful call`. The denied side of every operation that needs a sign-in
+ * is in access-matrix.int.test.ts; public operations have theirs in DENIED below.
+ */
+
+const ORIGIN = 'https://manager.example.com';
+const WEB = { origin: ORIGIN, 'x-requested-with': 'club-web' };
+const NEW_PASSWORD = 'a brand new passphrase 2026';
+const TEMPORARY = 'temporary passphrase 4821';
+const COOKIE = '__Secure-club_refresh';
+
+// ---------------------------------------------------------------------------- the contract
+
+interface ContractOp {
+  readonly operationId: string;
+  readonly responses: Record<string, { content?: Record<string, { schema: { $ref?: string } }> }>;
+  readonly 'x-audit-action'?: string;
+  readonly 'x-internal-only'?: boolean;
+}
+
+const document = JSON.parse(
+  readFileSync(createRequire(import.meta.url).resolve('@club/contracts/openapi.json'), 'utf8'),
+) as { paths: Record<string, Record<string, ContractOp>> };
+
+const ajv = new Ajv2020({ strict: true, allowUnionTypes: true });
+addFormats.default(ajv);
+ajv.addVocabulary(Object.keys(document));
+ajv.addSchema(document, 'api');
+
+const operations = contractOperations();
+const raw = new Map(
+  Object.values(document.paths)
+    .flatMap((item) => Object.values(item))
+    .filter((op) => op.operationId !== undefined)
+    .map((op) => [op.operationId, op]),
+);
+const internalOnly = operations.filter((op) => raw.get(op.operationId)?.['x-internal-only']);
+
+// ---------------------------------------------------------------------------- set-up
+
+let world: World;
+let harness: ApiHarness;
+
+beforeAll(async () => {
+  harness = await ApiHarness.start({ authEnv: { AUTH_ALLOWED_ORIGINS: ORIGIN } });
+  world = await createWorld(harness);
+});
+
+afterAll(async () => {
+  await harness?.close();
+});
+
+const holding = (...permissions: PermissionKey[]): Promise<SignedIn> =>
+  harness.signedInOperator({ assignments: [{ permissions }] });
+
+const holdingAt = (branchId: string, ...permissions: PermissionKey[]): Promise<SignedIn> =>
+  harness.signedInOperator({ assignments: [{ permissions, branchId }] });
+
+/** An operator with the built-in Owner set, which the migrations create. */
+async function anOwner(): Promise<SignedIn> {
+  const operator = await harness.createOperator();
+  await harness.query(
+    `INSERT INTO operator_assignments (id, operator_id, permission_set_id)
+     SELECT uuidv7(), $1, id FROM permission_sets WHERE system_key = 'owner'`,
+    [operator.id],
+  );
+  return harness.signIn(operator);
+}
+
+const one = async (text: string, values: unknown[]): Promise<Record<string, unknown>> => {
+  const rows = await harness.query(text, values);
+  expect(rows).toHaveLength(1);
+  return rows[0] as Record<string, unknown>;
+};
+
+const operatorRow = (id: string) => one('SELECT * FROM operators WHERE id = $1', [id]);
+
+const liveSessions = async (operatorId: string): Promise<number> =>
+  (
+    await harness.query(
+      'SELECT 1 FROM operator_sessions WHERE operator_id = $1 AND revoked_at IS NULL',
+      [operatorId],
+    )
+  ).length;
+
+const auditCount = async (action: string): Promise<number> =>
+  (await harness.query('SELECT 1 FROM audit_log WHERE action = $1', [action])).length;
+
+const loginStatus = async (username: string, password: string): Promise<number> =>
+  (await harness.request('POST', '/auth/login', { body: { username, password } })).status;
+
+/** The refresh cookie of a reply, as a `cookie` header. */
+function cookieOf(reply: ApiReply): string {
+  const found = reply.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE}=`));
+  expect(found).toBeDefined();
+  return (found as string).split(';')[0] as string;
+}
+
+async function loginWith(path: string, username: string): Promise<ApiReply> {
+  const reply = await harness.request('POST', path, {
+    body: { username, password: PASSWORD },
+  });
+  expect(reply.status).toBe(200);
+  return reply;
+}
+
+const phoneOperator = () =>
+  harness.createOperator({ assignments: [{ permissions: ['mobile.use'] }] });
+
+type Item = Record<string, unknown>;
+const itemsOf = (reply: ApiReply): Item[] => reply.json?.items as Item[];
+const idsOf = (reply: ApiReply): unknown[] => itemsOf(reply).map((i) => i.id);
+
+/** Every item of a list, following the cursor from its first page. */
+async function allItems(path: string, as: SignedIn, first: ApiReply): Promise<Item[]> {
+  const items = itemsOf(first);
+  let next = (first.json?.page as { nextCursor?: string }).nextCursor;
+  while (next !== undefined) {
+    const page = await harness.request('GET', `${path}?cursor=${encodeURIComponent(next)}`, {
+      token: as.token,
+    });
+    expect(page.status).toBe(200);
+    items.push(...itemsOf(page));
+    next = (page.json?.page as { nextCursor?: string }).nextCursor;
+  }
+  return items;
+}
+
+// ---------------------------------------------------------------------------- allowed
+
+interface Call {
+  readonly as?: SignedIn;
+  readonly params?: Record<string, string>;
+  readonly query?: string;
+  readonly body?: unknown;
+  readonly headers?: Record<string, string>;
+  readonly listener?: 'internal';
+  /** Checks the effect. The status, body schema and audit row are checked for every call. */
+  readonly verify: (reply: ApiReply) => Promise<void> | void;
+}
+
+/** Contract: internal answers are not to be cached either. */
+function expectNoStore(reply: ApiReply): void {
+  expect(reply.headers.get('cache-control')).toBe('no-store');
+  expect(reply.headers.get('pragma')).toBe('no-cache');
+}
+
+const health = (): Call => ({
+  listener: 'internal',
+  verify: (reply) => {
+    expect(reply.json).toEqual({ status: 'ok' });
+    expectNoStore(reply);
+  },
+});
+
+async function login(path: string, mobile: boolean): Promise<Call> {
+  const operator = mobile ? await phoneOperator() : await harness.createOperator();
+  return {
+    body: { username: operator.username, password: PASSWORD },
+    verify: async (reply) => {
+      expect(await liveSessions(operator.id)).toBe(1);
+      const me = await harness.request('GET', '/auth/me', {
+        token: reply.json?.accessToken as string,
+      });
+      expect(me.status).toBe(200);
+      if (mobile) expect(reply.json?.refreshToken).toBeTypeOf('string');
+      else expect(cookieOf(reply)).not.toBe(`${COOKIE}=`);
+    },
+  };
+}
+
+/** Disable and enable: an operator without permissions, so the caller is not outranked. */
+async function statusChange(from: 'active' | 'disabled'): Promise<Call> {
+  const target = await harness.createOperator();
+  if (from === 'disabled') {
+    await harness.query(`UPDATE operators SET status = 'disabled' WHERE id = $1`, [target.id]);
+  }
+  const to = from === 'active' ? 'disabled' : 'active';
+  return {
+    as: await holding('operators.manage'),
+    params: { operatorId: target.id },
+    body: { version: (await operatorRow(target.id)).version, reason: 'acceptance' },
+    verify: async () => {
+      expect((await operatorRow(target.id)).status).toBe(to);
+    },
+  };
+}
+
+const ALLOWED: Record<string, () => Promise<Call>> = {
+  getHealthLive: () => Promise.resolve(health()),
+  getHealthReady: () => Promise.resolve(health()),
+  getMetrics: async () => {
+    const operator = await harness.signedInOperator();
+    return {
+      listener: 'internal',
+      verify: (reply) => {
+        expectNoStore(reply);
+        expect(reply.headers.get('content-type')).toMatch(/^text\/plain/);
+        // Prometheus text: comments, or a name, optional labels and a number.
+        for (const line of reply.text.trimEnd().split('\n')) {
+          expect(line).toMatch(/^(# (HELP|TYPE) .+|[a-zA-Z_:][\w:]*(\{.*\})? [-+\w.]+)$/);
+        }
+        // Contract: never personal data or tokens.
+        expect(reply.text).not.toContain(operator.username);
+        expect(reply.text).not.toContain(operator.token);
+      },
+    };
+  },
+
+  loginOperator: () => login('/auth/login', false),
+  loginOperatorMobile: () => login('/auth/mobile/login', true),
+
+  refreshOperatorSession: async () => {
+    const operator = await harness.createOperator();
+    const old = cookieOf(await loginWith('/auth/login', operator.username));
+    return {
+      headers: { ...WEB, cookie: old },
+      verify: async (reply) => {
+        expect(cookieOf(reply)).not.toBe(old);
+        const me = await harness.request('GET', '/auth/me', {
+          token: reply.json?.accessToken as string,
+        });
+        expect(me.status).toBe(200);
+      },
+    };
+  },
+
+  refreshOperatorSessionMobile: async () => {
+    const operator = await phoneOperator();
+    const first = await loginWith('/auth/mobile/login', operator.username);
+    const old = first.json?.refreshToken as string;
+    return {
+      body: { refreshToken: old },
+      verify: (reply) => {
+        expect(reply.json?.refreshToken).toBeTypeOf('string');
+        expect(reply.json?.refreshToken).not.toBe(old);
+      },
+    };
+  },
+
+  logoutOperator: async () => {
+    const as = await harness.signedInOperator();
+    return {
+      as,
+      verify: async () => {
+        expect(await liveSessions(as.id)).toBe(0);
+        expect((await harness.request('GET', '/auth/me', { token: as.token })).status).toBe(401);
+      },
+    };
+  },
+
+  getCurrentOperator: async () => {
+    const as = await harness.signedInOperator();
+    return {
+      as,
+      verify: (reply) => {
+        expect(reply.text).toContain(as.id);
+        expect(reply.text).toContain(as.username);
+      },
+    };
+  },
+
+  changeOwnPassword: async () => {
+    const as = await harness.signedInOperator();
+    return {
+      as,
+      body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      verify: async () => {
+        expect(await loginStatus(as.username, PASSWORD)).toBe(401);
+        expect(await loginStatus(as.username, NEW_PASSWORD)).toBe(200);
+      },
+    };
+  },
+
+  listOwnSessions: async () => {
+    const as = await harness.signedInOperator();
+    await harness.signIn(as);
+    return {
+      as,
+      verify: (reply) => {
+        expect(itemsOf(reply)).toHaveLength(2);
+        expect(itemsOf(reply).filter((s) => s.current)).toHaveLength(1);
+      },
+    };
+  },
+
+  revokeOwnSession: async () => {
+    const as = await harness.signedInOperator();
+    const second = await harness.signIn(as);
+    const list = await harness.request('GET', '/auth/sessions', { token: as.token });
+    const other = itemsOf(list).find((s) => !s.current);
+    return {
+      as,
+      params: { sessionId: other?.id as string },
+      verify: async () => {
+        expect((await harness.request('GET', '/auth/me', { token: second.token })).status).toBe(
+          401,
+        );
+        expect((await harness.request('GET', '/auth/me', { token: as.token })).status).toBe(200);
+      },
+    };
+  },
+
+  listOperators: async () => {
+    const target = await harness.createOperator();
+    return {
+      as: await holding('operators.view'),
+      query: `?q=${target.username}`,
+      verify: (reply) => expect(idsOf(reply)).toContain(target.id),
+    };
+  },
+
+  createOperator: async () => {
+    const username = `new-${randomUUID().slice(0, 8)}`;
+    return {
+      as: await holding('operators.manage'),
+      body: { username, displayName: 'New Operator', temporaryPassword: TEMPORARY },
+      verify: async (reply) => {
+        const row = await operatorRow(reply.json?.id as string);
+        expect(row).toMatchObject({ username, must_change_password: true, status: 'active' });
+        expect(await loginStatus(username, TEMPORARY)).toBe(200);
+      },
+    };
+  },
+
+  getOperator: async () => {
+    const target = await harness.createOperator();
+    return {
+      as: await holding('operators.view'),
+      params: { operatorId: target.id },
+      verify: (reply) =>
+        expect(reply.json).toMatchObject({ id: target.id, username: target.username }),
+    };
+  },
+
+  updateOperator: async () => {
+    const target = await harness.createOperator();
+    return {
+      as: await holding('operators.manage'),
+      params: { operatorId: target.id },
+      body: { version: (await operatorRow(target.id)).version, displayName: 'Renamed Person' },
+      verify: async () => {
+        expect((await operatorRow(target.id)).display_name).toBe('Renamed Person');
+      },
+    };
+  },
+
+  resetOperatorPassword: async () => {
+    const target = await harness.createOperator();
+    await harness.signIn(target);
+    return {
+      as: await holding('operators.manage'),
+      params: { operatorId: target.id },
+      body: { version: (await operatorRow(target.id)).version, temporaryPassword: TEMPORARY },
+      verify: async () => {
+        expect(await liveSessions(target.id)).toBe(0);
+        expect(await loginStatus(target.username, PASSWORD)).toBe(401);
+        expect(await loginStatus(target.username, TEMPORARY)).toBe(200);
+      },
+    };
+  },
+
+  disableOperator: () => statusChange('active'),
+  enableOperator: () => statusChange('disabled'),
+
+  unlockOperatorLogin: async () => {
+    const target = await harness.createOperator();
+    let status = 0;
+    for (let i = 0; i < 30 && status !== 429; i++) {
+      status = await loginStatus(target.username, 'not the password at all');
+    }
+    expect(status).toBe(429);
+    return {
+      // The exception to "only the key": the contract also asks for an owner (403 owner_required).
+      as: await anOwner(),
+      params: { operatorId: target.id },
+      body: { reason: 'locked out at the counter' },
+      verify: async () => {
+        expect(await loginStatus(target.username, PASSWORD)).toBe(200);
+      },
+    };
+  },
+
+  listOperatorSessions: async () => {
+    const target = await harness.signedInOperator();
+    return {
+      as: await holding('operators.manage'),
+      params: { operatorId: target.id },
+      verify: (reply) => expect(itemsOf(reply)).toHaveLength(1),
+    };
+  },
+
+  revokeOperatorSessions: async () => {
+    const target = await harness.signedInOperator();
+    return {
+      as: await holding('operators.manage'),
+      params: { operatorId: target.id },
+      verify: async () => {
+        expect(await liveSessions(target.id)).toBe(0);
+        expect((await harness.request('GET', '/auth/me', { token: target.token })).status).toBe(
+          401,
+        );
+      },
+    };
+  },
+
+  replaceOperatorAssignments: async () => {
+    const target = await harness.createOperator();
+    const set = await harness.createPermissionSet(['operators.manage']);
+    return {
+      as: await holding('operators.manage'),
+      params: { operatorId: target.id },
+      body: {
+        version: (await operatorRow(target.id)).version,
+        assignments: [{ permissionSetId: set }],
+      },
+      verify: async () => {
+        const row = await one(
+          'SELECT permission_set_id, branch_id FROM operator_assignments WHERE operator_id = $1',
+          [target.id],
+        );
+        expect(row).toEqual({ permission_set_id: set, branch_id: null });
+      },
+    };
+  },
+
+  listPermissions: async () => {
+    const as = await holding('operators.view');
+    return {
+      as,
+      verify: async (reply) => {
+        const text = JSON.stringify(await allItems('/permissions', as, reply));
+        for (const key of PERMISSION_KEYS) expect(text).toContain(`"${key}"`);
+      },
+    };
+  },
+
+  listPermissionSets: async () => {
+    const set = await harness.createPermissionSet(['hosts.view']);
+    const as = await holding('operators.view');
+    return {
+      as,
+      verify: async (reply) => {
+        const items = await allItems('/permission-sets', as, reply);
+        expect(items.find((i) => i.id === set)?.permissions).toEqual(['hosts.view']);
+      },
+    };
+  },
+
+  createPermissionSet: async () => {
+    const name = `Set ${randomUUID().slice(0, 8)}`;
+    return {
+      as: await holding('permission_sets.manage'),
+      body: { name, permissions: ['permission_sets.manage'] },
+      verify: async (reply) => {
+        const rows = await harness.query(
+          `SELECT s.name, i.permission_key FROM permission_sets s
+           JOIN permission_set_items i ON i.permission_set_id = s.id WHERE s.id = $1`,
+          [reply.json?.id],
+        );
+        expect(rows).toEqual([{ name, permission_key: 'permission_sets.manage' }]);
+      },
+    };
+  },
+
+  updatePermissionSet: async () => {
+    const set = await harness.createPermissionSet([]);
+    const name = `Renamed ${randomUUID().slice(0, 8)}`;
+    return {
+      as: await holding('permission_sets.manage'),
+      params: { permissionSetId: set },
+      body: { version: 1, name },
+      verify: async () => {
+        const row = await one('SELECT name FROM permission_sets WHERE id = $1', [set]);
+        expect(row.name).toBe(name);
+      },
+    };
+  },
+
+  deletePermissionSet: async () => {
+    const set = await harness.createPermissionSet([]);
+    return {
+      as: await holding('permission_sets.manage'),
+      params: { permissionSetId: set },
+      query: '?version=1',
+      verify: async () => {
+        expect(await harness.query('SELECT 1 FROM permission_sets WHERE id = $1', [set])).toEqual(
+          [],
+        );
+      },
+    };
+  },
+
+  getOrganization: async () => ({
+    as: await holding('organization.view'),
+    verify: async (reply) => {
+      const [row] = await harness.query('SELECT id, name, currency FROM organization');
+      expect(reply.json).toMatchObject(row as Record<string, unknown>);
+    },
+  }),
+
+  updateOrganization: async () => {
+    const [row] = await harness.query('SELECT version FROM organization');
+    return {
+      as: await holding('organization.manage'),
+      body: { version: row?.version, name: 'Renamed Club', timeZone: 'Europe/London' },
+      verify: async () => {
+        const [after] = await harness.query('SELECT name, time_zone FROM organization');
+        expect(after).toEqual({ name: 'Renamed Club', time_zone: 'Europe/London' });
+      },
+    };
+  },
+
+  listBranches: async () => ({
+    as: await holdingAt(world.own, 'branches.view'),
+    verify: (reply) => expect(idsOf(reply)).toEqual([world.own]),
+  }),
+
+  createBranch: async () => {
+    const code = `N${randomUUID().slice(0, 6).toUpperCase()}`;
+    return {
+      as: await holding('branches.manage'),
+      body: { code, name: 'New Branch' },
+      verify: async (reply) => {
+        const row = await one('SELECT code, name, status FROM branches WHERE id = $1', [
+          reply.json?.id,
+        ]);
+        expect(row).toEqual({ code, name: 'New Branch', status: 'active' });
+      },
+    };
+  },
+
+  getBranch: async () => ({
+    as: await holdingAt(world.own, 'branches.view'),
+    params: { branchId: world.own },
+    verify: (reply) => expect(reply.json?.id).toBe(world.own),
+  }),
+
+  updateBranch: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'branches.manage'),
+      params: { branchId: branch },
+      body: { version: 1, name: 'Renamed Branch' },
+      verify: async () => {
+        const row = await one('SELECT name FROM branches WHERE id = $1', [branch]);
+        expect(row.name).toBe('Renamed Branch');
+      },
+    };
+  },
+
+  archiveBranch: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holding('branches.manage'),
+      params: { branchId: branch },
+      body: { version: 1, reason: 'closed' },
+      verify: async () => {
+        const row = await one('SELECT status FROM branches WHERE id = $1', [branch]);
+        expect(row.status).toBe('archived');
+      },
+    };
+  },
+
+  listAuditLog: async () => ({
+    as: await holdingAt(world.own, 'audit.view'),
+    query: `?branchId=${world.own}`,
+    verify: (reply) => {
+      expect(itemsOf(reply).length).toBeGreaterThan(0);
+      for (const item of itemsOf(reply)) expect(item.branchId).toBe(world.own);
+    },
+  }),
+};
+
+function send(op: Operation, call: Omit<Call, 'verify'>): Promise<ApiReply> {
+  const path = op.path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = call.params?.[name];
+    if (value === undefined) throw new Error(`no value for {${name}}`);
+    return value;
+  });
+  return harness.request(op.method, `${path}${call.query ?? ''}`, {
+    ...(call.as === undefined ? {} : { token: call.as.token }),
+    ...(call.body === undefined ? {} : { body: call.body }),
+    ...(call.headers === undefined ? {} : { headers: call.headers }),
+    ...(call.listener === undefined ? {} : { listener: call.listener }),
+  });
+}
+
+/** The status and body the contract documents for success. */
+function expectContractSuccess(op: ContractOp, reply: ApiReply): void {
+  const statuses = Object.keys(op.responses).filter((s) => s.startsWith('2'));
+  expect(statuses, reply.text).toContain(String(reply.status));
+  const content = op.responses[String(reply.status)]?.content;
+  if (content === undefined) {
+    expect(reply.text).toBe('');
+    return;
+  }
+  const ref = content['application/json']?.schema.$ref;
+  if (ref === undefined) return;
+  const validate = ajv.getSchema(`api${ref}`);
+  expect(validate?.(reply.json), ajv.errorsText(validate?.errors)).toBe(true);
+}
+
+describe('every Phase 1 operation has a successful call', () => {
+  it('every operation has a successful call, and no entry is left over', () => {
+    expect(Object.keys(ALLOWED).sort()).toEqual(operations.map((op) => op.operationId).sort());
+  });
+
+  it.each(operations)('$operationId: allowed, and its effect is real', async (op) => {
+    const prepare = ALLOWED[op.operationId];
+    if (prepare === undefined) throw new Error(`no successful call for ${op.operationId}`);
+    const contract = raw.get(op.operationId) as ContractOp;
+    const action = contract['x-audit-action'];
+    const call = await prepare();
+    const entries = () =>
+      harness.query('SELECT id, actor_id FROM audit_log WHERE action = $1', [action]);
+    const before = new Set(action === undefined ? [] : (await entries()).map((e) => e.id));
+    const reply = await send(op, call);
+    expectContractSuccess(contract, reply);
+    // rule-10: who did it is recorded, under the name the contract gives the action.
+    if (action !== undefined) {
+      const added = (await entries()).filter((e) => !before.has(e.id));
+      expect(added).toHaveLength(1);
+      if (call.as !== undefined) expect(added[0]?.actor_id).toBe(call.as.id);
+    }
+    await call.verify(reply);
+  });
+});
+
+// ---------------------------------------------------------------------------- denied, public
+
+/** A refused call for each public operation that is reachable from outside. */
+const DENIED: Record<string, { call: Omit<Call, 'verify'>; status: number; code: string }> = {
+  loginOperator: {
+    call: { body: { username: 'nobody', password: PASSWORD } },
+    status: 401,
+    code: 'invalid_credentials',
+  },
+  loginOperatorMobile: {
+    call: { body: { username: 'nobody', password: PASSWORD } },
+    status: 401,
+    code: 'invalid_credentials',
+  },
+  refreshOperatorSession: {
+    call: { headers: { ...WEB, cookie: `${COOKIE}=${'x'.repeat(43)}` } },
+    status: 401,
+    code: 'refresh_token_invalid',
+  },
+  refreshOperatorSessionMobile: {
+    call: { body: { refreshToken: 'x'.repeat(43) } },
+    status: 401,
+    code: 'refresh_token_invalid',
+  },
+};
+
+describe('every Phase 1 operation has a denied case', () => {
+  // A non-public operation gets its denied cases from the matrix, which checks its own coverage.
+  it('every public operation is refused here or is internal only', () => {
+    const open = operations.filter((op) => op.isPublic && !internalOnly.includes(op));
+    expect(Object.keys(DENIED).sort()).toEqual(open.map((op) => op.operationId).sort());
+  });
+
+  it.each(Object.keys(DENIED))('%s: a wrong credential is refused', async (id) => {
+    const { call, status, code } = DENIED[id] as (typeof DENIED)[string];
+    const reply = await send(operations.find((op) => op.operationId === id) as Operation, call);
+    expect({ status: reply.status, code: reply.json?.code }).toEqual({ status, code });
+  });
+
+  // Contract (x-internal-only) and ADR 0017: a separate internal listener serves these, and the
+  // public listener answers 404.
+  it.each(internalOnly)('$operationId: the public listener answers 404', async (op) => {
+    expect((await send(op, {})).status).toBe(404);
+  });
+
+  // ADR 0017: the internal listener has no sign-in, so nothing else may be reachable on it.
+  it('the internal listener serves no other operation of the contract', async () => {
+    const as = await holding(...PERMISSION_KEYS);
+    for (const op of operations.filter((o) => !internalOnly.includes(o))) {
+      const path = op.path.replace(/\{\w+\}/g, () => randomUUID());
+      const reply = await harness.request(op.method, path, {
+        token: as.token,
+        listener: 'internal',
+        headers: WEB,
+        ...(op.method === 'GET' ? {} : { body: {} }),
+      });
+      expect(reply.status, op.operationId).toBe(404);
+    }
+  });
+
+  it('the internal listener serves no WebSocket', async () => {
+    const publicPort = addressOf(harness.app).port;
+    const internalPort = addressOf(harness.internalApp).port;
+    // Control: the same upgrade opens on the public listener.
+    expect(await SocketClient.refusal(publicPort, MANAGER_SOCKET_PATH)).toBe('opened');
+    expect(await SocketClient.refusal(internalPort, MANAGER_SOCKET_PATH)).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------- named rules
+
+describe('rule-10 audit records cannot be changed', () => {
+  it('rule-10 audit records cannot be changed', async () => {
+    const as = await holding(...PERMISSION_KEYS);
+    const created = await harness.request('POST', '/branches', {
+      token: as.token,
+      body: { code: 'AUDIT10', name: 'Audited' },
+    });
+    expect(created.status).toBe(201);
+    const select = 'SELECT * FROM audit_log WHERE entity_id = $1';
+    const before = await harness.query(select, [created.json?.id]);
+    expect(before).toHaveLength(1);
+    const id = before[0]?.id as string;
+
+    // No operation of the contract writes to the audit log, and the obvious routes do not exist.
+    expect(
+      operations.filter((op) => op.path.startsWith('/audit-log') && op.method !== 'GET'),
+    ).toEqual([]);
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      for (const path of ['/audit-log', `/audit-log/${id}`]) {
+        const reply = await harness.request(method, path, { token: as.token, body: {} });
+        expect(reply.status, `${method} ${path}`).toBe(404);
+      }
+    }
+
+    // The role the server runs as cannot, and the trigger stops even a superuser.
+    const changes = [
+      `UPDATE audit_log SET reason = 'rewritten'`,
+      'DELETE FROM audit_log',
+      'TRUNCATE audit_log',
+    ];
+    for (const text of changes) {
+      await expect(
+        harness.sandbox.as(harness.sandbox.appUrl(), (c) => rowsOf(c, text)),
+      ).rejects.toMatchObject({ code: '42501' });
+      await expect(
+        harness.sandbox.as(harness.sandbox.superUrl(), (c) => rowsOf(c, text)),
+      ).rejects.toThrow();
+    }
+    expect(await harness.query(select, [created.json?.id])).toEqual(before);
+  });
+});
+
+describe('rule-11 double submit acts once (operator commands)', () => {
+  interface Command {
+    readonly path: string;
+    readonly body: unknown;
+    readonly action: string;
+    readonly success: number;
+  }
+
+  async function onTarget(
+    command: string,
+    action: string,
+    body: (version: unknown) => unknown,
+    status = 'active',
+  ): Promise<Command> {
+    const target = await harness.createOperator();
+    await harness.query('UPDATE operators SET status = $2 WHERE id = $1', [target.id, status]);
+    return {
+      path: `/operators/${target.id}/${command}`,
+      body: body((await operatorRow(target.id)).version),
+      action,
+      success: 200,
+    };
+  }
+
+  const commands: [string, () => Promise<Command>][] = [
+    [
+      'create operator',
+      () =>
+        Promise.resolve({
+          path: '/operators',
+          body: { username: 'doubletap', displayName: 'Once', temporaryPassword: TEMPORARY },
+          action: 'operator.created',
+          success: 201,
+        }),
+    ],
+    [
+      'reset password',
+      () =>
+        onTarget('reset-password', 'operator.password_reset', (version) => ({
+          version,
+          temporaryPassword: TEMPORARY,
+        })),
+    ],
+    [
+      'disable',
+      () => onTarget('disable', 'operator.disabled', (version) => ({ version, reason: 'tap' })),
+    ],
+    [
+      'enable',
+      () =>
+        onTarget(
+          'enable',
+          'operator.enabled',
+          (version) => ({ version, reason: 'tap' }),
+          'disabled',
+        ),
+    ],
+  ];
+
+  it.each(commands)('rule-11 double submit acts once: %s', async (_name, prepare) => {
+    const as = await holding('operators.manage');
+    const command = await prepare();
+    const before = await auditCount(command.action);
+    const key = randomUUID();
+    const tap = () =>
+      harness.request('POST', command.path, {
+        token: as.token,
+        body: command.body,
+        headers: { 'idempotency-key': key },
+      });
+    const [a, b] = await Promise.all([tap(), tap()]);
+    // One wins. The other gets the same response, or is told to retry (409) while the first runs.
+    const statuses = [a.status, b.status].sort();
+    expect(statuses[0]).toBe(command.success);
+    expect([command.success, 409]).toContain(statuses[1]);
+    const retry = await tap();
+    expect(retry.status).toBe(command.success);
+    expect(retry.text).toBe((a.status === command.success ? a : b).text);
+    expect(await auditCount(command.action)).toBe(before + 1);
+  });
+});
+
+describe('P1-17 the last owner survives two demotions at once', () => {
+  // The loser is refused: already demoted, or it would take the last owner (contract of the PUT).
+  const refusals = [
+    '401 unauthenticated',
+    '403 forbidden',
+    '403 owner_required',
+    '403 target_outranks_caller',
+    '403 cannot_grant_permission',
+    '409 last_owner_required',
+  ];
+
+  it('two owners removing each other at the same moment leave one owner', async () => {
+    // Only the two owners made here: an owner left by an earlier case would hide the race.
+    const ownerSet = "SELECT id FROM permission_sets WHERE system_key = 'owner'";
+    await harness.query(
+      `DELETE FROM operator_assignments WHERE permission_set_id IN (${ownerSet})`,
+    );
+    const owners = () =>
+      harness.query(
+        `SELECT operator_id FROM operator_assignments WHERE permission_set_id IN (${ownerSet})`,
+      );
+
+    let a = await anOwner();
+    let b = await anOwner();
+    for (let round = 0; round < 6; round++) {
+      const demote = async (by: SignedIn, target: SignedIn) =>
+        harness.request('PUT', `/operators/${target.id}/assignments`, {
+          token: by.token,
+          body: { version: (await operatorRow(target.id)).version, assignments: [] },
+        });
+      const replies = await Promise.all([demote(a, b), demote(b, a)]);
+      expect(replies.filter((r) => r.status === 200)).toHaveLength(1);
+      const lost = replies.find((r) => r.status !== 200);
+      expect(refusals, lost?.text).toContain(`${lost?.status} ${String(lost?.json?.code)}`);
+      const left = await owners();
+      expect(left).toHaveLength(1);
+      a = left[0]?.operator_id === a.id ? a : b;
+      b = await anOwner();
+    }
+  });
+});

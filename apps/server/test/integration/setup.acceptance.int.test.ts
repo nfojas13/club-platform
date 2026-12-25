@@ -238,6 +238,7 @@ async function startApi(sandbox: Sandbox): Promise<string> {
     env: {
       ...envFor(sandbox),
       API_PORT: String(await freePort()),
+      INTERNAL_PORT: String(await freePort()),
       LOG_LEVEL: 'silent',
       TRUST_PROXY: 'false',
       AUTH_JWT_SIGNING_KEY: 'Zk3vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMa',
@@ -250,7 +251,7 @@ async function startApi(sandbox: Sandbox): Promise<string> {
     stderr: (text: string) => void errors.push(text),
   });
   if (!running) throw new Error(`the API did not start: ${errors.join('')}`);
-  apps.push(running.app);
+  apps.push(running.app, running.internalApp);
   return `http://127.0.0.1:${running.port}/api/v1`;
 }
 

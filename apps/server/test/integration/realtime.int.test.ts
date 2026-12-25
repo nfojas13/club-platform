@@ -36,6 +36,7 @@ beforeAll(async () => {
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
     API_PORT: String(await freePort()),
+    INTERNAL_PORT: String(await freePort()),
     IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),
     AUTH_JWT_SIGNING_KEY: randomBytes(32).toString('base64'),
     AUTH_IDENTIFIER_HMAC_KEY: randomBytes(32).toString('base64'),
@@ -53,6 +54,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await worker?.app.close();
   await api?.app.close();
+  await api?.internalApp.close();
   await sandbox?.destroy();
 });
 

@@ -31,10 +31,11 @@ beforeAll(async () => {
   api = await startTestApi([SampleModule]);
 });
 afterAll(async () => {
-  await api.app.close();
+  await api.close();
 });
 
 const url = (path: string) => `${api.base}/api/v1${path}`;
+const internal = (path: string) => `${api.internalBase}/api/v1${path}`;
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url(path), {
     method: 'POST',
@@ -57,7 +58,7 @@ async function expectProblem(
 
 describe('health', () => {
   it('GET /api/v1/health/live matches the contract', async () => {
-    const res = await fetch(url('/health/live'));
+    const res = await fetch(internal('/health/live'));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/^application\/json/);
     const body: unknown = await res.json();
@@ -66,19 +67,14 @@ describe('health', () => {
   });
 
   it('GET /api/v1/health/ready answers like live while nothing is registered', async () => {
-    const res = await fetch(url('/health/ready'));
+    const res = await fetch(internal('/health/ready'));
     expect(res.status).toBe(200);
     expect(contract(HEALTH_200)(await res.json())).toBe(true);
   });
 
   it('listens on 127.0.0.1 only', () => {
-    const address = addressOf(api.app);
-    expect(address.address).toBe('127.0.0.1');
-  });
-
-  it('does not announce the framework', async () => {
-    const res = await fetch(url('/health/live'));
-    expect(res.headers.has('x-powered-by')).toBe(false);
+    expect(addressOf(api.app).address).toBe('127.0.0.1');
+    expect(addressOf(api.internalApp).address).toBe('127.0.0.1');
   });
 
   it('ready answers 503 with a problem when a registered check fails, and live stays 200', async () => {
@@ -86,35 +82,57 @@ describe('health', () => {
     health.register({ name: 'database', check: () => Promise.reject(new Error('password=x')) });
     health.register({ name: 'redis', check: () => Promise.resolve(false) });
     health.register({ name: 'fine', check: () => Promise.resolve() });
-    const res = await fetch(url('/health/ready'));
+    const res = await fetch(internal('/health/ready'));
     const body = await expectProblem(res, 503, 'not_ready');
     expect(body.detail).toBe('Not ready: database, redis');
     expect(JSON.stringify(body)).not.toContain('password');
-    expect((await fetch(url('/health/live'))).status).toBe(200);
+    expect((await fetch(internal('/health/live'))).status).toBe(200);
   });
 });
 
-describe('request ID', () => {
-  it('generates one and returns it', async () => {
-    const res = await fetch(url('/health/live'));
-    expect(res.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
+// What both listeners share. Each has a known GET route that needs no database.
+describe.each([
+  { listener: 'public', base: () => api.base, path: '/test-only/denied', status: 403 },
+  { listener: 'internal', base: () => api.internalBase, path: '/health/live', status: 200 },
+])('the $listener listener', ({ base, path, status }) => {
+  const get = async (headers: Record<string, string> = {}) => {
+    const res = await fetch(`${base()}/api/v1${path}`, { headers });
+    expect(res.status).toBe(status);
+    return res;
+  };
+
+  it('does not announce the framework', async () => {
+    expect((await get()).headers.has('x-powered-by')).toBe(false);
   });
 
-  it('propagates a plain one from the client', async () => {
-    const res = await fetch(url('/health/live'), {
-      headers: { 'X-Request-Id': 'client-req-12345' },
-    });
+  it('generates a request ID and returns it', async () => {
+    expect((await get()).headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('propagates a plain request ID from the client', async () => {
+    const res = await get({ 'X-Request-Id': 'client-req-12345' });
     expect(res.headers.get('x-request-id')).toBe('client-req-12345');
   });
 
   it.each(['short', 'has spaces in it!', 'x'.repeat(200), 'line\\nbreak-attempt-1'])(
-    'replaces the unusable value %j',
+    'replaces the unusable request ID %j',
     async (value) => {
-      const res = await fetch(url('/health/live'), { headers: { 'X-Request-Id': value } });
+      const res = await get({ 'X-Request-Id': value });
       expect(res.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
     },
   );
 
+  it('answers a path outside the prefix with a problem', async () => {
+    await expectProblem(await fetch(`${base()}${path}`), 404, 'not_found');
+  });
+
+  it('wrong method on a known path: 404 problem (Nest does not tell the methods apart)', async () => {
+    const res = await fetch(`${base()}/api/v1${path}`, { method: 'DELETE' });
+    await expectProblem(res, 404, 'not_found');
+  });
+});
+
+describe('request ID', () => {
   it('is on the access log line, and the line has no query string, headers or body', async () => {
     api.capture.raw.length = 0;
     await post(
@@ -152,14 +170,6 @@ describe('errors use the contract problem format', () => {
   it('unknown route: 404 not_found', async () => {
     const body = await expectProblem(await fetch(url('/does/not/exist')), 404, 'not_found');
     expect(body).toEqual({ title: 'Not found', status: 404, code: 'not_found' });
-  });
-
-  it('a path outside the prefix is also a problem', async () => {
-    await expectProblem(await fetch(`${api.base}/health/live`), 404, 'not_found');
-  });
-
-  it('wrong method on a known path: 404 problem (Nest does not tell the methods apart)', async () => {
-    await expectProblem(await fetch(url('/health/live'), { method: 'DELETE' }), 404, 'not_found');
   });
 
   it('malformed JSON: 400 bad_request, without the parser message', async () => {

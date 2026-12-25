@@ -4,9 +4,10 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { PermissionKey } from '@club/contracts';
 import { hash } from '@node-rs/argon2';
 import type { ContractOperation } from '../../src/auth/permissions/contract-operations.js';
-import { createApiApp } from '../../src/bootstrap/run.js';
+import { createApiApp, createInternalApp } from '../../src/bootstrap/run.js';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
 import { DatabaseModule } from '../../src/db/database.module.js';
+import { HealthService } from '../../src/modules/health/index.js';
 import { AuditModule } from '../../src/modules/audit/index.js';
 import {
   AccessTokenPrincipalSource,
@@ -76,13 +77,17 @@ export interface SignedIn extends TestOperator {
 export interface ApiReply {
   readonly status: number;
   readonly text: string;
+  /** Only for a JSON body; `text` has any other (metrics are plain text). */
   readonly json: Record<string, unknown> | undefined;
+  readonly headers: Headers;
 }
 
 export interface HarnessOptions {
   readonly extraModules?: readonly (Type | DynamicModule)[];
   /** Only for test-only routes: replaces the contract of the start-up check. */
   readonly contract?: readonly ContractOperation[];
+  /** Added to the auth settings, such as the allowed origins of the web refresh. */
+  readonly authEnv?: Readonly<Record<string, string>>;
 }
 
 export class ApiHarness {
@@ -96,6 +101,9 @@ export class ApiHarness {
     readonly clock: TestClock,
     readonly capture: LogCapture,
     private readonly passwordHash: string,
+    readonly internalApp: NestExpressApplication,
+    /** As `base`, for the internal listener: health and metrics (ADR 0017). */
+    readonly internalBase: string,
   ) {}
 
   static async start(options: HarnessOptions = {}): Promise<ApiHarness> {
@@ -113,12 +121,14 @@ export class ApiHarness {
         AUTH_ARGON2_MEMORY_KIB: String(ARGON.memoryCost),
         AUTH_ARGON2_TIME_COST: String(ARGON.timeCost),
         AUTH_REFRESH_MIN_ROTATION_SECONDS: '0',
+        ...options.authEnv,
+      });
+      const config = testConfig({
+        DATABASE_URL: sandbox.appUrl(),
+        IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),
       });
       const app = await createApiApp(
-        testConfig({
-          DATABASE_URL: sandbox.appUrl(),
-          IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),
-        }),
+        config,
         logger,
         [
           DatabaseModule.register({ migrationsDir: defaultMigrationsDir() }),
@@ -136,7 +146,18 @@ export class ApiHarness {
       );
       await app.listen(0, '127.0.0.1');
       const base = `http://127.0.0.1:${addressOf(app).port}/api/v1`;
-      return new ApiHarness(sandbox, app, base, clock, capture, await hash(PASSWORD, ARGON));
+      const internal = await createInternalApp(config, logger, app.get(HealthService));
+      await internal.listen(0, '127.0.0.1');
+      return new ApiHarness(
+        sandbox,
+        app,
+        base,
+        clock,
+        capture,
+        await hash(PASSWORD, ARGON),
+        internal,
+        `http://127.0.0.1:${addressOf(internal).port}/api/v1`,
+      );
     } catch (err) {
       await sandbox.destroy();
       throw err;
@@ -145,6 +166,7 @@ export class ApiHarness {
 
   async close(): Promise<void> {
     await this.app.close();
+    await this.internalApp.close();
     await this.sandbox.destroy();
   }
 
@@ -216,9 +238,16 @@ export class ApiHarness {
   async request(
     method: string,
     path: string,
-    options: { token?: string; body?: unknown; headers?: Record<string, string> } = {},
+    options: {
+      token?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+      /** Which listener to call. Left out: the public one. */
+      listener?: 'internal';
+    } = {},
   ): Promise<ApiReply> {
-    const res = await fetch(`${this.base}${path}`, {
+    const base = options.listener === 'internal' ? this.internalBase : this.base;
+    const res = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -229,10 +258,12 @@ export class ApiHarness {
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     });
     const text = await res.text();
+    const isJson = text !== '' && (res.headers.get('content-type') ?? '').includes('json');
     return {
       status: res.status,
       text,
-      json: text === '' ? undefined : (JSON.parse(text) as Record<string, unknown>),
+      json: isJson ? (JSON.parse(text) as Record<string, unknown>) : undefined,
+      headers: res.headers,
     };
   }
 
