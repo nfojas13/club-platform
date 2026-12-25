@@ -8,10 +8,10 @@
 useDefault = true
 
 [[allowlists]]
-description = "The development-only idempotency key in .env.example. It decodes to 'dev-only-fake-key-do-not-use-in-production-...' and the server refuses it in production."
+description = "The development-only idempotency key in .env.example and the constant that refuses it. It decodes to 'dev-only-fake-key-do-not-use-in-production-...' and the server refuses it in production."
 condition = "AND"
 regexTarget = "secret"
-paths = ['''^\.env\.example$''']
+paths = ['''^\.env\.example$''', '''^apps/server/src/common/config/config\.ts$''']
 regexes = [
   '''^ZGV2LW9ubHktZmFrZS1rZXktZG8tbm90LXVzZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Njc4OQ==$''',
 ]
@@ -46,3 +46,10 @@ regexes = [
   '''^eyJhbGciOiJFZERTQSJ9\.eyJzaWQiOiIwMTk4In0\.c2lnbmF0dXJl$''',
   '''^(q3Vx8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzM|Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMq3Vx8mT2n0)$''',
 ]
+
+[[allowlists]]
+description = "The 'foobar' outbox test token above, which Gitleaks also reports in its decoded form."
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^apps/server/src/outbox/publisher\.test\.ts$''']
+regexes = ['''^foobar1234567890abcdefghijklmnopqrst$''']
