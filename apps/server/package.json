@@ -9,13 +9,13 @@
     "start:worker": "node --env-file-if-exists=../../.env dist/main-worker.js",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "db:migrate": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.admin dist/db/cli/migrate.js",
     "db:check": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.admin dist/db/cli/check-schema.js",
     "db:bootstrap-roles": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.admin dist/db/cli/bootstrap-roles.js",
     "db:create-owner": "node --env-file-if-exists=../../.env dist/setup/create-owner.main.js",
     "db:seed": "node --env-file-if-exists=../../.env dist/setup/seed.main.js",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts --coverage"
   },
   "dependencies": {
     "@club/contracts": "workspace:*",
@@ -37,6 +37,7 @@
     "@types/express": "5.0.6",
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
+    "@vitest/coverage-v8": "5.1.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1"
   }

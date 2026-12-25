@@ -13,9 +13,12 @@
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --coverage"
   },
   "dependencies": {
     "@club/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2"
   }
 }

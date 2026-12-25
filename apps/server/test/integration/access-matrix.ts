@@ -1,0 +1,271 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
+import { isOrganizationLevel } from '@club/domain';
+import { expect } from 'vitest';
+import type { ApiHarness, ApiReply, SignedIn } from './api-harness.js';
+
+/**
+ * Runs every operation of the contract as signed out, denied and wrong-branch. The list comes from
+ * the generated OpenAPI document, read here on its own (not through the server's reader), so a new
+ * operation is tested without anyone editing a list, or reported as a problem.
+ *
+ * Expected answers (ADR 0007, 0017; 06 section 1): no sign-in 401; the key not held 403; an
+ * organization operation with the key for one branch only 403; a branch-filtered operation on
+ * another branch 404, and its lists leave the other branch out. Each permission operation also has
+ * an `allowed` control, without which a route that answers 404 to everyone would pass. A GET must
+ * answer 2xx there. A write is sent an empty body, so its control only shows that the guard let the
+ * request through, not that the operation works.
+ */
+
+export interface Operation {
+  readonly operationId: string;
+  readonly method: string;
+  readonly path: string;
+  readonly isPublic: boolean;
+  /** Set when the operation needs a permission. */
+  readonly permission?: { readonly key: PermissionKey; readonly scope: string };
+  readonly allowedWhilePasswordChange: boolean;
+  readonly queryParams: readonly string[];
+}
+
+interface OpenApi {
+  readonly paths: Record<string, Record<string, Record<string, unknown>>>;
+  readonly components: { readonly parameters: Record<string, { name: string; in: string }> };
+}
+
+export function contractOperations(): Operation[] {
+  const file = createRequire(import.meta.url).resolve('@club/contracts/openapi.json');
+  const document = JSON.parse(readFileSync(file, 'utf8')) as OpenApi;
+  return Object.entries(document.paths).flatMap(([path, item]) =>
+    Object.entries(item)
+      .filter(([method]) => ['get', 'post', 'put', 'patch', 'delete'].includes(method))
+      .map(([method, op]) => {
+        const parameters = ((op.parameters ?? []) as Record<string, string>[]).map((p) =>
+          p.$ref === undefined ? p : document.components.parameters[p.$ref.split('/').pop() ?? ''],
+        );
+        const key = op['x-required-permission'] as PermissionKey | undefined;
+        return {
+          operationId: op.operationId as string,
+          method: method.toUpperCase(),
+          path,
+          isPublic: op['x-public'] === true,
+          ...(key === undefined
+            ? {}
+            : { permission: { key, scope: op['x-permission-scope'] as string } }),
+          allowedWhilePasswordChange: op['x-allowed-while-password-change'] === true,
+          queryParams: parameters.filter((p) => p?.in === 'query').map((p) => p?.name as string),
+        };
+      }),
+  );
+}
+
+/** Two branches, each with something a branch-filtered list shows. */
+export interface World {
+  readonly harness: ApiHarness;
+  readonly own: string;
+  readonly other: string;
+}
+
+export async function createWorld(harness: ApiHarness): Promise<World> {
+  await harness.query(`INSERT INTO organization (id, name) VALUES (uuidv7(), 'Test Club')`);
+  const own = await harness.createBranch();
+  const other = await harness.createBranch();
+  for (const branch of [own, other]) {
+    await harness.query(
+      `INSERT INTO audit_log (id, actor_type, action, entity_type, entity_id, branch_id, app, occurred_at)
+       VALUES (uuidv7(), 'system', 'branch.updated', 'branch', $1, $1, 'server', now())`,
+      [branch],
+    );
+  }
+  return { harness, own, other };
+}
+
+/** A real record for each path parameter, in the given branch when records of it have one. */
+const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>> = {
+  branchId: (_world, branch) => Promise.resolve(branch),
+  operatorId: async ({ harness }) => (await harness.createOperator()).id,
+  permissionSetId: ({ harness }) => harness.createPermissionSet([]),
+  sessionId: () => Promise.resolve(randomUUID()),
+};
+/** Path parameters whose record belongs to a branch. */
+const BRANCH_PARAMS = new Set(['branchId']);
+
+const paramsOf = (path: string): string[] =>
+  [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string);
+
+async function send(
+  world: World,
+  op: Operation,
+  options: { as?: SignedIn; branch?: string; query?: string } = {},
+): Promise<ApiReply> {
+  let path = op.path;
+  for (const name of paramsOf(op.path)) {
+    const fixture = FIXTURES[name];
+    if (fixture === undefined) throw new Error(`no fixture for {${name}}`);
+    path = path.replace(`{${name}}`, await fixture(world, options.branch ?? world.own));
+  }
+  return world.harness.request(op.method, `${path}${options.query ?? ''}`, {
+    ...(options.as === undefined ? {} : { token: options.as.token }),
+    // Empty on purpose: a request the guard lets through by mistake fails validation, changes
+    // nothing and still does not look like a refusal.
+    ...(['GET', 'DELETE'].includes(op.method) ? {} : { body: {} }),
+  });
+}
+
+function refused(reply: ApiReply, status: number, code: string): void {
+  expect({ status: reply.status, code: reply.json?.code }).toEqual({ status, code });
+}
+
+/** Not refused, not hidden and not broken. */
+function letThrough(reply: ApiReply): void {
+  expect([401, 403, 404]).not.toContain(reply.status);
+  expect(reply.status).toBeLessThan(500);
+}
+
+export interface AccessCase {
+  readonly name: string;
+  readonly run: (world: World) => Promise<void>;
+}
+
+const everyKey = PERMISSION_KEYS as readonly PermissionKey[];
+const branchKeys = everyKey.filter((key) => !isOrganizationLevel(key));
+
+function casesFor(op: Operation): AccessCase[] {
+  const named = (check: string, run: AccessCase['run']): AccessCase => ({
+    name: `${op.operationId}: ${check}`,
+    run,
+  });
+  const cases = [
+    named('signed out is 401', async (world) => {
+      expect((await send(world, op)).status).toBe(401);
+    }),
+    named(
+      op.allowedWhilePasswordChange
+        ? 'stays open while a password change is due'
+        : 'is 403 while a password change is due',
+      async (world) => {
+        const as = await world.harness.signedInOperator({
+          mustChangePassword: true,
+          assignments: [{ permissions: everyKey }],
+        });
+        const reply = await send(world, op, { as });
+        if (op.allowedWhilePasswordChange) letThrough(reply);
+        else refused(reply, 403, 'password_change_required');
+      },
+    ),
+  ];
+  if (op.permission === undefined) return cases;
+  const { key, scope } = op.permission;
+
+  cases.push(
+    named(`every key except ${key} is 403`, async (world) => {
+      const as = await world.harness.signedInOperator({
+        assignments: [{ permissions: everyKey.filter((k) => k !== key) }],
+      });
+      refused(await send(world, op, { as }), 403, 'forbidden');
+    }),
+  );
+
+  const filtered = scope === 'branch-filtered';
+  // The key in one branch, and every other branch key in the other one, so that a check of the
+  // wrong key lets the request through there.
+  const holder = (world: World) =>
+    world.harness.signedInOperator({
+      assignments: filtered
+        ? [
+            { permissions: [key], branchId: world.own },
+            { permissions: branchKeys.filter((k) => k !== key), branchId: world.other },
+          ]
+        : [{ permissions: [key] }],
+    });
+
+  cases.push(
+    named(`${key} is allowed`, async (world) => {
+      const reply = await send(world, op, { as: await holder(world) });
+      letThrough(reply);
+      if (op.method === 'GET') expect(reply.status).toBeLessThan(300);
+    }),
+  );
+
+  if (!filtered) {
+    cases.push(
+      named(`wrong branch: ${key} held for one branch only is 403`, async (world) => {
+        const as = await world.harness.signedInOperator({
+          assignments: [{ permissions: [key], branchId: world.own }],
+        });
+        refused(await send(world, op, { as }), 403, 'forbidden');
+      }),
+    );
+    return cases;
+  }
+  if (paramsOf(op.path).some((p) => BRANCH_PARAMS.has(p))) {
+    cases.push(
+      named('wrong branch: the record of another branch is 404', async (world) => {
+        const as = await holder(world);
+        expect((await send(world, op, { as, branch: world.other })).status).toBe(404);
+      }),
+    );
+  } else {
+    if (op.queryParams.includes('branchId')) {
+      cases.push(
+        named('wrong branch: filtering on another branch is 404', async (world) => {
+          const as = await holder(world);
+          const reply = await send(world, op, { as, query: `?branchId=${world.other}` });
+          expect(reply.status).toBe(404);
+        }),
+      );
+    }
+    cases.push(
+      named('wrong branch: the list leaves other branches out', async (world) => {
+        const reply = await send(world, op, { as: await holder(world) });
+        expect(reply.status).toBe(200);
+        expect(reply.text).toContain(world.own);
+        expect(reply.text).not.toContain(world.other);
+      }),
+    );
+  }
+  return cases;
+}
+
+/** Why the matrix cannot test an operation, or undefined when it can. */
+function problemWith(op: Operation): string | undefined {
+  if (op.isPublic) return 'is public: list it in `notChecked` with the reason';
+  const unknown = paramsOf(op.path).filter((p) => !(p in FIXTURES));
+  if (unknown.length > 0) return `has no fixture for {${unknown.join('}, {')}}`;
+  if (op.permission?.scope !== 'branch-filtered') return undefined;
+  const params = paramsOf(op.path);
+  if (params.some((p) => !BRANCH_PARAMS.has(p))) {
+    return 'has a branch-filtered record whose fixture does not place it in a branch';
+  }
+  return op.method !== 'GET' && params.length === 0
+    ? 'is a branch-filtered write whose branch the matrix cannot set'
+    : undefined;
+}
+
+/**
+ * The test cases for all operations, and the operations (or `notChecked` entries) that are wrong.
+ * `problems` must be empty: an operation is either covered or listed with a reason.
+ */
+export function planAccessCases(
+  operations: readonly Operation[],
+  notChecked: Readonly<Record<string, string>>,
+): { cases: AccessCase[]; problems: string[] } {
+  const cases: AccessCase[] = [];
+  const problems: string[] = [];
+  const byId = new Map(operations.map((op) => [op.operationId, op]));
+  for (const [id, reason] of Object.entries(notChecked)) {
+    const op = byId.get(id);
+    if (op === undefined) problems.push(`${id}: listed in notChecked but not in the contract`);
+    else if (!op.isPublic) problems.push(`${id}: listed in notChecked but is not public`);
+    if (reason.trim() === '') problems.push(`${id}: listed in notChecked without a reason`);
+  }
+  for (const op of operations) {
+    if (op.operationId in notChecked) continue;
+    const problem = problemWith(op);
+    if (problem === undefined) cases.push(...casesFor(op));
+    else problems.push(`${op.operationId}: ${problem}`);
+  }
+  return { cases, problems };
+}
