@@ -348,19 +348,19 @@ Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14
 #### P1-37 Login and session follow-ups
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 | Status: approved
 - [x] Retrying a password change that already succeeded returns the stored result and counts no failed attempt
-- [ ] Sessions ended during a password change (expired temporary password, too many failures) are audited
-- [ ] Refresh ignores `mobile.use` held only on archived branches, as login does (before P1-19 archives branches)
+- [x] Sessions ended during a password change (expired temporary password, too many failures) are audited
+- [x] Refresh ignores `mobile.use` held only on archived branches, as login does (before P1-19 archives branches)
 - [ ] The owner can unlock a locked login through an endpoint (lead-architect adds it to the contract first)
-- [ ] A device name with a double space or hidden character does not make login fail with a server error (before any mobile app ships)
-- [ ] An operator display name the database would reject is cleaned or refused with a validation error on create and rename, never a server error
-- [ ] Emptying, renaming or deleting a permission set requires holding its current permissions, even when nobody is assigned to it
+- [x] A device name with a double space or hidden character does not make login fail with a server error (before any mobile app ships)
+- [x] An operator display name the database would reject is cleaned or refused with a validation error on create and rename, never a server error
+- [x] Emptying, renaming or deleting a permission set requires holding its current permissions, even when nobody is assigned to it
 - [x] `GET /auth/me`, which is in the contract, is built
 - [ ] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
-- [ ] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
+- [x] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
 - [ ] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations; also `operator_already_disabled`, `operator_not_disabled` and `operation_in_progress`
-- [ ] A password change attempted with an expired temporary password ends the session, as the contract says (today it only answers 403)
-- [ ] Repeating a password change with the same key cannot add login attempt rows without limit
-- [ ] Renaming an archived branch is refused by the server (today the API allows it; the screens do not offer it)
+- [x] A password change attempted with an expired temporary password ends the session, as the contract says (today it only answers 403)
+- [x] Repeating a password change with the same key cannot add login attempt rows without limit
+- [x] Renaming an archived branch is refused by the server (today the API allows it; the screens do not offer it)
 - [ ] `branch_already_archived` is added to the contract with the other missing error codes, with both translations
 - [ ] The server offers the list of time zones it accepts (today the web app builds it from the browser and corrects old names; `America/Coral_Harbour` is still listed)
 - [ ] The server says which operators the caller may manage and which permission sets they may grant, so the web app can hide the rest (contract first)
