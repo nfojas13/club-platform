@@ -317,11 +317,22 @@ Follow-ups:
 - One shared API module list for `runApi` and the harness, so they cannot drift apart.
 
 #### P1-33 API acceptance tests
-Owner: test-engineer | Rules: 10, 11 | High-risk: no | Depends on: P1-17, P1-18, P1-19, P1-21, P1-32 | Status: approved
-- [ ] Written from this plan and the contract, not from the builders' code
-- [ ] Every Phase 1 endpoint has allowed and denied tests
-- [ ] Named tests exist, such as `rule-10 audit records cannot be changed` and `rule-11 double submit acts once`
-- [ ] Token reuse, privilege escalation and last-owner races are covered
+Owner: test-engineer | Rules: 10, 11 | High-risk: no | Depends on: P1-17, P1-18, P1-19, P1-21, P1-32 | Status: done (2026-12-25)
+- [x] Written from this plan and the contract, not from the builders' code
+- [x] Every Phase 1 endpoint has allowed and denied tests
+- [x] Named tests exist, such as `rule-10 audit records cannot be changed` and `rule-11 double submit acts once`
+- [x] Token reuse, privilege escalation and last-owner races are covered
+
+Found while testing and fixed here: `/health/*` and `/metrics` were on the public API (ADR 0017, P1-10); they
+are now on an internal listener (`INTERNAL_HOST`, `INTERNAL_PORT`).
+
+Follow-ups:
+
+- Share and briefly cache the readiness check, and cap connections and request time on the internal listener.
+- Warn or refuse when `INTERNAL_HOST` is a wildcard address.
+- The 503 of `/health/ready` names the failed checks, but ADR 0017 says the body is only the status.
+- The route check should refuse internal-only operations on the public app, and others on the internal one.
+- At deployment, keep `INTERNAL_PORT` behind the firewall.
 
 #### P1-34 Web end-to-end tests
 Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-20, P1-26, P1-27, P1-28 | Status: approved

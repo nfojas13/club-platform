@@ -1,6 +1,6 @@
 # Phase 1: Foundation
 
-Status: in progress, 72% (29 of 38 steps complete). Last updated: 2026-12-25.
+Status: in progress, 74% (30 of 38 steps complete). Last updated: 2026-12-25.
 
 ## Scope
 
@@ -42,7 +42,7 @@ Monorepo for every app and shared package, server skeleton, database and migrati
 | P1-30 | Client shell scaffold | 0% |
 | P1-31 | Companion scaffold | 0% |
 | P1-32 | Integration test harness | 100% |
-| P1-33 | API acceptance tests | 0% |
+| P1-33 | API acceptance tests | 100% |
 | P1-34 | Web end-to-end tests | 0% |
 | P1-35 | Documentation and phase demo | 0% |
 | P1-36 | Scheduled purge jobs | 0% |
