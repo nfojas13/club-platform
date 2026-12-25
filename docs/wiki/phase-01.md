@@ -1,0 +1,65 @@
+# Phase 1: Foundation
+
+Status: in progress, 66% (25 of 38 steps complete). Last updated: 2026-12-25.
+
+## Scope
+
+Monorepo for every app and shared package, server skeleton, database and migrations, authentication, operators and permissions, branches, Manager web shell with login.
+
+## Steps
+
+| Step | What it is | Progress |
+| --- | --- | --- |
+| P1-01 | Approve, verify and install the toolchain | 100% |
+| P1-02 | Monorepo scaffold | 100% |
+| P1-03 | Local development stack | 100% |
+| P1-04 | Contract tooling and shared conventions | 75% |
+| P1-05 | Identity and organization contract | 100% |
+| P1-06 | Continuous integration | 0% |
+| P1-07 | Database access layer and migration runner | 100% |
+| P1-08 | Foundation migration and append-only guard | 80% |
+| P1-09 | Domain primitives: money, rounding and time | 100% |
+| P1-10 | Server skeleton | 100% |
+| P1-11 | Audit log | 100% |
+| P1-12 | Idempotency | 100% |
+| P1-13 | Outbox and worker dispatcher | 100% |
+| P1-14 | Operator login | 100% |
+| P1-15 | Refresh tokens and session management | 100% |
+| P1-16 | Permission guard and branch scope | 100% |
+| P1-17 | Operators API | 100% |
+| P1-18 | Permission sets API | 100% |
+| P1-19 | Organization and branches API | 100% |
+| P1-20 | First-run setup and demo seed | 100% |
+| P1-21 | WebSocket gateway | 100% |
+| P1-22 | Shared UI package | 100% |
+| P1-23 | Shared API client | 100% |
+| P1-24 | Manager web shell | 100% |
+| P1-25 | Web login and session handling | 100% |
+| P1-26 | Operators screens | 100% |
+| P1-27 | Permission set screens | 100% |
+| P1-28 | Organization and branch screens | 100% |
+| P1-29 | Manager Mobile scaffold | 0% |
+| P1-30 | Client shell scaffold | 0% |
+| P1-31 | Companion scaffold | 0% |
+| P1-32 | Integration test harness | 0% |
+| P1-33 | API acceptance tests | 0% |
+| P1-34 | Web end-to-end tests | 0% |
+| P1-35 | Documentation and phase demo | 0% |
+| P1-36 | Scheduled purge jobs | 0% |
+| P1-37 | Login and session follow-ups | 52% |
+| P1-38 | Web idle sign-out | 0% |
+
+## Running it locally
+
+See the setup notes in the [local stack guide](../../infra/compose/README.md) and the [server guide](../../apps/server/README.md).
+
+```bash
+pnpm install
+pnpm stack:up && pnpm dev
+```
+
+## Demo and approval
+
+Not held yet.
+
+[Wiki home](Home.md)
