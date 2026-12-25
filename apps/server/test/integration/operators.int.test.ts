@@ -1800,6 +1800,7 @@ describe('production start-up', () => {
         DATABASE_URL: sandbox.appUrl(),
         NODE_ENV: 'production',
         API_PORT: String(port),
+        INTERNAL_PORT: String(await freePort()),
         LOG_LEVEL: 'silent',
         TRUST_PROXY: 'false',
         ...authEnv,
@@ -1823,6 +1824,7 @@ describe('production start-up', () => {
       expect(noToken.status).toBe(401);
     } finally {
       await running?.app.close();
+      await running?.internalApp.close();
     }
   });
 });

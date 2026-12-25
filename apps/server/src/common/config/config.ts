@@ -69,6 +69,12 @@ const envSchema = z.object({
     '127.0.0.1',
   ),
   API_PORT: optional(integer(1, 65535, 'must be a whole number from 1 to 65535'), '3000'),
+  // The internal listener: health and metrics (ADR 0017). The reverse proxy must not forward it.
+  INTERNAL_HOST: optional(
+    z.string().regex(/^[A-Za-z0-9.:_-]{1,253}$/, { error: 'must be a host name or an IP address' }),
+    '127.0.0.1',
+  ),
+  INTERNAL_PORT: optional(integer(1, 65535, 'must be a whole number from 1 to 65535'), '3001'),
   LOG_LEVEL: optional(
     z.enum(LOG_LEVELS, { error: `must be one of: ${LOG_LEVELS.join(', ')}` }),
     'info',
@@ -138,6 +144,9 @@ export interface AppConfig {
   readonly nodeEnv: 'development' | 'test' | 'production';
   readonly host: string;
   readonly port: number;
+  /** Where health and metrics are served; never the public API port. */
+  readonly internalHost: string;
+  readonly internalPort: number;
   readonly logLevel: LogLevel;
   readonly shutdownTimeoutMs: number;
   /** After a stop signal the API reports not ready for this long before it closes, so that the proxy stops sending requests. */
@@ -214,6 +223,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
       }
     }
   }
+  if (v.INTERNAL_PORT === v.API_PORT) problems.push('INTERNAL_PORT: must differ from API_PORT');
   if (problems.length > 0) throw new ConfigError(problems);
   // The grace period is part of the timeout, so it must be shorter. A default always is.
   const graceMs = v.SHUTDOWN_GRACE_MS ?? Math.min(1000, Math.floor(v.SHUTDOWN_TIMEOUT_MS / 2));
@@ -224,6 +234,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     nodeEnv: v.NODE_ENV,
     host: v.HOST,
     port: v.API_PORT,
+    internalHost: v.INTERNAL_HOST,
+    internalPort: v.INTERNAL_PORT,
     logLevel: v.LOG_LEVEL,
     shutdownTimeoutMs: v.SHUTDOWN_TIMEOUT_MS,
     shutdownGraceMs: graceMs,

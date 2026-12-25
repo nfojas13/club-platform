@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
-import { HealthController } from './health.controller.js';
 import { HealthService } from './health.service.js';
 
+/**
+ * The readiness checks, without routes. The routes belong to the internal listener
+ * (`InternalModule`), so the public API never serves them.
+ */
 @Module({
-  controllers: [HealthController],
   providers: [HealthService],
   exports: [HealthService],
 })

@@ -26,10 +26,20 @@ variable and never prints its value.
 | `REDIS_URL`                                                                   | required                 | `redis://` or `rediss://`. Not used until a later task                                                                                            |
 | `API_PORT`                                                                    | `3000`                   | 1 to 65535                                                                                                                                        |
 | `HOST`                                                                        | `127.0.0.1`              | Not `localhost`: see `infra/compose/README.md`                                                                                                    |
+| `INTERNAL_PORT`                                                               | `3001`                   | Internal listener: health and metrics (below). 1 to 65535, not `API_PORT`                                                                         |
+| `INTERNAL_HOST`                                                               | `127.0.0.1`              | Where the internal listener binds. Never expose it: it has no sign-in                                                                             |
 | `LOG_LEVEL`                                                                   | `info`                   | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                                                                                    |
 | `SHUTDOWN_TIMEOUT_MS`                                                         | `10000`                  | Longest wait for requests to finish before exit code 1                                                                                            |
 | `SHUTDOWN_GRACE_MS`                                                           | `1000`                   | After a stop signal, `/health/ready` fails for this long before the API closes (0 to 30000). Counts in the timeout                                |
 | `NODE_ENV`                                                                    | `development`            | `development`, `test` or `production`                                                                                                             |
+
+## Health and metrics
+
+The API process has a second, internal listener (ADR 0017) on `INTERNAL_HOST:INTERNAL_PORT`:
+`GET /api/v1/health/live`, `GET /api/v1/health/ready` and `GET /api/v1/metrics` (Prometheus text). It serves
+nothing else, and the public port answers 404 for these paths. The reverse proxy must not forward it. In tests,
+`createInternalApp(config, logger, app.get(HealthService))` of `src/bootstrap/run.ts` builds it, and
+`runApi` returns `internalApp` and `internalPort`. The worker has no listener.
 
 ## Operator sign-in (P1-14)
 

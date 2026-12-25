@@ -2,13 +2,14 @@ import { EventEmitter } from 'node:events';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { runApi, runWorker, createApiApp } from '../../src/bootstrap/run.js';
+import { runApi, runWorker, createApiApp, createInternalApp } from '../../src/bootstrap/run.js';
 import type { ProcessLike } from '../../src/bootstrap/shutdown.js';
 import { loadConfig } from '../../src/common/config/config.js';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
 import { Database } from '../../src/db/database.js';
 import { DatabaseModule } from '../../src/db/database.module.js';
 import { DatabaseStartupError } from '../../src/db/errors.js';
+import { HealthService } from '../../src/modules/health/index.js';
 import { captureLogger, freePort, validEnv } from '../helpers.js';
 import { Sandbox } from './sandbox.js';
 
@@ -51,11 +52,12 @@ async function startOutcome(sandbox: Sandbox, dir: string, url = sandbox.appUrl(
       DatabaseModule.register({ migrationsDir: dir }),
     ]);
     apps.push(app);
-    return { app, capture, code: undefined };
+    return { app, logger, capture, code: undefined };
   } catch (err) {
     expect(err).toBeInstanceOf(DatabaseStartupError);
     return {
       app: undefined,
+      logger,
       capture,
       code: (err as DatabaseStartupError).code,
       message: (err as Error).message,
@@ -114,10 +116,16 @@ describe('start-up check', () => {
   it('starts when everything is in order, and readiness follows the database', async () => {
     const { sandbox, dir } = await fresh();
     await sandbox.migrate(dir);
-    const { app, capture } = await startOutcome(sandbox, dir);
+    const { app, logger, capture } = await startOutcome(sandbox, dir);
     expect(app).toBeDefined();
+    const internal = await createInternalApp(
+      configFor(sandbox.appUrl()),
+      logger,
+      app!.get(HealthService),
+    );
+    apps.push(internal);
     const port = await freePort();
-    await app!.listen(port, '127.0.0.1');
+    await internal.listen(port, '127.0.0.1');
     const ready = () => fetch(`http://127.0.0.1:${port}/api/v1/health/ready`);
     expect((await ready()).status).toBe(200);
 
@@ -140,6 +148,7 @@ describe('start-up check', () => {
     expect(capture.text).not.toContain(sandbox.appPassword);
 
     await app!.close();
+    await internal.close();
     apps.length = 0;
     expect(await sandbox.connections(sandbox.appRole)).toBe(0);
   });
@@ -339,15 +348,17 @@ describe('API and worker processes', () => {
     const proc = new FakeProcess();
     const stderr: string[] = [];
     const port = await freePort();
+    const internalPort = await freePort();
     return {
       proc,
       stderr,
-      port,
+      internalPort,
       value: {
         env: {
           ...validEnv,
           DATABASE_URL: sandbox.appUrl(),
           API_PORT: String(port),
+          INTERNAL_PORT: String(internalPort),
           LOG_LEVEL: 'silent',
           SHUTDOWN_GRACE_MS: '0',
         },
@@ -381,11 +392,11 @@ describe('API and worker processes', () => {
       const sandbox = await Sandbox.create();
       sandboxes.push(sandbox);
       await sandbox.migrate(defaultMigrationsDir());
-      const { proc, port, value } = await deps(sandbox);
+      const { proc, internalPort, value } = await deps(sandbox);
       const running = await (kind === 'API' ? runApi(value) : runWorker(value));
       expect(running).toBeDefined();
       if (kind === 'API') {
-        const response = await fetch(`http://127.0.0.1:${port}/api/v1/health/ready`);
+        const response = await fetch(`http://127.0.0.1:${internalPort}/api/v1/health/ready`);
         expect(response.status).toBe(200);
       }
       expect(await sandbox.connections(sandbox.appRole)).toBeGreaterThan(0);

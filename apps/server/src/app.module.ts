@@ -9,7 +9,12 @@ import {
 } from './auth/permissions/index.js';
 import { ProblemFilter } from './common/errors/problem.filter.js';
 import { APP_CONFIG, LOGGER } from './common/tokens.js';
-import { HealthModule } from './modules/health/index.js';
+import {
+  HealthController,
+  HealthModule,
+  HealthService,
+  MetricsController,
+} from './modules/health/index.js';
 import { WorkerService } from './worker/worker.service.js';
 
 export interface CoreOptions {
@@ -56,6 +61,30 @@ export class ApiModule {
         ...extraModules,
       ],
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
+    };
+  }
+}
+
+/**
+ * The internal listener of the API process: health and metrics, nothing else (ADR 0017).
+ * `health` is the public application's instance, so that readiness sees the checks registered there
+ * and the drain.
+ */
+@Module({})
+export class InternalModule {
+  static register(options: CoreOptions, health: HealthService): DynamicModule {
+    return {
+      module: InternalModule,
+      // The same deny-by-default guard and start-up check as the public API.
+      imports: [
+        CoreModule.register(options),
+        AccessControlModule.register({ principalSource: NoPrincipalSource }),
+      ],
+      controllers: [HealthController, MetricsController],
+      providers: [
+        { provide: HealthService, useValue: health },
+        { provide: APP_FILTER, useClass: ProblemFilter },
+      ],
     };
   }
 }
