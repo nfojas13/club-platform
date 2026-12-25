@@ -266,11 +266,17 @@ Owner: windows-builder | Rules: none | High-risk: no | Depends on: P1-30 | Statu
 - [ ] Uses `packages/windows-shared`
 
 #### P1-32 Integration test harness
-Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-07 | Status: approved
-- [ ] Tests run against a real PostgreSQL, isolated from each other, with a controllable clock
-- [ ] Helpers create operators with chosen permissions and branches
-- [ ] A helper runs every endpoint as signed-out, denied and wrong-branch
-- [ ] Coverage is reported per package
+Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-07 | Status: done (2026-12-25)
+- [x] Tests run against a real PostgreSQL, isolated from each other, with a controllable clock
+- [x] Helpers create operators with chosen permissions and branches
+- [x] A helper runs every endpoint as signed-out, denied and wrong-branch
+- [x] Coverage is reported per package (TypeScript packages; C# coverage is a follow-up)
+
+Follow-ups:
+
+- C# coverage for `packages/windows-shared` and `packages/contracts` (needs the `coverlet` package).
+- A "not built yet" list for the endpoint matrix, needed once a contract operation lands before its server code.
+- One shared API module list for `runApi` and the harness, so they cannot drift apart.
 
 #### P1-33 API acceptance tests
 Owner: test-engineer | Rules: 10, 11 | High-risk: no | Depends on: P1-17, P1-18, P1-19, P1-21, P1-32 | Status: approved
