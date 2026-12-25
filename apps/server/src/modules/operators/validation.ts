@@ -36,6 +36,7 @@ export const createOperatorBody = z.strictObject({
 export const updateOperatorBody = z.strictObject({ version, displayName: displayName.optional() });
 export const resetPasswordBody = z.strictObject({ version, temporaryPassword });
 export const changeStatusBody = z.strictObject({ version, reason });
+export const unlockLoginBody = z.strictObject({ reason });
 export const replaceAssignmentsBody = z.strictObject({
   version,
   assignments: z

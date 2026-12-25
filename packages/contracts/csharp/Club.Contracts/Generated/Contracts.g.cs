@@ -199,6 +199,34 @@ namespace Club.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"temporary_password_expired")]
         Temporary_password_expired = 31,
 
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"conflict")]
+        [System.Runtime.Serialization.EnumMember(Value = @"conflict")]
+        Conflict = 32,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"idempotency_request_in_progress")]
+        [System.Runtime.Serialization.EnumMember(Value = @"idempotency_request_in_progress")]
+        Idempotency_request_in_progress = 33,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operation_in_progress")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operation_in_progress")]
+        Operation_in_progress = 34,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reason_not_allowed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"reason_not_allowed")]
+        Reason_not_allowed = 35,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operator_already_disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operator_already_disabled")]
+        Operator_already_disabled = 36,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operator_not_disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operator_not_disabled")]
+        Operator_not_disabled = 37,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"branch_already_archived")]
+        [System.Runtime.Serialization.EnumMember(Value = @"branch_already_archived")]
+        Branch_already_archived = 38,
+
     }
 
     /// <summary>
@@ -1378,6 +1406,18 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("temporaryPassword")]
         public required string TemporaryPassword { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UnlockOperatorLoginRequest
+    {
+
+        /// <summary>
+        /// Goes to the audit log.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public required string Reason { get; init; }
 
     }
 

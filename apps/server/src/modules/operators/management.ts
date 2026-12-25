@@ -18,6 +18,8 @@ export interface Actor {
   /** The canonical id of the operator row. */
   readonly id: string;
   readonly snapshot: PermissionSnapshot;
+  /** The app of the caller's session. */
+  readonly app: 'manager_web' | 'manager_mobile';
   readonly audit: AuditContext;
 }
 
@@ -71,6 +73,7 @@ export async function beginManagement(
   return {
     id: snapshot.operatorId,
     snapshot,
+    app,
     audit: auditContextForCaller({ operatorId: snapshot.operatorId, app }),
   };
 }

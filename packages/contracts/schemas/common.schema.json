@@ -85,7 +85,14 @@
         "branch_code_taken",
         "last_branch_required",
         "branch_in_use",
-        "temporary_password_expired"
+        "temporary_password_expired",
+        "conflict",
+        "idempotency_request_in_progress",
+        "operation_in_progress",
+        "reason_not_allowed",
+        "operator_already_disabled",
+        "operator_not_disabled",
+        "branch_already_archived"
       ]
     },
     "KnownFieldProblemCode": {

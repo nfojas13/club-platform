@@ -38,6 +38,13 @@ export const errors: typeof english = {
     last_branch_required: 'Kailangan ng kahit isang aktibong branch.',
     branch_in_use: 'May bukas pang session o shift sa branch na ito.',
     temporary_password_expired: 'Nag-expire na ang pansamantalang password. Humingi ng bago.',
+    conflict: 'May ibang nagbago kasabay nito. Subukan muli.',
+    idempotency_request_in_progress: 'May ibang pagbabagong isinasagawa. Subukan muli maya-maya.',
+    operation_in_progress: 'May ibang pagbabagong isinasagawa. Subukan muli maya-maya.',
+    reason_not_allowed: 'Hindi mai-save ang dahilang ito. Huwag maglagay ng password o key.',
+    operator_already_disabled: 'Naka-disable na ang operator na ito.',
+    operator_not_disabled: 'Hindi naka-disable ang operator na ito.',
+    branch_already_archived: 'Naka-archive na ang branch na ito.',
   },
   field: {
     unknown_field: 'Hindi tinatanggap ang field na ito.',

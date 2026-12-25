@@ -1964,3 +1964,49 @@ describe('display names the database or the audit log would refuse (P1-37)', () 
     expect(entry?.changes).toEqual({ displayName: { old: first, new: second } });
   });
 });
+
+// ---------------------------------------------------------------- POST /operators/{id}/unlock-login
+
+describe('POST /operators/:operatorId/unlock-login', () => {
+  const body = { reason: 'Called the front desk' };
+  const markers = async () =>
+    Number(
+      (await q(`SELECT count(*)::int AS n FROM login_attempts WHERE ip = '0.0.0.0'::inet`))[0]?.n,
+    );
+  const path = (id: string) => `/operators/${id}/unlock-login`;
+
+  it('unlocks once per key, audits the session app, and accepts a disabled target', async () => {
+    const target = await mkOperator(name('locked'), { status: 'disabled' });
+    const before = await markers();
+    const key = randomUUID();
+    for (let i = 0; i < 2; i++) {
+      const reply = await call('POST', path(target), {
+        as: owner,
+        app: 'manager_mobile',
+        body,
+        key,
+      });
+      expect(reply.status).toBe(204);
+      expect(reply.body).toBeUndefined();
+    }
+    expect(await markers()).toBe(before + 1);
+    expect(await auditFor(target, 'operator.login_unlocked')).toMatchObject([
+      { actor_id: owner, app: 'manager_mobile', reason: body.reason },
+    ]);
+    expect((await row(target)).status).toBe('disabled');
+  });
+
+  it('refuses a non-owner before any lookup, the owner themself, and an unknown id', async () => {
+    const before = await markers();
+    problem(await call('POST', path(randomUUID()), { as: admin, body }), 403, 'owner_required');
+    problem(await call('POST', path(owner), { as: owner, body }), 403, 'cannot_modify_self');
+    problem(await call('POST', path(randomUUID()), { as: owner, body }), 404, 'not_found');
+    problem(await call('POST', path(plain), { as: viewer, body }), 403, 'forbidden');
+    problem(
+      await call('POST', path(plain), { as: owner, body: { ...body, version: 1 } }),
+      400,
+      'validation_failed',
+    );
+    expect(await markers()).toBe(before);
+  });
+});

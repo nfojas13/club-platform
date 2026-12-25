@@ -161,6 +161,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -238,6 +241,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -294,6 +300,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -345,6 +354,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -415,6 +427,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -517,6 +532,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
@@ -621,6 +639,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -948,7 +969,7 @@
       "post": {
         "operationId": "disableOperator",
         "summary": "Disables an operator and revokes all their sessions at once.",
-        "description": "Disables an operator and revokes all their sessions at once. The last active owner cannot be disabled (409 last_owner_required): the check counts active operators with an all-branches Owner assignment, under a row lock or serializable isolation, so two parallel disables cannot remove the last two owners. An operator cannot disable themselves (403 cannot_modify_self). A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.",
+        "description": "Disables an operator and revokes all their sessions at once. The last active owner cannot be disabled (409 last_owner_required): the check counts active operators with an all-branches Owner assignment, under a row lock or serializable isolation, so two parallel disables cannot remove the last two owners. An operator cannot disable themselves (403 cannot_modify_self). Disabling a disabled operator answers 409 operator_already_disabled. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.",
         "x-required-permission": "operators.manage",
         "x-permission-scope": "organization",
         "security": [
@@ -1088,8 +1109,75 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "Enables a disabled operator. The account comes back with mustChangePassword true and no usable password: an administrator resets it first. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.",
+        "description": "Enables a disabled operator. The account comes back with mustChangePassword true and no usable password: an administrator resets it first. Enabling an operator who is not disabled answers 409 operator_not_disabled. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.",
         "x-audit-action": "operator.enabled"
+      }
+    },
+    "/operators/{operatorId}/unlock-login": {
+      "post": {
+        "operationId": "unlockOperatorLogin",
+        "summary": "Ends the sign-in wait of an operator after too many failed logins. Owners only.",
+        "description": "Ends the sign-in throttle of one operator's username at once, for every client address: the failed logins counted for it so far no longer count. Only an owner can do this: the route needs operators.manage, which every owner holds, and a caller who has it but is not an owner answers 403 owner_required. An owner cannot unlock their own account (403 cannot_modify_self); another owner does it, or the wait is left to end. A reason is required and goes to the audit log. The call also succeeds, and is audited, when nothing was locking the account: the lock is per username and client address, so the server does not report whether there was one. A disabled operator can be unlocked and stays disabled; the password, a temporary password and its expiry, the sessions and the version of the operator do not change, so no version is sent. The limit per client address across usernames only delays and is not cleared, and neither is the limit on change-password. An unknown operator id answers 404 not_found. While the server still keeps the Idempotency-Key (at least 24 hours), a repeat with the same key and body answers 204 and does not unlock again, so a retry cannot wipe failures counted since. After the key has been purged, the same request counts as a new unlock. The owner check, the unlock and its audit entry are made in one transaction, under the same lock as other operator changes: a parallel request cannot take the Owner set from the caller between the check and the unlock, and an unlock is never saved without its audit entry.",
+        "x-required-permission": "operators.manage",
+        "x-permission-scope": "organization",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OperatorId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockOperatorLoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Unlocked.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "operator.login_unlocked"
       }
     },
     "/operators/{operatorId}/sessions": {
@@ -1187,6 +1275,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1898,7 +1989,7 @@
       "post": {
         "operationId": "archiveBranch",
         "summary": "Archives a branch.",
-        "description": "The last active branch cannot be archived (409 last_branch_required). A branch with open sessions or shifts answers 409 branch_in_use. Needs the permission in an all-branches assignment, so a branch manager cannot archive their own branch. Existing assignments of an archived branch stay but grant nothing; new ones are refused.",
+        "description": "The last active branch cannot be archived (409 last_branch_required). A branch with open sessions or shifts answers 409 branch_in_use. An archived branch answers 409 branch_already_archived. Needs the permission in an all-branches assignment, so a branch manager cannot archive their own branch. Existing assignments of an archived branch stay but grant nothing; new ones are refused.",
         "x-required-permission": "branches.manage",
         "x-permission-scope": "organization",
         "security": [
@@ -2325,7 +2416,7 @@
         }
       },
       "Conflict": {
-        "description": "stale_version, or a more specific conflict code named by the operation.",
+        "description": "stale_version, or a more specific conflict code named by the operation. Any operation that writes can also answer conflict (the transaction lost every retry; nothing was saved). An operation with an Idempotency-Key can answer idempotency_request_in_progress (the same key is still running). Operator, permission set, organization and branch changes can answer operation_in_progress (another change holds the lock). All three may be retried, an idempotent one with the same key; Retry-After is sent with conflict and idempotency_request_in_progress.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -2334,6 +2425,14 @@
           }
         },
         "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait. Sent with conflict and idempotency_request_in_progress.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
           "Cache-Control": {
             "$ref": "#/components/headers/CacheControl"
           },
@@ -2343,7 +2442,7 @@
         }
       },
       "Unprocessable": {
-        "description": "idempotency_key_reused: the key was used with a different request.",
+        "description": "idempotency_key_reused: the key was used with a different request. On an operation that takes a reason, also reason_not_allowed: the reason looks as if it holds a password, code or key (errors: invalid_value at /reason); nothing was changed.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -2511,7 +2610,14 @@
           "branch_code_taken",
           "last_branch_required",
           "branch_in_use",
-          "temporary_password_expired"
+          "temporary_password_expired",
+          "conflict",
+          "idempotency_request_in_progress",
+          "operation_in_progress",
+          "reason_not_allowed",
+          "operator_already_disabled",
+          "operator_not_disabled",
+          "branch_already_archived"
         ]
       },
       "KnownFieldProblemCode": {
@@ -3895,6 +4001,21 @@
           },
           "temporaryPassword": {
             "$ref": "#/components/schemas/Password"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UnlockOperatorLoginRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Goes to the audit log."
           }
         },
         "additionalProperties": false

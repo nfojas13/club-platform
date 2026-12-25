@@ -4,8 +4,9 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json; charset=utf-8';
 
 /**
- * Codes of the contract's `KnownProblemCode`, and others the UI translates through its general
- * fallback (the contract allows open strings). Codes marked (*) are not yet listed in the contract.
+ * Codes of the contract's `KnownProblemCode` that more than one part of the server uses. The
+ * contract allows open strings: the UI translates a code it does not know through its general
+ * fallback.
  */
 export const ProblemCodes = {
   validationFailed: 'validation_failed',
@@ -14,13 +15,13 @@ export const ProblemCodes = {
   notFound: 'not_found',
   rateLimited: 'rate_limited',
   internalError: 'internal_error',
-  methodNotAllowed: 'method_not_allowed', // (*)
-  payloadTooLarge: 'payload_too_large', // (*)
-  unsupportedMediaType: 'unsupported_media_type', // (*)
-  notReady: 'not_ready', // (*)
-  badRequest: 'bad_request', // (*)
-  idempotencyRequestInProgress: 'idempotency_request_in_progress', // (*)
-  conflict: 'conflict', // (*) transaction conflict after every retry; the caller may try again
+  methodNotAllowed: 'method_not_allowed',
+  payloadTooLarge: 'payload_too_large',
+  unsupportedMediaType: 'unsupported_media_type',
+  notReady: 'not_ready',
+  badRequest: 'bad_request',
+  idempotencyRequestInProgress: 'idempotency_request_in_progress',
+  conflict: 'conflict', // transaction conflict after every retry; the caller may try again
   passwordChangeRequired: 'password_change_required',
   temporaryPasswordExpired: 'temporary_password_expired',
 } as const;

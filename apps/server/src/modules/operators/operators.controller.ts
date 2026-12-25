@@ -34,6 +34,7 @@ import {
   pageQuery,
   replaceAssignmentsBody,
   resetPasswordBody,
+  unlockLoginBody,
   updateOperatorBody,
 } from './validation.js';
 
@@ -183,6 +184,23 @@ export class OperatorsController {
       },
       (tx) => this.service.enableIn(tx, ref, id, body),
     );
+  }
+
+  @Post(':operatorId/unlock-login')
+  @HttpCode(204)
+  @RequirePermission('operators.manage', 'organization')
+  async unlockLogin(
+    @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Param('operatorId', OperatorIdPipe) id: string,
+    @Body(new ZodValidationPipe(unlockLoginBody)) body: z.output<typeof unlockLoginBody>,
+  ) {
+    const key = parseIdempotencyKey(idempotencyKey);
+    await this.service.unlockLogin(callerOf(caller), id, {
+      key,
+      routeTemplate: `${BASE}/:operatorId/unlock-login`,
+      body,
+    });
   }
 
   @Get(':operatorId/sessions')
