@@ -9,6 +9,8 @@ pnpm-lock.yaml
 packages.lock.json
 dist/
 coverage/
+test-results/
+playwright-report/
 .turbo/
 /apps/client-shell/**/bin/
 /apps/client-shell/**/obj/

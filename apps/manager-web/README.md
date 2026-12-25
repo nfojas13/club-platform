@@ -20,6 +20,23 @@ To work on screens without a server, start the development server with `SAMPLE_P
 shows a made-up, labelled profile. A build never does, and fails if anything from `src/dev/` gets
 into it.
 
+## End-to-end tests (`e2e/`)
+
+`pnpm test:e2e` at the repository root builds the server and this app, then runs Playwright: the phase 1
+demo in English and Filipino, on a desktop and on a 360 px wide phone. It is not part of `pnpm test`.
+
+- Needs the local PostgreSQL and Redis (`pnpm stack:up postgres redis`), `.env` and `.env.admin`.
+- Once per machine: `pnpm --filter @club/manager-web exec playwright install chromium`.
+- It makes a database and roles of its own (`club_e2e_<hex>`), loads an owner and the demo data through
+  the functions behind `db:create-owner` and `db:seed` (`apps/server/test/e2e/stack.mjs`), and uses free
+  ports, so a running `pnpm dev` and the development database are not touched. All of it is removed
+  afterwards. A run that is killed outright can leave the database `club_e2e_<hex>` and the roles `e2e<hex>_app` and `e2e<hex>_mig`
+  behind; drop all three by hand.
+- One test only, after a build: `pnpm --filter @club/manager-web test:e2e --project=phone -g "fil"`.
+- A failure leaves a trace in `test-results/` (locally only). It holds throwaway passwords and tokens.
+- Expectations take their text from `packages/ui-shared`. Do not add fixed waits; to pass time in the
+  browser use `page.clock`.
+
 ## Session (`src/auth/`)
 
 - `@club/api-client` keeps the access token in memory; `store.ts` turns its events into screen state.

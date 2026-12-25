@@ -12,6 +12,7 @@
     "lint": "turbo run lint && eslint --max-warnings 0 eslint.config.mjs",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "turbo run build --filter=@club/server --filter=@club/manager-web && pnpm --filter @club/manager-web test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:bootstrap-roles": "turbo run build --filter=@club/server && pnpm --filter @club/server db:bootstrap-roles",
