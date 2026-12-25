@@ -310,7 +310,7 @@ export interface paths {
         put?: never;
         /**
          * Disables an operator and revokes all their sessions at once.
-         * @description Disables an operator and revokes all their sessions at once. The last active owner cannot be disabled (409 last_owner_required): the check counts active operators with an all-branches Owner assignment, under a row lock or serializable isolation, so two parallel disables cannot remove the last two owners. An operator cannot disable themselves (403 cannot_modify_self). A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         * @description Disables an operator and revokes all their sessions at once. The last active owner cannot be disabled (409 last_owner_required): the check counts active operators with an all-branches Owner assignment, under a row lock or serializable isolation, so two parallel disables cannot remove the last two owners. An operator cannot disable themselves (403 cannot_modify_self). Disabling a disabled operator answers 409 operator_already_disabled. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
          */
         post: operations["disableOperator"];
         delete?: never;
@@ -330,9 +330,29 @@ export interface paths {
         put?: never;
         /**
          * Enables a disabled operator.
-         * @description Enables a disabled operator. The account comes back with mustChangePassword true and no usable password: an administrator resets it first. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         * @description Enables a disabled operator. The account comes back with mustChangePassword true and no usable password: an administrator resets it first. Enabling an operator who is not disabled answers 409 operator_not_disabled. A reason is required. Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
          */
         post: operations["enableOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operators/{operatorId}/unlock-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ends the sign-in wait of an operator after too many failed logins. Owners only.
+         * @description Ends the sign-in throttle of one operator's username at once, for every client address: the failed logins counted for it so far no longer count. Only an owner can do this: the route needs operators.manage, which every owner holds, and a caller who has it but is not an owner answers 403 owner_required. An owner cannot unlock their own account (403 cannot_modify_self); another owner does it, or the wait is left to end. A reason is required and goes to the audit log. The call also succeeds, and is audited, when nothing was locking the account: the lock is per username and client address, so the server does not report whether there was one. A disabled operator can be unlocked and stays disabled; the password, a temporary password and its expiry, the sessions and the version of the operator do not change, so no version is sent. The limit per client address across usernames only delays and is not cleared, and neither is the limit on change-password. An unknown operator id answers 404 not_found. While the server still keeps the Idempotency-Key (at least 24 hours), a repeat with the same key and body answers 204 and does not unlock again, so a retry cannot wipe failures counted since. After the key has been purged, the same request counts as a new unlock. The owner check, the unlock and its audit entry are made in one transaction, under the same lock as other operator changes: a parallel request cannot take the Owner set from the caller between the check and the unlock, and an unlock is never saved without its audit entry.
+         */
+        post: operations["unlockOperatorLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -522,7 +542,7 @@ export interface paths {
         put?: never;
         /**
          * Archives a branch.
-         * @description The last active branch cannot be archived (409 last_branch_required). A branch with open sessions or shifts answers 409 branch_in_use. Needs the permission in an all-branches assignment, so a branch manager cannot archive their own branch. Existing assignments of an archived branch stay but grant nothing; new ones are refused.
+         * @description The last active branch cannot be archived (409 last_branch_required). A branch with open sessions or shifts answers 409 branch_in_use. An archived branch answers 409 branch_already_archived. Needs the permission in an all-branches assignment, so a branch manager cannot archive their own branch. Existing assignments of an archived branch stay but grant nothing; new ones are refused.
          */
         post: operations["archiveBranch"];
         delete?: never;
@@ -586,7 +606,7 @@ export interface components {
          * @description The codes of this contract version. The UI needs a translation for each, and a general one for the rest.
          * @enum {string}
          */
-        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired";
+        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired" | "conflict" | "idempotency_request_in_progress" | "operation_in_progress" | "reason_not_allowed" | "operator_already_disabled" | "operator_not_disabled" | "branch_already_archived";
         /**
          * @description The codes of FieldProblem.code in this contract version; FieldProblem.code itself stays an open string. unknown_field: the body has a field the contract does not define. required: a required field is missing. invalid_type: wrong JSON type. invalid_format: wrong form, for example a pattern, UUID or time. invalid_value: not an allowed value, an id that does not exist or is archived, or a duplicate in a list that must be unique. too_small and too_big: below the minimum or above the maximum of a number, text length or list size. password_too_weak and password_unchanged: password rules. The server maps its validator names to these and never sends the validator's own names or messages.
          * @enum {string}
@@ -1049,6 +1069,10 @@ export interface components {
             version: components["schemas"]["EntityVersion"];
             temporaryPassword: components["schemas"]["Password"];
         };
+        UnlockOperatorLoginRequest: {
+            /** @description Goes to the audit log. */
+            reason: string;
+        };
         /** @description A reason is required: it is the audit trail of who was locked out and why. */
         ChangeOperatorStatusRequest: {
             version: components["schemas"]["EntityVersion"];
@@ -1179,9 +1203,11 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description stale_version, or a more specific conflict code named by the operation. */
+        /** @description stale_version, or a more specific conflict code named by the operation. Any operation that writes can also answer conflict (the transaction lost every retry; nothing was saved). An operation with an Idempotency-Key can answer idempotency_request_in_progress (the same key is still running). Operator, permission set, organization and branch changes can answer operation_in_progress (another change holds the lock). All three may be retried, an idempotent one with the same key; Retry-After is sent with conflict and idempotency_request_in_progress. */
         Conflict: {
             headers: {
+                /** @description Seconds to wait. Sent with conflict and idempotency_request_in_progress. */
+                "Retry-After"?: number;
                 "Cache-Control": components["headers"]["CacheControl"];
                 Pragma: components["headers"]["Pragma"];
                 [name: string]: unknown;
@@ -1190,7 +1216,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description idempotency_key_reused: the key was used with a different request. */
+        /** @description idempotency_key_reused: the key was used with a different request. On an operation that takes a reason, also reason_not_allowed: the reason looks as if it holds a password, code or key (errors: invalid_value at /reason); nothing was changed. */
         Unprocessable: {
             headers: {
                 "Cache-Control": components["headers"]["CacheControl"];
@@ -1335,6 +1361,7 @@ export type OperatorList = components['schemas']['OperatorList'];
 export type CreateOperatorRequest = components['schemas']['CreateOperatorRequest'];
 export type UpdateOperatorRequest = components['schemas']['UpdateOperatorRequest'];
 export type ResetOperatorPasswordRequest = components['schemas']['ResetOperatorPasswordRequest'];
+export type UnlockOperatorLoginRequest = components['schemas']['UnlockOperatorLoginRequest'];
 export type ChangeOperatorStatusRequest = components['schemas']['ChangeOperatorStatusRequest'];
 export type ReplaceAssignmentsRequest = components['schemas']['ReplaceAssignmentsRequest'];
 export type PermissionDefinition = components['schemas']['PermissionDefinition'];
@@ -1477,6 +1504,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
@@ -1523,6 +1551,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
@@ -1554,6 +1583,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
@@ -1584,6 +1614,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
@@ -1625,6 +1656,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Problem"];
         };
     };
@@ -1681,6 +1713,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
@@ -1740,6 +1773,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Problem"];
         };
     };
@@ -1993,6 +2027,43 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    unlockOperatorLogin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description An operator that does not exist answers 404. */
+                operatorId: components["parameters"]["OperatorId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockOperatorLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Unlocked. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
     listOperatorSessions: {
         parameters: {
             query?: {
@@ -2051,6 +2122,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Problem"];
         };
     };

@@ -107,6 +107,18 @@ assignments is refused if it would remove an assignment the caller could not hav
 unknown or the branch archived (400 `validation_failed`, never a 5xx), and a set with organization-level
 permissions cannot be assigned to one branch. Deleting a set and assigning it run under one lock.
 
+### Unlocking a login (P1-37, 2026-12-25)
+`POST /operators/{operatorId}/unlock-login`, with a reason and an Idempotency-Key, answering 204.
+- Owner only. No new permission key: a key could be put into any permission set, which would widen who
+  may unlock. The route needs `operators.manage` (every owner holds it) and the service then requires the
+  Owner set (403 `owner_required`).
+- Not on your own account (403 `cannot_modify_self`), like password reset: otherwise a stolen owner session
+  could clear its own owner's counters and keep guessing that password. The refusal only slows an attacker:
+  a stolen owner session can create a second owner and use it to unlock the first (every step is audited).
+  Confirmed by the human on 2026-12-25; a club with one owner waits for the throttle to end.
+- No `version`: the operator row does not change. No "not locked" refusal: the lock is per (username, IP),
+  and a marker when nothing is locked does no harm.
+
 ### Health and metrics (H4)
 `/health/*` and `/metrics` are served only on a separate internal listener that the reverse proxy does not
 forward. The public listener answers 404, and P1-10 needs a test

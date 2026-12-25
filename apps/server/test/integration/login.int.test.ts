@@ -803,9 +803,13 @@ describe('throttling (criterion 3)', () => {
     for (let i = 0; i < 6; i++) await attempt('wrong wrong wrong').catch(() => undefined);
     await expect(attempt(PASSWORD)).rejects.toMatchObject({ code: 'rate_limited' });
 
+    const unlock = (input: { actorOperatorId: string; targetOperatorId: string; reason: string }) =>
+      api.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+        api.unlocks.unlockLoginIn(tx, { ...input, app: 'manager_web' }),
+      );
     const plainOperator = await seedOperator(nextName('notowner'), { set: 'front' });
     await expect(
-      api.unlocks.unlockLogin({
+      unlock({
         actorOperatorId: plainOperator.id,
         targetOperatorId: who.id,
         reason: 'please',
@@ -813,17 +817,17 @@ describe('throttling (criterion 3)', () => {
     ).rejects.toMatchObject({ code: 'owner_required' });
     await expect(attempt(PASSWORD)).rejects.toMatchObject({ code: 'rate_limited' });
     await expect(
-      api.unlocks.unlockLogin({
+      unlock({
         actorOperatorId: ownerId,
         targetOperatorId: randomUUID(),
         reason: 'x',
       }),
     ).rejects.toMatchObject({ code: 'not_found' });
     await expect(
-      api.unlocks.unlockLogin({ actorOperatorId: ownerId, targetOperatorId: who.id, reason: '  ' }),
+      unlock({ actorOperatorId: ownerId, targetOperatorId: who.id, reason: '  ' }),
     ).rejects.toMatchObject({ code: 'validation_failed' });
 
-    await api.unlocks.unlockLogin({
+    await unlock({
       actorOperatorId: ownerId,
       targetOperatorId: who.id,
       reason: 'Called the front desk',

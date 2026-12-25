@@ -46,6 +46,7 @@ const PHASE_1: [string, string][] = [
   ['POST /operators/{operatorId}/reset-password', 'operators.manage'],
   ['POST /operators/{operatorId}/disable', 'operators.manage'],
   ['POST /operators/{operatorId}/enable', 'operators.manage'],
+  ['POST /operators/{operatorId}/unlock-login', 'operators.manage'],
   ['GET /operators/{operatorId}/sessions', 'operators.manage'],
   ['DELETE /operators/{operatorId}/sessions', 'operators.manage'],
   ['PUT /operators/{operatorId}/assignments', 'operators.manage'],
@@ -441,6 +442,23 @@ describe('hardening from the P1-05 reviews', () => {
     );
   });
 
+  it('lets only an owner unlock a login, never their own (P1-37)', () => {
+    const text = describe_('POST /operators/{operatorId}/unlock-login');
+    expect(text).toContain('owner_required');
+    expect(text).toContain('cannot_modify_self');
+    const request = document.components.schemas.UnlockOperatorLoginRequest as JsonObject;
+    expect(request.required).toEqual(['reason']);
+    expect(request.additionalProperties).toBe(false);
+  });
+
+  it('declares 409 on every operation that writes', () => {
+    const writes = operations.filter((entry) => entry.method !== 'get');
+    expect(writes.length).toBeGreaterThan(20);
+    for (const { key, operation } of writes) {
+      expect((operation.responses as JsonObject)['409'], key).toBeDefined();
+    }
+  });
+
   it('describes login throttling that a stranger cannot abuse (H2)', () => {
     const text = describe_('POST /auth/login');
     for (const part of [
@@ -764,6 +782,13 @@ describe('final review rules', () => {
       'temporary_password_expired',
       'bad_request',
       'not_ready',
+      'conflict',
+      'idempotency_request_in_progress',
+      'operation_in_progress',
+      'reason_not_allowed',
+      'operator_already_disabled',
+      'operator_not_disabled',
+      'branch_already_archived',
     ]) {
       expect(codes).toContain(code);
     }

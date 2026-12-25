@@ -4,7 +4,7 @@ import type { Transaction } from './database.js';
 /**
  * The management lock: ONE transaction-level advisory lock that every write deciding who may do what
  * to whom takes FIRST, in its own transaction: operators (create, rename, disable, enable, reset a
- * password, revoke sessions, replace assignments), permission sets (P1-18: create, edit, delete) and
+ * password, revoke sessions, replace assignments, unlock a login), permission sets (P1-18: create, edit, delete) and
  * the organization and its branches (P1-19: change the organization; create, rename and archive a
  * branch). Two such writes therefore never run at the same time, so a check made under the lock
  * (the last active owner, "the caller holds what they grant", "the set is not in use") cannot be

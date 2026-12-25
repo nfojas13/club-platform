@@ -37,6 +37,13 @@ export const errors = {
     last_branch_required: 'At least one active branch is needed.',
     branch_in_use: 'This branch has open sessions or shifts.',
     temporary_password_expired: 'The temporary password has expired. Ask for a new one.',
+    conflict: 'Something else changed at the same time. Try again.',
+    idempotency_request_in_progress: 'Another change is in progress. Try again shortly.',
+    operation_in_progress: 'Another change is in progress. Try again shortly.',
+    reason_not_allowed: 'This reason cannot be saved. Do not put passwords or keys in it.',
+    operator_already_disabled: 'This operator is already disabled.',
+    operator_not_disabled: 'This operator is not disabled.',
+    branch_already_archived: 'This branch is already archived.',
   } satisfies Record<KnownProblemCode, string>,
   field: {
     unknown_field: 'This field is not accepted.',

@@ -85,6 +85,7 @@ const service = new OperatorsService(
   {} as never,
   {} as never,
   { temporaryPasswordHours: 72 },
+  {} as never,
 );
 
 function as(callerRows: Row[], targetRows: Row[], target: Partial<OperatorRow> = {}) {

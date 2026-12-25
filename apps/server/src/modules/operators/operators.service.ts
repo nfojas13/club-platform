@@ -15,6 +15,7 @@ import {
   IdempotencyHasher,
   IdempotencyService,
   idempotencyScope,
+  type JsonValue,
   type Transaction,
 } from '../../db/index.js';
 import {
@@ -23,7 +24,7 @@ import {
 } from '../../db/operator-admin-repository.js';
 import { PermissionService, type PermissionSnapshot } from '../../auth/permissions/index.js';
 import { AuditService } from '../audit/index.js';
-import { PasswordHasher, QueueFullError, RateLimitedError } from '../auth/index.js';
+import { PasswordHasher, QueueFullError, RateLimitedError, UnlockService } from '../auth/index.js';
 import { SessionService } from '../sessions/index.js';
 import { decodeCursor, encodeCursor, idCursor, offsetCursor, sessionCursor } from './cursor.js';
 import { beginManagement, type Actor, type CallerRef } from './management.js';
@@ -127,6 +128,7 @@ export class OperatorsService implements OnModuleInit {
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
     @Inject(OPERATORS_OPTIONS) private readonly options: OperatorsOptions,
+    @Inject(UnlockService) private readonly unlocks: UnlockService,
   ) {}
 
   onModuleInit(): void {
@@ -288,6 +290,18 @@ export class OperatorsService implements OnModuleInit {
     call: IdempotentCall,
     operation: (tx: Transaction) => Promise<string>,
   ): Promise<OperatorView> {
+    const outcome = await this.once(caller, call, async (tx) => ({
+      operatorId: await operation(tx),
+    }));
+    return this.get((outcome.body as { operatorId: string }).operatorId);
+  }
+
+  /** `operation` once per (caller, key). What it returns is stored, and replayed without running it. */
+  private async once(
+    caller: CallerRef,
+    call: IdempotentCall,
+    operation: (tx: Transaction) => Promise<JsonValue | undefined>,
+  ) {
     const scope = idempotencyScope({
       actor: { type: 'operator', id: caller.operatorId },
       method: call.method,
@@ -295,20 +309,45 @@ export class OperatorsService implements OnModuleInit {
       ...(call.params === undefined ? {} : { params: call.params }),
     });
     const requestHash = this.requestHasher.hash({ scope, body: call.body });
-    let operatorId: string;
     try {
-      const outcome = await this.idempotency.run(
-        { scope, key: call.key, requestHash },
-        async (tx) => ({
-          status: call.status,
-          body: { operatorId: await operation(tx) },
-        }),
-      );
-      operatorId = (outcome.body as { operatorId: string }).operatorId;
+      return await this.idempotency.run({ scope, key: call.key, requestHash }, async (tx) => ({
+        status: call.status,
+        body: await operation(tx),
+      }));
     } catch (err) {
       throw translateError(err);
     }
-    return this.get(operatorId);
+  }
+
+  /**
+   * Ends the login throttle of an operator (ADR 0017). Owners only, and not on their own account.
+   * The same key and body again does nothing, so a late retry cannot wipe failures counted since.
+   * The operator row does not change, so there is no version.
+   */
+  async unlockLogin(
+    caller: CallerRef,
+    id: string,
+    call: { key: string; routeTemplate: string; body: { reason: string } },
+  ): Promise<void> {
+    const outcome = await this.once(
+      caller,
+      { ...call, method: 'POST', params: { operatorId: id }, status: 204 },
+      async (tx) => {
+        const actor = await this.begin(tx, caller);
+        // Before any lookup, so that a non-owner learns nothing about the target.
+        if (!actor.snapshot.grants.isOwner) {
+          throw problem(403, 'owner_required', 'Only an owner can do this.');
+        }
+        await this.unlocks.unlockLoginIn(tx, {
+          actorOperatorId: actor.id,
+          targetOperatorId: id,
+          reason: call.body.reason,
+          app: actor.app,
+        });
+        return undefined;
+      },
+    );
+    if (!outcome.replayed) this.unlocks.logUnlocked(id);
   }
 
   /** Creates an operator with no access. The caller supplied the hash (see `hashTemporaryPassword`). */
