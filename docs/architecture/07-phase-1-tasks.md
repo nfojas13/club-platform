@@ -84,9 +84,9 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02 | Status
 - [x] If containers are not approved, the documented alternative gives the same result
 
 #### P1-04 Contract tooling and shared conventions
-Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Status: in progress (CI check waits for P1-06)
+Owner: lead-architect | Rules: 10, 11 | High-risk: no | Depends on: P1-02 | Status: done (2026-12-25)
 - [x] OpenAPI and JSON Schema sources generate TypeScript and C# types with one command
-- [ ] CI fails when generated files are out of date
+- [x] CI fails when generated files are out of date
 - [x] Money, time, pagination, problem errors, `version` and `Idempotency-Key` are defined once
 - [x] The WebSocket envelope in 06 section 3 is defined, with one example event
 
@@ -98,13 +98,13 @@ Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-04 | Status:
 - [x] No response schema contains a password, PIN, hash or refresh token; on web the token is only a cookie
 
 #### P1-06 Continuous integration
-Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | Status: approved
-- [ ] Every change runs lint, type-check, unit tests and contract drift check; C# builds on Windows
-- [ ] Integration tests run against a real PostgreSQL once P1-32 exists
-- [ ] A failing step blocks merging
-- [ ] Dependency audit and secret scanning run
-- [ ] CI runs type-check and unit tests for every package, so a missing translation fails the build
-- [ ] CI runs the server integration tests, including the shared client against the real gateway
+Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-02, Q5 | Status: done (2026-12-25)
+- [x] Every change runs lint, type-check, unit tests and contract drift check; C# builds on Windows
+- [x] Integration tests run against a real PostgreSQL once P1-32 exists
+- [x] A failing step blocks merging (by the lead's rule only: a private repository on GitHub Free has no branch protection, see `.github/workflows/README.md`)
+- [x] Dependency audit and secret scanning run
+- [x] CI runs type-check and unit tests for every package, so a missing translation fails the build
+- [x] CI runs the server integration tests, including the shared client against the real gateway
 
 #### P1-07 Database access layer and migration runner
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-10 | Status: done (2026-12-21)
@@ -114,12 +114,12 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-
 - [x] The server refuses to start if migrations are missing
 
 #### P1-08 Foundation migration and append-only guard
-Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: done (2026-12-22); CI part waits for P1-06
+Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: done (2026-12-22); CI check added 2026-12-25
 - [x] Creates exactly the tables, constraints and indexes of 03 section 3
 - [x] A reusable guard makes `audit_log` append-only by both trigger and grants
 - [x] `UPDATE`, `DELETE` and `TRUNCATE` on it fail as the app role
 - [x] A second `organization` row is refused
-- [ ] Drizzle schema and database match, checked in CI (`pnpm db:check` exists and passes; wiring it into CI is part of P1-06)
+- [x] Drizzle schema and database match, checked in CI (`pnpm db:check` exists and passes; wiring it into CI is part of P1-06)
 
 #### P1-09 Domain primitives: money, rounding and time
 Owner: backend-builder | Rules: 5, 11 | High-risk: yes | Depends on: P1-02 | Status: done (2026-12-21)

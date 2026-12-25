@@ -1,6 +1,6 @@
 # Phase 1: Foundation
 
-Status: in progress, 66% (25 of 38 steps complete). Last updated: 2026-12-25.
+Status: in progress, 70% (28 of 38 steps complete). Last updated: 2026-12-25.
 
 ## Scope
 
@@ -13,11 +13,11 @@ Monorepo for every app and shared package, server skeleton, database and migrati
 | P1-01 | Approve, verify and install the toolchain | 100% |
 | P1-02 | Monorepo scaffold | 100% |
 | P1-03 | Local development stack | 100% |
-| P1-04 | Contract tooling and shared conventions | 75% |
+| P1-04 | Contract tooling and shared conventions | 100% |
 | P1-05 | Identity and organization contract | 100% |
-| P1-06 | Continuous integration | 0% |
+| P1-06 | Continuous integration | 100% |
 | P1-07 | Database access layer and migration runner | 100% |
-| P1-08 | Foundation migration and append-only guard | 80% |
+| P1-08 | Foundation migration and append-only guard | 100% |
 | P1-09 | Domain primitives: money, rounding and time | 100% |
 | P1-10 | Server skeleton | 100% |
 | P1-11 | Audit log | 100% |
