@@ -1,0 +1,48 @@
+# Gitleaks reads this file. It keeps every default rule.
+#
+# The allowlist names single fake values, and each counts only in the files listed with it. Both must
+# match. Never allow a whole folder or a whole rule. A real secret is not allowlisted: it is replaced
+# at the provider or server, because deleting it from the history does not take it back.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The development-only idempotency key in .env.example. It decodes to 'dev-only-fake-key-do-not-use-in-production-...' and the server refuses it in production."
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^\.env\.example$''']
+regexes = [
+  '''^ZGV2LW9ubHktZmFrZS1rZXktZG8tbm90LXVzZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Njc4OQ==$''',
+]
+
+[[allowlists]]
+description = "Invented passwords, tokens, keys and leak canaries that tests send to prove they are refused or redacted."
+condition = "AND"
+regexTarget = "secret"
+paths = [
+  '''^apps/server/src/.*\.test\.ts$''',
+  '''^apps/server/test/''',
+  '''^apps/manager-web/test/''',
+]
+regexes = [
+  '''^(Zk3vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMa|Qx9vQ8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMb)$''',
+  '''^(temporary-password-1|Accept-Passw0rd-7731|Temp-Accept-99182-xy|Another-Long-Passw0rd-5512)$''',
+  '''^(violet-Harbor-42-lantern|S3cr3t-Passw0rd-do-not-print|Zq9-temporary-secret)$''',
+  '''^(CANARY-frame-text-5531|Zx9-Canary-77413|Zq9-leak-canary-7731|Canary-Value-5521)$''',
+  # Shaped like provider keys on purpose: the audit log tests check that such values are removed.
+  '''^(sk_live_a1b2c3d4e5f6a1b2c3d4e5f6a1b2|ghp_abcdefghijklmnopqrstuvwxyz0123456789|AKIAABCDEFGHIJKLMNOP)$''',
+  # Fixed test data for the outbox, the web build and idempotency.
+  '''^(Zm9vYmFyMTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3BxcnN0|a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6)$''',
+  '''^(dGhlIHNhbXBsZSBub25jZQ==|0b9f7c1e-3a5d-4f6b-8c2e-1d4a6b8c0e2f)$''',
+]
+
+[[allowlists]]
+description = "Made-up tokens in the example messages of the API contract. The signature part is the word 'signature'."
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^packages/contracts/examples/''']
+regexes = [
+  '''^eyJhbGciOiJFZERTQSJ9\.eyJzaWQiOiIwMTk4In0\.c2lnbmF0dXJl$''',
+  '''^(q3Vx8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzM|Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMq3Vx8mT2n0)$''',
+]

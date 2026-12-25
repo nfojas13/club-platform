@@ -1,0 +1,78 @@
+# Its own file so that the Windows runner, the expensive one, only starts when C# or the contracts
+# change. See README.md in this folder.
+name: .NET
+
+on:
+  pull_request:
+    paths:
+      - 'packages/contracts/**'
+      - 'packages/windows-shared/**'
+      - 'apps/client-shell/**'
+      - 'apps/companion/**'
+      - '**/*.cs'
+      - '**/*.csproj'
+      - '**/*.slnx'
+      - '**/*.sln'
+      - '**/NuGet.config'
+      - '**/*.props'
+      - '**/*.targets'
+      - '**/packages.lock.json'
+      - 'global.json'
+      - '.editorconfig'
+      - '.gitattributes'
+      - '.github/workflows/dotnet.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/contracts/**'
+      - 'packages/windows-shared/**'
+      - 'apps/client-shell/**'
+      - 'apps/companion/**'
+      - '**/*.cs'
+      - '**/*.csproj'
+      - '**/*.slnx'
+      - '**/*.sln'
+      - '**/NuGet.config'
+      - '**/*.props'
+      - '**/*.targets'
+      - '**/packages.lock.json'
+      - 'global.json'
+      - '.editorconfig'
+      - '.gitattributes'
+      - '.github/workflows/dotnet.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  dotnet:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Every solution in the repository, so a new app's solution is picked up without a change here.
+      - name: Build and test
+        run: |
+          solutions=$(git ls-files '*.slnx' '*.sln')
+          test -n "$solutions"
+          for solution in $solutions; do
+            dotnet restore "$solution" --locked-mode
+            dotnet build "$solution" --no-restore --configuration Release
+            dotnet test --solution "$solution" --no-build --configuration Release
+          done
