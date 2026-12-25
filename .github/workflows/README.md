@@ -62,15 +62,13 @@ backslashes, or on timing. Do not skip it.
 
 ## Minute budget
 
-The Free plan includes about 2,000 minutes a month for private repositories. Each job is rounded up
-to a whole minute, and Windows minutes are charged at a higher rate than Linux minutes (check the
-current rate under **Settings > Billing**, where the use so far is also shown).
+The Free plan includes $12 of compute a month for private repositories. Each job is rounded up to a
+whole minute. A Linux 2-core minute costs $0.006 and a Windows minute $0.010 (check the current
+rates under **Settings > Billing**, where the use so far is also shown).
 
-Rough cost of one push of code, estimated from a run on the development PC and not yet measured on
-GitHub: `database` about 20 minutes (the server integration tests alone took 16), `checks` 5 to 8,
-`secrets` 1. That is about 30 Linux minutes a push, or roughly 65 pushes a month, fewer with `.NET`
-runs and with the merge to `main`, which runs everything again. Replace these numbers with real ones
-after the first runs.
+Measured on the first pull request (December 2026): `database` 14 minutes, `checks` 5, `secrets` 1,
+`.NET` 1. A run of everything is about 20 Linux minutes and 1 Windows minute, or about $0.13, so the
+month covers about 90 such runs. The merge to `main` runs everything again.
 
 To save minutes: a newer push cancels the older run of the same branch, document-only changes are
 skipped, and Windows starts only for C# and contract changes. Run the checks locally before pushing,
