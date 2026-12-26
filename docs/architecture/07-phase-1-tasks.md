@@ -291,7 +291,7 @@ Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 |
 - [ ] Dates and times are checked on real Android and iOS devices, including an unknown time zone
 - [ ] The five tab names and the server health text are added to `packages/ui-shared` (web-builder)
 - [ ] On real devices, redirects are not followed and the insecure-connection switch exists only in development builds
-- [ ] Decide how server health is shown: `/health/*` is only on the internal listener (ADR 0017)
+- [x] Decide how server health is shown: `/health/*` is only on the internal listener (ADR 0017)
 - [ ] The server setting `AUTH_ALLOWED_ORIGINS` covers the mobile app if its live connection sends an `Origin` header (ADR 0019)
 
 Note (2026-12-26): server health is shown with the public `GET /status` (ADR 0017, "Public status"), built
