@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="[10.0.16]" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="[10.0.16]" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../packages/windows-shared/src/Club.WindowsShared/Club.WindowsShared.csproj" />
+    <ProjectReference Include="../ClientShell.Core/ClientShell.Core.csproj" />
+    <ProjectReference Include="../ClientShell.Ipc/ClientShell.Ipc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClientShell.Tests" />
+  </ItemGroup>
+</Project>

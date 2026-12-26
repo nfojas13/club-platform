@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="../../packages/contracts/csharp/Club.Contracts/Club.Contracts.csproj" />
+  <Project Path="../../packages/windows-shared/src/Club.WindowsShared/Club.WindowsShared.csproj" />
+  <Project Path="src/ClientShell.Core/ClientShell.Core.csproj" />
+  <Project Path="src/ClientShell.Ipc/ClientShell.Ipc.csproj" />
+  <Project Path="src/ClientShell.Service/ClientShell.Service.csproj" />
+  <Project Path="src/ClientShell.UI/ClientShell.UI.csproj" />
+  <Project Path="tests/ClientShell.Tests/ClientShell.Tests.csproj" />
+</Solution>
