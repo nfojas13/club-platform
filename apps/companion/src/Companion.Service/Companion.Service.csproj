@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- So that an environment variable cannot load code into the service. -->
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="[10.0.16]" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../packages/windows-shared/src/Club.WindowsShared/Club.WindowsShared.csproj" />
+    <ProjectReference Include="../Companion.Drivers/Companion.Drivers.csproj" />
+    <ProjectReference Include="../Companion.LocalUi/Companion.LocalUi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Companion.Tests" />
+  </ItemGroup>
+</Project>

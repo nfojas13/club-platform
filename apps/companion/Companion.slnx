@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="../../packages/contracts/csharp/Club.Contracts/Club.Contracts.csproj" />
+  <Project Path="../../packages/windows-shared/src/Club.WindowsShared/Club.WindowsShared.csproj" />
+  <Project Path="src/Companion.Drivers/Companion.Drivers.csproj" />
+  <Project Path="src/Companion.LocalUi/Companion.LocalUi.csproj" />
+  <Project Path="src/Companion.Service/Companion.Service.csproj" />
+  <Project Path="tests/Companion.Tests/Companion.Tests.csproj" />
+</Solution>

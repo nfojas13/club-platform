@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- English, the fallback. -->
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Companion</value></data>
+  <data name="ServiceLabel" xml:space="preserve"><value>Service</value></data>
+  <data name="ServiceRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="ServerLabel" xml:space="preserve"><value>Server</value></data>
+  <data name="DevicesLabel" xml:space="preserve"><value>Devices</value></data>
+  <data name="ServerNotConfigured" xml:space="preserve"><value>No server address is set</value></data>
+  <data name="ServerChecking" xml:space="preserve"><value>Checking</value></data>
+  <data name="ServerOk" xml:space="preserve"><value>Connected</value></data>
+  <data name="ServerNotReady" xml:space="preserve"><value>The server is not ready</value></data>
+  <data name="ServerUnreachable" xml:space="preserve"><value>The server cannot be reached</value></data>
+  <data name="ServerUnexpectedAnswer" xml:space="preserve"><value>The server gave an unexpected answer</value></data>
+  <data name="DeviceReceiptPrinter" xml:space="preserve"><value>Receipt printer</value></data>
+  <data name="DeviceCashDrawer" xml:space="preserve"><value>Cash drawer</value></data>
+  <data name="DeviceBarcodeScanner" xml:space="preserve"><value>Barcode scanner</value></data>
+  <data name="DevicePaymentTerminal" xml:space="preserve"><value>Payment terminal</value></data>
+  <data name="StateReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="StateNotConnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="StateNeedsAttention" xml:space="preserve"><value>Needs attention</value></data>
+  <data name="StateUnknown" xml:space="preserve"><value>State unknown</value></data>
+  <data name="Simulated" xml:space="preserve"><value>Simulated, no hardware</value></data>
+  <data name="ReadOnly" xml:space="preserve"><value>This page only shows information. It refreshes every 10 seconds.</value></data>
+</root>
