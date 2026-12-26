@@ -81,7 +81,7 @@ export async function startTestApi(extraModules: readonly Type[] = []): Promise<
   // The routes of the test-only SampleModule are public; they are listed here so that the start-up
   // check, which compares routes with the contract, accepts them.
   const contract = [
-    ...PROBE_CONTRACT.slice(0, 2),
+    ...PROBE_CONTRACT.slice(0, 3),
     op('POST', '/test-only/things', pub()),
     op('GET', '/test-only/boom', pub()),
     op('GET', '/test-only/denied', pub()),

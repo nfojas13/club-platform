@@ -256,6 +256,13 @@ Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 |
 - [ ] Decide how server health is shown: `/health/*` is only on the internal listener (ADR 0017)
 - [ ] The server setting `AUTH_ALLOWED_ORIGINS` covers the mobile app if its live connection sends an `Origin` header (ADR 0019)
 
+Note (2026-12-26): server health is shown with the public `GET /status` (ADR 0017, "Public status"), built
+on the server before the scaffold. It reports only "ok" or "not ready".
+
+Follow-ups:
+
+- The database health ping is abandoned on timeout, not cancelled: give it its own `query_timeout`, and keep one pending check per name before more checks are registered (security audit of `/status`, low)
+
 #### P1-30 Client shell scaffold
 Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
 - [ ] Solution has Service, UI, Ipc, Core and test projects, and builds without warnings

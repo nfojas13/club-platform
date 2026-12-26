@@ -23,6 +23,11 @@ export class HealthService implements OnModuleDestroy {
   private readonly checks: ReadinessCheck[] = [];
   private draining = false;
 
+  /** A stop signal has arrived. */
+  get shuttingDown(): boolean {
+    return this.draining;
+  }
+
   register(check: ReadinessCheck): void {
     this.checks.push(check);
   }

@@ -149,6 +149,12 @@
         "code": { "$ref": "#/$defs/ProblemCode" }
       }
     },
+    "PublicStatus": {
+      "type": "object",
+      "description": "The answer of GET /status, which anyone can call. Only the overall status may ever be here.",
+      "required": ["status"],
+      "properties": { "status": { "type": "string", "enum": ["ok"] } }
+    },
     "HealthStatus": {
       "type": "object",
       "required": ["status"],

@@ -128,7 +128,7 @@ export class FakeServer {
       session.revoked = true;
       return respond(204);
     }
-    if (path.startsWith('/health/')) return respond(200, { status: 'ok' });
+    if (path.startsWith('/health/') || path === '/status') return respond(200, { status: 'ok' });
     if (!ok) return respond(401, { code: 'unauthenticated' });
     const key = headers['Idempotency-Key'];
     if (key !== undefined) {

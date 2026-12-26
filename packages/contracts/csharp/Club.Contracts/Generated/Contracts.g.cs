@@ -328,6 +328,18 @@ namespace Club.Contracts
 
     }
 
+    /// <summary>
+    /// The answer of GET /status, which anyone can call. Only the overall status may ever be here.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PublicStatus
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required PublicStatusStatus Status { get; init; }
+
+    }
+
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class HealthStatus
     {
@@ -1647,6 +1659,16 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"club-web")]
         [System.Runtime.Serialization.EnumMember(Value = @"club-web")]
         ClubWeb = 0,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum PublicStatusStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"ok")]
+        [System.Runtime.Serialization.EnumMember(Value = @"ok")]
+        Ok = 0,
 
     }
 

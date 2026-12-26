@@ -212,6 +212,7 @@ export function op(method: string, path: string, access: Access): ContractOperat
 export const PROBE_CONTRACT: ContractOperation[] = [
   op('GET', '/health/live', pub()),
   op('GET', '/health/ready', pub()),
+  op('GET', '/status', pub()),
   op('GET', '/probe/public', pub()),
   op('GET', '/probe/me', anyOp()),
   op('GET', '/probe/me-pw', anyOp(true)),
