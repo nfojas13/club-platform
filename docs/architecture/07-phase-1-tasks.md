@@ -325,10 +325,21 @@ Follow-ups:
 - Add a repository `NuGet.config` that lists only nuget.org with package source mapping
 
 #### P1-31 Companion scaffold
-Owner: windows-builder | Rules: none | High-risk: no | Depends on: P1-30 | Status: approved
-- [ ] Service and local web page run, listening on localhost only
-- [ ] Printer, drawer, scanner and terminal interfaces exist, with fake versions and tests
-- [ ] Uses `packages/windows-shared`
+Owner: windows-builder | Rules: none | High-risk: no | Depends on: P1-30 | Status: done (2026-12-27)
+- [x] Service and local web page run, listening on localhost only
+- [x] Printer, drawer, scanner and terminal interfaces exist, with fake versions and tests
+- [x] Uses `packages/windows-shared`
+
+Follow-ups:
+
+- Before anything calls the payment terminal: register fakes only behind a development setting, and refuse simulated devices for money
+- Before server integration: the terminal result returns the provider reference, approved amount and currency, which the server verifies (rule 6)
+- Before real devices: poll device state in the background instead of on each page load; a session-0 service cannot read a keyboard-mode (HID) scanner; the fake scanner keeps early scans, which a real one must drop
+- Before any action or sign-in on the local page: authentication, and a way to know the page is genuine (port squatting)
+- Before installing as a service: Program Files with an admin-only ACL and a low-privilege account, file or event logging, service recovery, the server URL bound to the paired credential, a `CLUBCOMPANION_` environment prefix
+- Move the status service, settings parsing and log setup, now duplicated with the client shell, into `packages/windows-shared`
+- Not built yet (spec 4.5): pairing, print and drawer jobs, the offline queue and the customer display
+- Choose the printer, drawer, scanner and terminal models for the first club (human)
 
 #### P1-32 Integration test harness
 Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-07 | Status: done (2026-12-25)
