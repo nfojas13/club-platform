@@ -1,0 +1,8 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The bundle holds the values of these, so a change must rebuild it.
+    "build": { "env": ["APP_VARIANT", "EXPO_PUBLIC_*"] }
+  }
+}

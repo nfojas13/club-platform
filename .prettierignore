@@ -12,6 +12,11 @@ coverage/
 test-results/
 playwright-report/
 .turbo/
+.expo/
+.c/
+expo-env.d.ts
+/apps/manager-mobile/android/
+/apps/manager-mobile/ios/
 /apps/client-shell/**/bin/
 /apps/client-shell/**/obj/
 /apps/companion/**/bin/
