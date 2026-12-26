@@ -55,8 +55,8 @@ Windows:
   `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:/Android/tmp` (a short folder that exists).
 - **Keep the repository in a short folder.** Windows stops native builds at 260 characters. The longest
   generated file is the repository folder's path plus 226 characters, so that folder's path can be at most
-  33 characters. `E:\club-platform-agents` (23) should fit (calculated, not yet built there). These keep
-  paths short: `virtualStoreDirMaxLength` in `pnpm-workspace.yaml` and, through
+  33 characters. `E:\club-platform-agents` (23) fits: an `arm64-v8a` debug build succeeded there on
+  2026-12-27. These keep paths short: `virtualStoreDirMaxLength` in `pnpm-workspace.yaml` and, through
   `plugins/short-native-build-path.cjs`, CMake's build folder (`.c/` at the repository root) and its object
   path limit.
 - In a deeper folder (a git worktree), build once with a flat `node_modules`, then restore. Run the Expo
