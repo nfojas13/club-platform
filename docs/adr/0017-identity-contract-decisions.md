@@ -124,6 +124,23 @@ permissions cannot be assigned to one branch. Deleting a set and assigning it ru
 forward. The public listener answers 404, and P1-10 needs a test
 for it. `/health/ready` returns only `{ status }`.
 
+### Public status (P1-29, 2026-12-26)
+The mobile app shows server health, and `/health/*` is not reachable from a phone. The human decided on a
+separate public operation, `GET /api/v1/status`; the internal listener does not change.
+- Exposed: whether the server can serve. 200 `{ "status": "ok" }`, or 503 `not_ready` with a fixed title and
+  no `detail` or `errors`. No dependency names, versions, timings or host names. An anonymous caller learns
+  only that there is a club server and whether it works, which a sign-in attempt already shows.
+- "Can serve" is the readiness of `/health/ready`: every registered check passes (today the database) and the
+  process is not shutting down.
+- Load: one dependency check per process per 5 seconds at most, shared by concurrent callers, failures
+  included, so the database load does not grow with the number of callers. Shutting down is answered at once,
+  never from the cache. No per-IP rate limit: a cached answer costs about as much as a 404, and everyone in a
+  club shares one address.
+- `PublicStatus` is its own schema, so a field added to the internal `HealthStatus` cannot reach the public.
+- Alternatives: forwarding `/health/ready` through the proxy (names the failed checks, uncached); showing
+  only whether the server answers (says nothing about the database).
+- Consequence: the status can be up to 5 seconds old, plus the time of a check.
+
 ### Caching, idempotency and the audit log (H5, M5)
 Every response carries `Cache-Control: no-store` and `Pragma: no-cache`. The idempotency store keeps a
 SHA-256 of the canonical request and the response, never the request body, scoped to caller, method and route,

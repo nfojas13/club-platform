@@ -66,6 +66,7 @@ const PHASE_1: [string, string][] = [
   ['GET /health/live', 'public'],
   ['GET /health/ready', 'public'],
   ['GET /metrics', 'public'],
+  ['GET /status', 'public'],
 ];
 
 describe('coverage of 06 section 2, Phase 1', () => {

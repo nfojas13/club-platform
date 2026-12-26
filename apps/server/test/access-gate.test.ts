@@ -21,7 +21,7 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((a) => a.close()));
 });
 
-const health = PROBE_CONTRACT.slice(0, 2);
+const health = PROBE_CONTRACT.slice(0, 3);
 /** Production refuses to start without its own key; any 32 varied bytes will do here. */
 const PRODUCTION_KEY = randomBytes(32).toString('base64');
 

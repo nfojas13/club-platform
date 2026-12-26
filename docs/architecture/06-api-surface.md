@@ -45,6 +45,7 @@ Permission names are in section 4. "session" means the customer's own session.
 | `GET/PATCH /organization` | `organization.view` / `organization.manage` |
 | `GET/POST /branches`, `GET/PATCH /branches/{id}`, `POST /branches/{id}/archive` | `branches.view` / `branches.manage` |
 | `GET /audit-log` | `audit.view` |
+| `GET /status` | public. Only whether the server can serve (200) or not (503 `not_ready`); the check is shared and cached for 5 s |
 | `GET /health/live`, `GET /health/ready`, `GET /metrics` | internal network only |
 
 Every operation declares `x-public`, `x-any-operator` or `x-required-permission` (with a scope) in the contract; see [ADR 0017](../adr/0017-identity-contract-decisions.md).

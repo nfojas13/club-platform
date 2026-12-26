@@ -60,6 +60,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tells whether the server can serve requests.
+         * @description Anonymous, for showing whether the server can be used, for example on the mobile sign-in screen. 200 means every dependency the API needs answers (the readiness checks, the database among them) and the server is not shutting down; otherwise 503 not_ready. Nothing else is said: no dependency names, versions, timings or host names, in the body, the Problem detail or the headers. So that anonymous callers cannot load the database, each API process runs the dependency checks at most once every 5 seconds: callers that arrive while a check runs share it, and its result, good or bad, is reused for 5 seconds after it finishes. Shutting down is not cached: it answers 503 at once. There is therefore no rate limit and no 429. Clients treat any other answer, or none (a proxy answers 502 when the server is down), as not available.
+         */
+        get: operations["getPublicStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -639,6 +659,11 @@ export interface components {
             /** @description JSON Pointer to the field in the request body, for example /price/amountMinor. */
             pointer: string;
             code: components["schemas"]["ProblemCode"];
+        };
+        /** @description The answer of GET /status, which anyone can call. Only the overall status may ever be here. */
+        PublicStatus: {
+            /** @enum {string} */
+            status: "ok";
         };
         HealthStatus: {
             /** @enum {string} */
@@ -1301,6 +1326,7 @@ export type KnownFieldProblemCode = components['schemas']['KnownFieldProblemCode
 export type EntityId = components['schemas']['EntityId'];
 export type Problem = components['schemas']['Problem'];
 export type FieldProblem = components['schemas']['FieldProblem'];
+export type PublicStatus = components['schemas']['PublicStatus'];
 export type HealthStatus = components['schemas']['HealthStatus'];
 export type EventEnvelope = components['schemas']['EventEnvelope'];
 export type SessionUpdatedData = components['schemas']['SessionUpdatedData'];
@@ -1471,6 +1497,40 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPublicStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server can serve requests. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStatus"];
+                };
+            };
+            /** @description not_ready: the server is running but cannot serve requests now. The Problem has a fixed title and no detail or errors. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             default: components["responses"]["Problem"];

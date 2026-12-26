@@ -206,6 +206,13 @@ async function statusChange(from: 'active' | 'disabled'): Promise<Call> {
 const ALLOWED: Record<string, () => Promise<Call>> = {
   getHealthLive: () => Promise.resolve(health()),
   getHealthReady: () => Promise.resolve(health()),
+  getPublicStatus: () =>
+    Promise.resolve({
+      verify: (reply) => {
+        expectNoStore(reply);
+        expect(reply.json).toEqual({ status: 'ok' });
+      },
+    }),
   getMetrics: async () => {
     const operator = await harness.signedInOperator();
     return {
@@ -670,12 +677,36 @@ const DENIED: Record<string, { call: Omit<Call, 'verify'>; status: number; code:
   },
 };
 
+/**
+ * Public operations that take no credential and no input, so there is nothing to get wrong: they are
+ * open to everyone by design. Each needs a reason, and only a read can be listed.
+ */
+const OPEN_BY_DESIGN: Record<string, string> = {
+  getPublicStatus: 'ADR 0017, Public status: the sign-in screen shows it before anyone signs in',
+};
+
 describe('every Phase 1 operation has a denied case', () => {
   // A non-public operation gets its denied cases from the matrix, which checks its own coverage.
-  it('every public operation is refused here or is internal only', () => {
+  it('every public operation is refused here, is open by design or is internal only', () => {
     const open = operations.filter((op) => op.isPublic && !internalOnly.includes(op));
-    expect(Object.keys(DENIED).sort()).toEqual(open.map((op) => op.operationId).sort());
+    const listed = [...Object.keys(DENIED), ...Object.keys(OPEN_BY_DESIGN)];
+    expect(listed.sort()).toEqual(open.map((op) => op.operationId).sort());
   });
+
+  it.each(Object.keys(OPEN_BY_DESIGN))(
+    '%s: open by design, a read that takes nothing and answers any caller alike',
+    async (id) => {
+      const op = operations.find((o) => o.operationId === id) as Operation;
+      const contract = raw.get(id) as ContractOp & { parameters?: unknown; requestBody?: unknown };
+      expect(op.method).toBe('GET');
+      expect(contract.parameters).toBeUndefined();
+      expect(contract.requestBody).toBeUndefined();
+      expect(contract['x-audit-action']).toBeUndefined();
+      const anonymous = await send(op, {});
+      const junk = await send(op, { headers: { ...WEB, authorization: 'Bearer junk' } });
+      expect([junk.status, junk.text]).toEqual([anonymous.status, anonymous.text]);
+    },
+  );
 
   it.each(Object.keys(DENIED))('%s: a wrong credential is refused', async (id) => {
     const { call, status, code } = DENIED[id] as (typeof DENIED)[string];

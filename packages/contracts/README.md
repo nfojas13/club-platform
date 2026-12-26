@@ -67,7 +67,7 @@ Also required: `x-audit-action` on every operation that is not a GET; `x-allowed
 
 ## Errors
 
-Malformed JSON is 400 `bad_request`, not `validation_failed`: the body could not be read at all, so there is no field to point to. `validation_failed` always carries `errors` with a `KnownFieldProblemCode` per field. Other codes: `method_not_allowed` (405), `payload_too_large` (413), `unsupported_media_type` (415), `not_ready` (503, from `/health/ready`).
+Malformed JSON is 400 `bad_request`, not `validation_failed`: the body could not be read at all, so there is no field to point to. `validation_failed` always carries `errors` with a `KnownFieldProblemCode` per field. Other codes: `method_not_allowed` (405), `payload_too_large` (413), `unsupported_media_type` (415), `not_ready` (503, from `/health/ready` and the public `/status`).
 
 ## Secrets
 

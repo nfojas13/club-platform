@@ -53,7 +53,12 @@ export type Request = <P extends ApiPath, M extends MethodsOf<P>>(
 ) => Promise<ResponseOf<P, M>>;
 
 /** No token is sent, and a signed-out app may call them. */
-const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/health/live', '/health/ready', '/metrics']);
+const PUBLIC_PATHS: ReadonlySet<string> = new Set([
+  '/health/live',
+  '/health/ready',
+  '/metrics',
+  '/status',
+]);
 /** Waits before the second and third attempt. */
 const RETRY_DELAYS_MS = [250, 1000] as const;
 /** A server that asks for longer is not waited for; the error says how long. */

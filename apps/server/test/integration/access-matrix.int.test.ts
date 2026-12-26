@@ -9,6 +9,8 @@ const NOT_CHECKED: Record<string, string> = {
   getHealthLive: 'public, internal listener only; health and lifecycle tests',
   getHealthReady: 'public, internal listener only; health and lifecycle tests',
   getMetrics: 'public, internal listener only; no operator',
+  getPublicStatus:
+    'public: tells anyone only whether the server can serve; public-status.int.test.ts',
   loginOperator: 'public: it is how one signs in; login.int.test.ts',
   loginOperatorMobile: 'public: it is how one signs in; login.int.test.ts',
   refreshOperatorSession: 'public: the refresh cookie is its credential; auth-sessions tests',
