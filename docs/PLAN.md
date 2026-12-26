@@ -271,12 +271,20 @@ Follow-ups:
 - lead-architect: this task is marked not high-risk, but it adds token storage and transport settings (it was audited)
 
 #### P1-30 Client shell scaffold
-Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
-- [ ] Solution has Service, UI, Ipc, Core and test projects, and builds without warnings
-- [ ] UI and service exchange one versioned ping over a named pipe
-- [ ] The pipe refuses other users and unknown or oversized messages, with tests
-- [ ] Runs as a normal console process in development; makes **no** changes to Windows policy or shell
-- [ ] `packages/windows-shared` connects using generated types
+Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: done (2026-12-27)
+- [x] Solution has Service, UI, Ipc, Core and test projects, and builds without warnings
+- [x] UI and service exchange one versioned ping over a named pipe
+- [x] The pipe refuses other users and unknown or oversized messages, with tests
+- [x] Runs as a normal console process in development; makes **no** changes to Windows policy or shell
+- [x] `packages/windows-shared` connects using generated types
+
+Follow-ups:
+
+- Check on a real PC: a second Windows account is refused, the service as LocalSystem works with a guest-run window, and another computer cannot open the pipe
+- Before an installer: keep the service running and retry when the pipe name is taken; make a pipe failure trigger service recovery; rate-limit refusal and retry warnings; make the install folder and `appsettings.json` read-only for the guest; log to a file; check the UI account is a user (Entra ID `S-1-12-1-*` accounts are refused today)
+- Before any pipe message beyond ping: add the per-launch nonce, caller process check and fixed command list of ADR 0008
+- Run the status check against the real server in CI or the simulator
+- Add a repository `NuGet.config` that lists only nuget.org with package source mapping
 
 #### P1-31 Companion scaffold
 Owner: windows-builder | Rules: none | High-risk: no | Depends on: P1-30 | Status: approved
