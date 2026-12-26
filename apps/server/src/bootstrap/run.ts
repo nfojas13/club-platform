@@ -17,6 +17,7 @@ import { ConfigError, loadConfig, type AppConfig } from '../common/config/config
 import { DatabaseModule, DatabaseStartupError } from '../db/index.js';
 import { JobQueueModule } from '../db/jobs/index.js';
 import { OutboxModule } from '../outbox/index.js';
+import { RetentionModule } from '../retention/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { AuditModule } from '../modules/audit/index.js';
@@ -267,6 +268,7 @@ export async function runWorker(deps: RunDeps): Promise<RunningWorker | undefine
               database,
               OutboxModule.forWorker({ imports: [database], consumers: [RealtimeConsumer] }),
               JobQueueModule.register({ imports: [database], supervise: true }),
+              RetentionModule.forWorker({ imports: [database] }),
             ]
           : [],
       ),

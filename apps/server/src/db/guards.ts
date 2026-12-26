@@ -302,6 +302,13 @@ export const SECURITY_FUNCTIONS: readonly SecurityFunction[] = [
     language: 'plpgsql',
     appExecute: true,
   },
+  {
+    name: 'purge_session_history',
+    sha256: '73e4601faf9b103fbe32d478ecc239952686314cff9fe446ce5bcf4f5f10282d',
+    definer: true,
+    language: 'plpgsql',
+    appExecute: true,
+  },
 ];
 
 /**
@@ -460,6 +467,21 @@ export const GRANT_PROTECTED_TABLES: readonly string[] = [
     'instance',
     'bam',
   ].map((t) => `pgboss.${t}`),
+];
+
+/** The session purge (migration 0010), checked once it is among the files. */
+export const SESSION_PURGE_MIGRATION = { version: 10, name: 'session_history_purge' } as const;
+
+/**
+ * Sessions and retired tokens are deleted only by purge_session_history (ended 90 days ago): the
+ * application role must hold none of these rights, or it could delete a live session or forget a
+ * retired token and so switch reuse detection off.
+ */
+export const SESSION_FORBIDDEN_RIGHTS: readonly string[] = [
+  ...['DELETE', 'TRUNCATE', 'TRIGGER'].map((p) => `public.operator_sessions|${p}`),
+  ...['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER'].map(
+    (p) => `public.operator_session_retired_tokens|${p}`,
+  ),
 ];
 
 /**

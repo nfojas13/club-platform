@@ -233,7 +233,8 @@ Notes
   `(occurred_at DESC, id DESC)` for the unfiltered list;
   `outbox_deliveries(consumer, next_attempt_at) WHERE status = 'pending'`;
   `idempotency_keys(created_at)` for the 24 hour purge; `operator_assignments(permission_set_id)` and
-  `(branch_id) WHERE branch_id IS NOT NULL` for the "in use" checks.
+  `(branch_id) WHERE branch_id IS NOT NULL` for the "in use" checks;
+  `operator_sessions(least(expires_at, revoked_at))` for the session purge.
 - **Rights of the application role** (exact; nothing gets TRUNCATE, TRIGGER or REFERENCES):
 
   | Table | SELECT | INSERT | UPDATE | DELETE |
@@ -245,7 +246,9 @@ Notes
   | operator_session_retired_tokens (written by a trigger) | yes | no | no | no |
 
   `login_attempts` (90 days) and `idempotency_keys` (24 hours) are purged only through `purge_login_attempts()` and
-  `purge_idempotency_keys()`, which never delete newer rows. Routine and anonymous events (failed logins, repeated reuse
+  `purge_idempotency_keys()`, which never delete newer rows. Sessions that ended (revoked or expired) more than 90 days
+  ago are deleted with their retired tokens only through `purge_session_history()` (migration 0010, batched; ADR 0018).
+  Routine and anonymous events (failed logins, repeated reuse
   of a revoked family) go to `login_attempts`; only state transitions are audited (ADR 0018, audit volume).
 - **The append-only guard**: `club_append_only('public.table')` (migration 0002) adds a row trigger for
   UPDATE and DELETE and a statement trigger for TRUNCATE, both `ENABLE ALWAYS`, and takes UPDATE, DELETE, TRUNCATE,

@@ -955,6 +955,7 @@ describe('rights of the application role', () => {
       'purge_idempotency_keys',
       'purge_login_attempts',
       'purge_outbox_2',
+      'purge_session_history',
     ];
     expect(rows.filter((r) => r.app === true).map((r) => r.proname)).toEqual(callable);
     expect(rows.filter((r) => r.everyone === true)).toEqual([]);
@@ -985,6 +986,7 @@ describe('rights of the application role', () => {
       'purge_login_attempts',
       'purge_outbox',
       'purge_outbox_2',
+      'purge_session_history',
     ]);
     expect(await appState(`SELECT club_append_only('audit_log')`)).toBe('42501');
     expect(await appState(`SELECT club_app_privileges('audit_log', 'SELECT, UPDATE')`)).toBe(

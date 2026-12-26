@@ -7,7 +7,8 @@ import type { Transaction } from './database.js';
  *  - one row per refresh-token family; `id` is the JWT `sid` and never changes;
  *  - a rotation is one conditional UPDATE; the database files the old hash in the retired table
  *    (this code never inserts there);
- *  - revocation is one-way; times only move forward.
+ *  - revocation is one-way; times only move forward;
+ *  - nothing is deleted here: ended sessions go through `purge_session_history` (`purgeEnded`).
  *
  * All times come from PostgreSQL (`statement_timestamp()`), never from the application clock, so
  * that every node and the retired-token timestamps use the same clock. Timestamps are returned as
@@ -101,7 +102,29 @@ const ROTATED_COLUMNS = sql`
   o.auth_version, o.must_change_password,
   coalesce(o.must_change_by <= ${NOW}, false) AS temporary_password_expired`;
 
+/** How long an ended session is kept. The database refuses to go lower (migration 0010). */
+export const SESSION_HISTORY_RETENTION_DAYS = 90;
+
 export const sessionRepository = {
+  /**
+   * One batch of `purge_session_history`: sessions that ended (revoked or expired) more than
+   * `retentionDays` ago, with their retired tokens. Never a live session. `batchLimit` (100 to 50000)
+   * bounds the tokens and the sessions of one call. Returns the rows removed; call again, each time in
+   * a new transaction, until it returns 0.
+   */
+  async purgeEnded(
+    tx: Transaction,
+    options: { readonly batchLimit: number; readonly retentionDays?: number },
+  ): Promise<number> {
+    const days = options.retentionDays ?? SESSION_HISTORY_RETENTION_DAYS;
+    const row = first<{ removed: string }>(
+      await tx.db.execute(sql`
+        SELECT purge_session_history(make_interval(days => ${days}),
+                                     ${options.batchLimit}::int)::text AS removed`),
+    );
+    return Number(row?.removed ?? 0);
+  },
+
   /** A new family. The database refuses it for an operator that is not active (CG004). */
   async createFamily(
     tx: Transaction,

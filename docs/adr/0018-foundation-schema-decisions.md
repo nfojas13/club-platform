@@ -39,9 +39,7 @@ session_id FK ON DELETE CASCADE, retired_at)` holds every replaced hash. **Migra
   `previous_refresh_token_hash` column: a token two rotations old would look unknown, so a copied token that was
   already rotated twice would not raise the alert or revoke the family.
 - `app` is `manager_web` or `manager_mobile` (a web family cannot refresh on the mobile route and the other way round).
-- The retired table has only SELECT for the application role and no purge yet. Retention (for example
-  rows of sessions that ended more than 90 days ago) is designed with P1-15, together with the DELETE right.
-  **HUMAN:** none needed now.
+- The retired table has only SELECT for the application role. Retention: see "Session history purge (0010)" below.
 
 ### Grants
 Default privileges give the application role SELECT and INSERT on new tables. `0002` replaces that with an explicit
@@ -123,6 +121,32 @@ Migration 0004 is additive: **guard functions are never replaced or dropped** (t
 - **F4, settings v2** (`settings_secret_key_v2_check`): every dot segment is tested, with nouns secret, password, passwd, passphrase, api_key, private_key, access_key, signing_key, hmac, credential, token, cookie, jwt, bearer, otp, pin (the last four as whole words). The parameter suffix (`_ttl`, `_ttl_seconds`, `_days`, `_seconds`, `_minutes`, `_enabled`, `_count`) removes only the noun it follows: `auth.access_token_ttl_seconds` is plain, `auth.secret_token_ttl` is not, `token.ttl` is not (the first segment names a secret). Known limit: any key can still hide a secret under a non-secret name; the settings catalogue (P1-11) is the allow-list.
 - **F5, lint**: the purge functions are guard functions; `CREATE FUNCTION ... SECURITY DEFINER` is refused unless the name is in `SECURITY_DEFINER_ALLOWED` (derived from the registry); `ALTER FUNCTION ... OWNER TO` and `... SECURITY DEFINER` are refused; `CREATE TRIGGER` on a table with security triggers is refused unless the trigger name is in `ALLOWED_TRIGGER_NAMES` (a new trigger is added to the registry on purpose); GRANT and REVOKE on `operator_sessions` are refused (its rights are set by `club_app_privileges`); DISABLE ROW LEVEL SECURITY on a registered table is refused (already covered by the ADD-only rule, now tested).
 - **F6, residual risks** (accepted, to be known): (1) the migration role owns every table and function, so it can do anything the lint misses, including inside DO blocks or function bodies; the lint is a review aid and the start-up check at boot is the barrier, and it only runs when the server starts. (2) A superuser can do anything. (3) Between two starts, a change by the migration role is not noticed until the next start; a periodic call of the same check (a Phase 1 later task or a health endpoint) would shorten that. (4) The start-up check compares fingerprints and hashes, not behaviour. (5) **Deploying 0004 or 0005 to a database that already has audit rows**: adding the audit CHECK validates every existing row and the migration fails if a row holds a key or value that the new rule refuses (for example a key `passwordChangedAt` with a non-timestamp string, a 64-hex string, or a nested secret key). `audit_log` can never be updated, so such a row cannot be fixed: before deploying to a database with real audit rows, run the check as a SELECT over `changes` (copy the function and run `SELECT count(*) FROM audit_log WHERE NOT club_audit_changes_ok_3(changes)` on a copy) and decide on a migration that adds the CHECK as NOT VALID for old rows. Nothing in production exists yet; this is a note for the first real upgrade.
+
+### Session history purge (0010, P1-36)
+A session has **ended** when it was revoked or when `expires_at` passed (idle expiry, never later than
+`absolute_expires_at`): `least(expires_at, revoked_at)`, so disabling an operator, which also revokes long-expired
+rows, does not restart the clock. **Human decision (2026-12-27):** 90 days after that the session and its retired tokens
+are deleted. The audit log is not touched. A live session and its retired tokens are never deleted (reuse detection needs
+them); a token of a purged session answers like an unknown one (401), as it had no other effect on an ended family.
+
+`purge_session_history(retention interval, batch_limit integer)` (SECURITY DEFINER, `search_path = pg_catalog`,
+EXECUTE for the application role only) deletes at most `batch_limit` retired tokens and then at most `batch_limit`
+sessions that have no token left (100 to 50000, default 5000), and returns the rows removed; the caller repeats until 0,
+one transaction per call. The retention is never under 90 days (NULL and negative values included). Rows are picked
+with `FOR UPDATE SKIP LOCKED`, so the purge never waits for a locked session, and parallel runs, sign-in and refresh do
+not wait for it; disabling an operator or resetting a password also updates long-expired rows that are not revoked, so it
+can wait briefly for a running batch. A session is picked only if its `last_used_at` (which the session guard never moves
+back) is also older than the retention, so an application role that writes an old `revoked_at` cannot have a recently used
+session deleted; the worker's overdue check omits that condition on purpose and reports such a row. Index:
+`operator_sessions_ended_idx` on the expression. The application role still has no DELETE: the function is in the
+registry of `src/db/guards.ts`, and the start-up check refuses a role that holds DELETE, TRUNCATE or TRIGGER on either
+table, or INSERT or UPDATE on the retired table. No DELETE trigger was added to the tables: only the owner could delete
+without the function, and it could drop a trigger too.
+
+`purge_login_attempts` and `purge_idempotency_keys` (0003) delete everything that is old in one statement. With an
+hourly run that is one hour's rows. A large backlog (first run after a long pause, or a flood of login attempts) could
+exceed `DB_STATEMENT_TIMEOUT_MS` (30 s by default), roll back and fail again on every run; the alert for a failed purge
+shows it, and the remedy is then a batched successor function.
 
 ### System permission sets
 `0002` inserts exactly one row, `permission_sets(name 'Owner', system_key 'owner')` with a `uuidv7()` id and **no

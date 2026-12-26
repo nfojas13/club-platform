@@ -69,6 +69,8 @@ export const operatorSessions = pgTable(
     index('operator_sessions_operator_active_idx')
       .on(t.operatorId)
       .where(sql`${t.revokedAt} IS NULL`),
+    // The order of purge_session_history (migration 0010): when the session ended.
+    index('operator_sessions_ended_idx').on(sql`least(${t.expiresAt}, ${t.revokedAt})`),
   ],
 );
 
