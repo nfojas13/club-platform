@@ -33,7 +33,7 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 ├─ tools/
 │  ├─ simulator/              fake PCs, payments, tournament entries
 │  └─ tsconfig/ eslint/       shared configuration
-├─ e2e/                       web/ (Playwright), mobile/ (Maestro)
+├─ e2e/                       mobile/ (Maestro); web tests: apps/manager-web/e2e
 ├─ infra/
 │  ├─ compose/                docker-compose.yml, Caddyfile
 │  └─ backup/                 backup and restore scripts
@@ -93,7 +93,7 @@ flowchart TD
 | `apps/manager-web`, `packages/ui-shared`, `packages/api-client` | web-builder |
 | `apps/manager-mobile` | mobile-builder |
 | `apps/client-shell`, `apps/companion`, `packages/windows-shared` | windows-builder |
-| `e2e`, `tools/simulator`, acceptance tests | test-engineer |
+| `e2e`, `apps/manager-web/e2e`, `tools/simulator`, acceptance tests | test-engineer |
 | Root configuration, `infra`, CI | lead-architect (scaffolding) |
 
 `ui-shared` also needs mobile strings. Strings are split into one file per feature and language so that

@@ -335,11 +335,17 @@ Follow-ups:
 - At deployment, keep `INTERNAL_PORT` behind the firewall.
 
 #### P1-34 Web end-to-end tests
-Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-20, P1-26, P1-27, P1-28 | Status: approved
-- [ ] The phase demo at the top of 07 runs as a Playwright test in CI
-- [ ] Both languages and a phone-size screen are covered
-- [ ] No test relies on fixed waiting times
-- [ ] Automated runs can load demo data without typing (`db:seed` requires a terminal and the organization name), without weakening that guard for real installations
+Owner: test-engineer | Rules: none | High-risk: no | Depends on: P1-20, P1-26, P1-27, P1-28 | Status: done (2026-12-26)
+- [x] The phase demo at the top of 07 runs as a Playwright test in CI
+- [x] Both languages and a phone-size screen are covered
+- [x] No test relies on fixed waiting times
+- [x] Automated runs can load demo data without typing (`db:seed` requires a terminal and the organization name), without weakening that guard for real installations
+
+Follow-ups:
+
+- A revoked operator stays on screen until the next profile check (up to 60 s): the web app opens no
+  WebSocket. The server refuses at once.
+- A refresh within 5 s of sign-in or rotation gets 429, so a quick reload or password change pauses for 5 s.
 
 #### P1-35 Documentation and phase demo
 Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 | Status: approved

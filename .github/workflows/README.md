@@ -73,9 +73,9 @@ whole minute. A Linux 2-core minute costs $0.006 and a Windows minute $0.010 (ch
 rates under **Settings > Billing**, where the use so far is also shown).
 
 Measured on the first pull request (December 2026): `database` 14 minutes, `checks` 5, `secrets` 1,
-`.NET` 1. A run of everything is about 20 Linux minutes and 1 Windows minute, or about $0.13, so the
-month covers about 90 such runs. The merge to `main` runs everything again. The `e2e` job was added
-after that measurement and has not been measured; expect a few more minutes for each run.
+`.NET` 1. The `e2e` job, added later, took 3. A run of everything is about 24 Linux minutes and 1
+Windows minute, or about $0.15, so the month covers about 80 such runs. The merge to `main` runs
+everything again.
 
 To save minutes: a newer push cancels the older run of the same branch, document-only changes are
 skipped, and Windows starts only for C# and contract changes. Run the checks locally before pushing,
