@@ -1,0 +1,55 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ClientShell.Ipc;
+
+/// <summary>Turns messages into UTF-8 JSON and back, refusing anything it does not know.</summary>
+public static class MessageCodec
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectNullableAnnotations = true,
+        AllowDuplicateProperties = false,
+        MaxDepth = 2,
+    };
+
+    public static byte[] Encode(PipeMessage message) => JsonSerializer.SerializeToUtf8Bytes(message, Options);
+
+    public static bool TryDecode(
+        ReadOnlySpan<byte> body,
+        [NotNullWhen(true)] out PipeMessage? message,
+        out PipeRefusal refusal)
+    {
+        message = null;
+        refusal = PipeRefusal.Malformed;
+        PipeMessage? decoded;
+        try
+        {
+            decoded = JsonSerializer.Deserialize<PipeMessage>(body, Options);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            return false;
+        }
+
+        if (decoded is null)
+        {
+            return false;
+        }
+        if (decoded.V != PipeProtocol.Version)
+        {
+            refusal = PipeRefusal.WrongVersion;
+            return false;
+        }
+        if (decoded.Type is not (PipeProtocol.Ping or PipeProtocol.Pong))
+        {
+            refusal = PipeRefusal.UnknownType;
+            return false;
+        }
+        message = decoded;
+        return true;
+    }
+}

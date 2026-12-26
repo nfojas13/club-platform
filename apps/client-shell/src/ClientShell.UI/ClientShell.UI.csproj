@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- So that an environment variable set by the guest cannot load code into the UI. -->
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ClientShell.Core/ClientShell.Core.csproj" />
+    <ProjectReference Include="../ClientShell.Ipc/ClientShell.Ipc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClientShell.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Filipino. NOT YET REVIEWED by a Filipino speaker. -->
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="WindowTitle" xml:space="preserve"><value>Club client</value></data>
+  <data name="Heading" xml:space="preserve"><value>Koneksyon sa serbisyo ng club</value></data>
+  <data name="Checking" xml:space="preserve"><value>Sinusuri...</value></data>
+  <data name="InvalidSettings" xml:space="preserve"><value>Hindi wasto ang mga setting ng program na ito.</value></data>
+  <data name="StateConnected" xml:space="preserve"><value>Nakakonekta sa serbisyo.</value></data>
+  <data name="StateUnavailable" xml:space="preserve"><value>Hindi tumatakbo o abala ang serbisyo. Sinusubukang muli...</value></data>
+  <data name="StateUntrusted" xml:space="preserve"><value>Ang sumasagot na program ay hindi ang inaasahang serbisyo. Pakisabi sa staff.</value></data>
+  <data name="StateRejected" xml:space="preserve"><value>Hindi tinanggap ng serbisyo ang koneksyon. Pakisabi sa staff.</value></data>
+  <data name="StateBadAnswer" xml:space="preserve"><value>Nagpadala ang serbisyo ng sagot na hindi mabasa. Pakisabi sa staff.</value></data>
+</root>

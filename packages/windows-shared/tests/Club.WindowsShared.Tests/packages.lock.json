@@ -129,8 +129,14 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
-      "club.windowsshared": {
+      "club.contracts": {
         "type": "Project"
+      },
+      "club.windowsshared": {
+        "type": "Project",
+        "dependencies": {
+          "Club.Contracts": "[1.0.0, )"
+        }
       }
     }
   }
