@@ -101,14 +101,15 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** The runner lock could not be taken in time. Not retried: another run is busy. */
 class RunnerBusy extends Error {}
 
-async function ensureTable(client: Client): Promise<void> {
+export async function ensureTable(client: Pick<Client, 'query'>): Promise<void> {
   // Two runners creating the table at once can collide in the catalog; the loser tries again.
+  // Which SQLSTATE it gets depends on where it lost: unique index, table or row type (42710).
   for (let attempt = 1; ; attempt++) {
     try {
       await client.query(CREATE_TABLE);
       return;
     } catch (err) {
-      if (attempt >= 5 || !['23505', '42P07'].includes(sqlStateOf(err) ?? '')) throw err;
+      if (attempt >= 5 || !['23505', '42P07', '42710'].includes(sqlStateOf(err) ?? '')) throw err;
       await sleep(50 * attempt);
     }
   }
