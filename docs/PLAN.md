@@ -285,6 +285,7 @@ Follow-ups:
 - Before any pipe message beyond ping: add the per-launch nonce, caller process check and fixed command list of ADR 0008
 - Run the status check against the real server in CI or the simulator
 - Add a repository `NuGet.config` that lists only nuget.org with package source mapping
+- Two client shell tests failed once on a loaded machine and passed 11 runs afterwards (seen 2026-12-27 during P1-36; names not captured): find and fix the timing assumption
 
 #### P1-31 Companion scaffold
 Owner: windows-builder | Rules: none | High-risk: no | Depends on: P1-30 | Status: done (2026-12-27)
@@ -361,12 +362,17 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] Production sets `TRUST_PROXY` and the API port is reachable only through the proxy; otherwise the per-address socket limits apply to everyone together (ADR 0019)
 
 #### P1-36 Scheduled purge jobs
-Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: approved
-- [ ] The worker runs `purge_idempotency_keys` and `purge_login_attempts` on a schedule
-- [ ] Rows past their retention period are removed and newer rows stay
-- [ ] A purge that fails, or has not succeeded for 25 hours, raises an alert
-- [ ] Done before any production deployment (idempotency rows hold a password fingerprint until purged)
-- [ ] Retired refresh tokens and ended sessions are purged (needs a migration and a session guard change)
+Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: done (2026-12-27)
+- [x] The worker runs `purge_idempotency_keys` and `purge_login_attempts` on a schedule
+- [x] Rows past their retention period are removed and newer rows stay
+- [x] A purge that fails, or has not succeeded for 25 hours, raises an alert
+- [x] Done before any production deployment (idempotency rows hold a password fingerprint until purged)
+- [x] Retired refresh tokens and ended sessions are purged (needs a migration and a session guard change)
+
+Follow-ups:
+
+- Alerts are error log entries only (accepted by the human for now); before production, monitor the worker process and the `purge_failed`, `purge_stale`, `purge_overdue` and `purge_check_failed` events from outside
+- Before production: batched successor functions for `purge_login_attempts` and `purge_idempotency_keys`, and an index on `login_attempts(attempted_at)`
 
 #### P1-37 Login and session follow-ups
 Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 | Status: approved
