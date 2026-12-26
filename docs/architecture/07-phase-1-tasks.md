@@ -113,6 +113,11 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Depends on: P1-03, P1-
 - [x] The transaction helper retries deadlocks and serialization failures, with a limit
 - [x] The server refuses to start if migrations are missing
 
+Follow-ups:
+
+- Give `expired-password-route.test.ts` a longer timeout: it imports every controller and once passed the 5 s default on a busy machine (written under P1-37)
+- The migration runner should check that `schema_migrations` is a real table owned by the migration role; today any relation of that name is accepted (security audit, low)
+
 #### P1-08 Foundation migration and append-only guard
 Owner: lead-architect | Rules: 10 | High-risk: yes | Depends on: P1-05, P1-07, Q3, Q4 | Status: done (2026-12-22); CI check added 2026-12-25
 - [x] Creates exactly the tables, constraints and indexes of 03 section 3
