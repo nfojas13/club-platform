@@ -4,6 +4,10 @@ packages:
   - tools/*
   - e2e/*
 
+# Short folder names in node_modules/.pnpm: the Android build of apps/manager-mobile compiles C++ from
+# there, and Windows stops at 260 characters.
+virtualStoreDirMaxLength: 40
+
 # Exact versions only, and refuse the wrong Node version.
 saveExact: true
 engineStrict: true
@@ -21,3 +25,6 @@ overrides:
   # workbox-build 7.4.1 (the PWA build) asks for glob 11, which has moderate advisories, also through its
   # minimatch. 14 is the first line whose minimatch is patched. Remove when a workbox release moves on.
   'workbox-build@7.4.1>glob': 14.0.9
+  # @expo/fingerprint 0.22.0 (Expo SDK 58) asks for minimatch 10, which has two moderate advisories. 11.0.10
+  # is the first 11.x patched for those and for the low one of 11.0.x. Remove when a fingerprint release moves on.
+  '@expo/fingerprint@0.22.0>minimatch': 11.0.10

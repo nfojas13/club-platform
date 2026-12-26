@@ -5,7 +5,9 @@ import { format } from './format.js';
 import { operators } from './operators.js';
 import { organization } from './organization.js';
 import { permissionSets } from './permissionSets.js';
+import { serverStatus } from './serverStatus.js';
 import { shell } from './shell.js';
+import { tabs } from './tabs.js';
 
 export const en = {
   auth,
@@ -15,5 +17,7 @@ export const en = {
   operators,
   organization,
   permissionSets,
+  serverStatus,
   shell,
+  tabs,
 };

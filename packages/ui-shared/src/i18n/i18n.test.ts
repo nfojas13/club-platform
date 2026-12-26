@@ -86,6 +86,10 @@ describe('strings', () => {
     );
     expect(Object.keys(resources.fil.format.month)).toEqual(Object.keys(resources.en.format.month));
   });
+
+  it('keeps the mobile tabs in the order of the spec', () => {
+    expect(Object.keys(resources.en.tabs).join()).toBe('map,pos,customers,reports,more');
+  });
 });
 
 describe('helpers', () => {
