@@ -88,10 +88,7 @@ a repeating or ascending pattern, not the same as the other key, no placeholder 
   operator's advisory lock, re-checks the per-operator cap and writes the entries. If that fails, only the entries are lost
   (logged as `audit_failed`) and the answer is the same as without the failure. An unlock is a success row for the name at address
   `0.0.0.0` in `login_attempts` (the application role cannot delete there).
-- **Retention. NOT SCHEDULED YET.** `login_attempts` grows with every login, and nothing calls `purge_login_attempts` today (P1-13
-  built the outbox purger only). **Scheduling both `SELECT purge_login_attempts(interval '90 days')` and
-  `SELECT purge_idempotency_keys(interval '24 hours')` in the worker, with an alert when either has not run, is required before any
-  production deployment.** Until then both tables are unbounded.
+- **Retention.** `login_attempts` grows with every login; the worker removes rows older than 90 days (see "Scheduled purges"). A deployment without a running worker keeps them all.
 - **Deployment: rate limit at the proxy.** The in-process limits protect one instance. The reverse proxy must also limit the
   login routes per client address, for example nginx `limit_req_zone $binary_remote_addr zone=login:10m rate=5r/s;` with
   `limit_req zone=login burst=10 nodelay;` on `/api/v1/auth/login`, `/api/v1/auth/mobile/login` and `/api/v1/auth/refresh`, and
@@ -114,7 +111,7 @@ a repeating or ascending pattern, not the same as the other key, no placeholder 
     attempts can tell the two apart, in particular on the first failure of an (operator, address) pair. No equal-cost dummy write
     is made, because that would write rows. Mitigations if it matters: write the entries after the response is sent, or add a
     random delay to the failure path (not built).
-  - _Password material in `idempotency_keys`._ Password change stores, in `idempotency_keys.request_hash`, a keyed HMAC-SHA-256 (key `IDEMPOTENCY_HMAC_KEY`) over the scope and both the old and the new password. No password, hash or response body is stored. To use it an attacker needs both read access to the database and the HMAC key, and would then still have to guess the password offline (the HMAC is fast, unlike Argon2id, so a weak password is guessable with both in hand). The owner accepted this for now, on the condition that the 24-hour purge is scheduled and running before production; until it runs, rows (and so these HMACs) stay.
+  - _Password material in `idempotency_keys`._ Password change stores, in `idempotency_keys.request_hash`, a keyed HMAC-SHA-256 (key `IDEMPOTENCY_HMAC_KEY`) over the scope and both the old and the new password. No password, hash or response body is stored. To use it an attacker needs both read access to the database and the HMAC key, and would then still have to guess the password offline (the HMAC is fast, unlike Argon2id, so a weak password is guessable with both in hand). The owner accepted this for now, on the condition that the 24-hour purge is running in production; while the worker is down, rows (and so these HMACs) stay.
   - _Change-password limit._ The wrong-password limit (5 per operator per 15 minutes) is reserved before the password is checked: a short transaction under a per-operator advisory lock counts and writes the strike, then Argon2 runs with no transaction open. A right password writes a cancelling row (net count = failures minus successes), so it never burns the allowance; a crashed request's strike ages out with the window. Parallel requests beyond the limit get 429 without any hashing.
   - _Change-password retries._ `POST /auth/change-password` uses the idempotency layer (P1-12): the scope is the operator and
     the route, the request hash an HMAC over the two passwords, the stored response a 204 with no body, so no password and no
@@ -135,7 +132,7 @@ a repeating or ascending pattern, not the same as the other key, no placeholder 
     `throttle.ts`), never the pair wait or the flood refusal.
   - Login and refresh never use idempotency (R4). Any new auth write that audits uses `AuthAuditWriter`, the only code that
     makes an `AuditContext` in this module.
-  - Before production: schedule `purge_login_attempts` and `purge_idempotency_keys` in the worker with an alert (neither is scheduled today), set `TRUST_PROXY`, the proxy limits and both keys.
+  - Before production: run the worker (it purges, see "Scheduled purges") and watch its alerts from outside, set `TRUST_PROXY`, the proxy limits and both keys.
 - **Key rotation (`kid`).** Tokens carry the `kid` of the key that signed them and only that key is accepted today, so changing
   `AUTH_JWT_SIGNING_KEY` ends all access tokens (at most 15 minutes; refresh tokens are unaffected). A later task adds a list
   of verify-only keys; until then rotate at a quiet hour, or by raising `AUTH_JWT_KEY_ID` together with the key.
@@ -324,7 +321,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Disabling an operator**: run it in one transaction that first locks the row (`SELECT id FROM operators WHERE id = $1 FOR UPDATE`) and then updates the status. The database also guarantees that no session is created for an operator that is being disabled, but the lock keeps the service's own reads consistent.
 - **Management lock** (P1-17, reused by P1-18): everything that decides who may do what to whom (operators: create, rename, reset, disable, enable, assign, revoke sessions; P1-18: create, edit and delete of a permission set) runs in one READ COMMITTED transaction that first calls `lockManagement(tx)` (`db/management-lock.ts`: one `pg_advisory_xact_lock(hashtextextended('club.management', 0))`), then `PermissionService.loadForUpdateIn` for the caller (session and `auth_version` checked again), then the target, the sets and the branches, then decides, writes and audits. Nothing read before the lock, and no cache (not the guard's snapshot either), is used for the decision. This is what keeps the last owner, the grant check and the target rule true under parallel requests; reads never take it. **Lock order, always from the top:** (0) the idempotency lock of the request (`IdempotencyService.run`), (1) the management lock, (2) caller operator row `FOR SHARE`, their sets, items, (3) target operator row `FOR UPDATE`, its sets, (4) sets to grant `FOR SHARE`, (5) branch rows `FOR SHARE`, (6) writes (assignments, sessions). Login, refresh, sign-out and change-password never take the management lock and never wait for it while holding a row lock, so they cannot form a cycle with it; a row-lock deadlock between two management writers is ended by PostgreSQL (40P01) and retried by `withTransaction`. The request digest of an idempotent call is keyed (the request holds a temporary password), and the stored response of these endpoints is only `{ operatorId }`. **Unlock** (`POST /operators/{id}/unlock-login`) is not built: the contract has no such operation (see the P1-17 report); `UnlockService` has no caller yet.
 - **Settings**: a key with any dot segment that names a secret noun (secret, password, passphrase, api_key, private_key, access_key, signing_key, hmac, credential, token, cookie, jwt, bearer, otp, pin) needs `encrypted_value`. A suffix `_ttl`, `_ttl_seconds`, `_days`, `_seconds`, `_minutes`, `_enabled` or `_count` excuses only the noun it follows (`auth.access_token_ttl_seconds` is plain, `token.ttl` is not).
-- **Purging**: the application role cannot DELETE from `login_attempts` or `idempotency_keys`. Call `SELECT purge_login_attempts(interval '90 days')` and `SELECT purge_idempotency_keys(interval '24 hours')` from the retention job (neither call is scheduled yet, see the sign-in section); the database enforces a minimum age whatever is passed.
+- **Purging**: the application role cannot DELETE from `login_attempts` or `idempotency_keys`. The worker calls the purge functions (see "Scheduled purges"); the database enforces a minimum age whatever is passed.
 - **Money and audit rows** are never updated or deleted: a correction is a new row.
 - **A new rule for an existing guard is a new function** (guard functions are not replaced); add its hash to `src/db/guards.ts`.
 
@@ -358,7 +355,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Expired temporary password.** A refresh (web, mobile, normal or graced) of an operator whose `must_change_by` has passed (database clock) revokes the family in the same transaction (reason `temporary_password_expired`, audited as `operator_session.revoked`) and answers 401 `refresh_token_invalid`; only an administrator can help. The guard already refuses such an operator on every other route with 403; the refresh was the gap, because it is public.
 - **Wiring.** `AuthModule.register` imports `SessionsModule`, so one `AuthModule` in `run.ts` gives login, refresh, logout and sessions. Login and mobile login create the family through `SessionService.createFamily` (which also enforces `AUTH_MAX_SESSIONS_PER_OPERATOR`); the hash upgrade at login and change-password go through `SessionService.changeOwnPassword`; the signer is `AccessTokenIssuerAdapter` (same key and claims as login) and the audit writer is `SessionAuditWriter` (`AuditService` of P1-11; `AuthModule` registers `SESSION_AUDIT_ACTIONS`). Settings come from `loadAuthConfig` (`AUTH_ALLOWED_ORIGINS`, `AUTH_REFRESH_GRACE_WEB_SECONDS`, `AUTH_REFRESH_GRACE_MOBILE_SECONDS`, `AUTH_REFRESH_MIN_ROTATION_SECONDS`); all are optional, so production starts with the two keys only. **With `AUTH_ALLOWED_ORIGINS` empty the web refresh refuses every request (fail closed) and the server logs a warning at start-up: set it to the manager web origin before the web app is used.**
 - **Password change** is `SessionService.changeOwnPassword(tx, ...)`, called inside the change-password transaction (after the strike reservation, the Argon2 check and the idempotency layer of P1-14/P1-12, which stay as they were) and by the hash upgrade at login (`clearMustChange: false`). It lives in the sessions module although it updates `operators`, because it owns the `club.keep_session` rule; nobody else sets `club.keep_session`. It locks the operator row first (same order as disabling) and replaces the hash only while it is still the one that was verified. `auth_version` rose, so the old access token is stale: change-password answers 204 without a body and the client refreshes.
-- **Retention of retired tokens is not done.** **Neither purge job is scheduled (see the sign-in section), and retired refresh tokens have no purge at all.** About 96 rows a day per active session (one per refresh every 15 minutes), forever. Follow-up task (it blocks any non-development deployment): a new SECURITY DEFINER function `purge_session_history(interval)` in a later migration that deletes `operator_session_retired_tokens` rows of sessions that ended (revoked or past `expires_at`) more than 1 day ago, and rows past `absolute_expires_at`; the application role gets no DELETE right, the function is registered in `src/db/guards.ts` (guard function list, SECURITY DEFINER allow-list, fingerprint) and called from the retention job, like `purge_login_attempts`.
+- **Retention of sessions and retired tokens.** `purge_session_history` (migration 0010, ADR 0018) deletes sessions that ended more than 90 days ago with their retired tokens, in batches; the worker calls it (see "Scheduled purges"). A live session keeps all its retired tokens: about 96 rows a day per active session, for at most 30 days plus the 90.
 
 ### Idempotency
 
@@ -372,7 +369,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **The scope** is `actor:method:path`, built only by `idempotencyScope` from the matched route template (`/api/v1/operators/:id`) and the validated params, never from `req.url`. `withIdempotency` refuses a raw string. Methods: POST, PUT, PATCH, DELETE.
 - **The hash** is HMAC-SHA-256 over the scope, the canonical query and the canonical parsed body (sorted keys; NaN, Infinity, unsafe integers, BigInt and class instances give 400; an `undefined` value counts as an absent key). The key is `IDEMPOTENCY_HMAC_KEY` (base64, 32 bytes or more; required in production, the example value of `.env.example` is refused there; never logged). Rotation, not built yet: add `IDEMPOTENCY_HMAC_KEY_PREVIOUS`; when the current hash does not match, try the previous key's hash before answering 422; new rows use the current key; remove the previous key after 24 hours.
 - **What is stored**: only a 2xx response (`undefined` body is stored as null, for a 204), after `refuseToStore`: no key that names a secret by its words (password, token, hash, pin, otp, jwt, cvv, signature, card or account number, iban, email, phone, recovery code, ...; `hashtag` and `footprint` are fine; a key such as `tokenCount` holds only a flag, number, null or timestamp), no credential-shaped string at any depth (Argon2, JWT, `Bearer`, hex of 32 or more, base64 of 40 or more with a letter and a digit), no NUL or lone surrogate. Otherwise `IdempotencyResponseError` (reason in the log only; the API answers a generic 500), and the operation is rolled back. A response of 256 kB or more of `jsonb::text` is refused the same way, checked exactly before the insert. There is no database CHECK on the body: `club_audit_changes_ok_3` refuses any key containing `hash`, `token` or `authorization` as a substring and was built for audit field names, so it would refuse legitimate payment bodies; the size and shape CHECKs stay.
-- **Expiry**: a key is valid for 24 hours, but the row goes only when `purge()` runs (the application cannot delete). Until then a replay still answers; a key cannot be stored twice, so a late purge delays re-execution and never double-executes. `purge()` exists, but **no worker job calls it yet** (P1-13 scheduled only the outbox purger). Scheduling it in the worker, with an alert when it has not run for more than 25 hours, is required before any production deployment.
+- **Expiry**: a key is valid for 24 hours, but the row goes only when `purge()` runs (the application cannot delete). Until then a replay still answers; a key cannot be stored twice, so a late purge delays re-execution and never double-executes. The worker calls it at start and every hour (see "Scheduled purges"), so a row lives up to about 25 hours.
 
 ### Rules for services (idempotency)
 
@@ -385,10 +382,44 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 7. **R7** Build the scope only with `idempotencyScope`.
 8. **R8** Only 2xx responses are stored. A business refusal throws and rolls back, so a retry runs again.
 9. **R9** Clients retry with the same key for less than 24 hours and use a new key for a new intent.
-10. **R10** Keep the purge job running and alert when it does not. The job is **not scheduled yet**: scheduling it in the worker, with an alert after 25 hours without a run, is required before production.
+10. **R10** Keep the worker, which runs the purge, running, and act on its alerts (see "Scheduled purges"). A stopped worker cannot alert itself: monitor the process from outside.
 11. **R11** The response DTOs of idempotent endpoints are id-only or redacted, and a unit test checks a sample of each against `refuseToStore`.
 12. **R12** Payment and webhook endpoints never rely on idempotency alone: de-duplicate on the provider's event id with a unique constraint.
 13. **R13** An operation whose own checks would refuse a repeat of its success (change-password: the old password is no longer current) asks `lookup` before those checks. It still authenticates and applies its rate limit first, answers only `'same_request'` from the stored row, and lets everything else go through its checks and `run`.
+
+### Scheduled purges (P1-36, `src/retention`)
+
+The worker runs three purges when it starts and then every hour, one after another, each in its own transactions:
+
+| Job                | Removes                                                                              | Kept     |
+| ------------------ | ------------------------------------------------------------------------------------ | -------- |
+| `idempotency_keys` | stored responses (and request HMACs)                                                 | 24 hours |
+| `login_attempts`   | sign-in attempts                                                                     | 90 days  |
+| `session_history`  | ended sessions and their retired tokens, in batches of 5000, 100 calls at most a run | 90 days  |
+
+The database decides what is old enough, so running after downtime, twice, or in two workers is harmless. A failed purge does not stop the others or the worker. On shutdown no further batch or job starts and the worker waits for the running statement; one that takes longer than `SHUTDOWN_TIMEOUT_MS` ends in a shutdown timeout and rolls back.
+
+**Alerts.** There is no notification system yet: each is an error log with a stable `event` and the job name, and `RetentionModule.forWorker({ onAlert })` is the hook for a metric or notification (nothing is wired to it). Errors carry only the class and code.
+
+| `event`              | Meaning                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `purge_failed`       | this run of the purge failed                                                        |
+| `purge_stale`        | no successful run for 25 hours since the worker started, also when a run hangs      |
+| `purge_overdue`      | a row is 25 hours or more past its removal date, read from the data after every run |
+| `purge_check_failed` | that read failed                                                                    |
+
+`purge_overdue` needs no memory, so it works across restarts, and it catches a purge that reports success but leaves rows behind. Limits:
+
+- **A worker that is not running cannot alert.** Monitor the worker process from outside (service manager, container restart policy and a check that it is up, or a check for a recent `purge_completed` log line).
+- A purge that fails while nothing is overdue is reported by `purge_failed` only; the age rule cannot see it until rows are overdue.
+- `purge_overdue` can fire once without a fault: a backlog larger than one run (500 000 session rows), or a second worker starting while the first is still deleting an old backlog. It repeats every hour while the rows stay.
+- `purge_idempotency_keys` and `purge_login_attempts` delete everything old in one statement. A very large backlog can exceed `DB_STATEMENT_TIMEOUT_MS` and fail on every run (ADR 0018); the remedy is a batched successor function.
+- The overdue read of `login_attempts` has no index on the time, so it scans the table (90 days of rows) once an hour.
+
+Follow-ups, to be done before production:
+
+- A later migration adds batched successor functions for `purge_idempotency_keys` and `purge_login_attempts`, and an index on `login_attempts (attempted_at)`.
+- Monitor the worker process and the alert events above from outside; nothing is wired to `onAlert`.
 
 ### Audit module (`src/modules/audit`)
 

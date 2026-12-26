@@ -619,6 +619,13 @@ describe('F5: purge functions', () => {
         everyone: false,
         app: true,
       },
+      {
+        proname: 'purge_session_history',
+        prosecdef: true,
+        config: '{search_path=pg_catalog}',
+        everyone: false,
+        app: true,
+      },
     ]);
   });
 });

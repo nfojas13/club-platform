@@ -327,6 +327,7 @@ export async function purgeIdempotencyKeys(
     );
     return Number(res.rows[0]?.n ?? 0);
   });
-  logger?.info({ event: 'idempotency_purged', removed }, 'idempotency keys purged');
+  // Debug: the scheduled purge logs the same run at info level.
+  logger?.debug({ event: 'idempotency_purged', removed }, 'idempotency keys purged');
   return removed;
 }

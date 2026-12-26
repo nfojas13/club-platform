@@ -17,6 +17,8 @@ import {
   SECURITY_FUNCTIONS,
   SECURITY_MIGRATION,
   SECURITY_TRIGGERS,
+  SESSION_FORBIDDEN_RIGHTS,
+  SESSION_PURGE_MIGRATION,
 } from './guards.js';
 import type { MigrationFile } from './migrations/files.js';
 import { assessMigrations } from './migrations/plan.js';
@@ -332,6 +334,12 @@ export async function assertReadyForService(
         (f) => f.version === PGBOSS_MIGRATION.version && f.name === PGBOSS_MIGRATION.name,
       )
         ? PGBOSS_FORBIDDEN_RIGHTS
+        : []),
+      ...(files.some(
+        (f) =>
+          f.version === SESSION_PURGE_MIGRATION.version && f.name === SESSION_PURGE_MIGRATION.name,
+      )
+        ? SESSION_FORBIDDEN_RIGHTS
         : []),
     ];
     if (forbidden.length > 0) {
