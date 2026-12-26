@@ -1,6 +1,6 @@
 # Phase 1: Foundation
 
-Status: in progress, 76% (31 of 38 steps complete). Last updated: 2026-12-26.
+Status: in progress, 77% (31 of 38 steps complete). Last updated: 2026-12-27.
 
 ## Scope
 
@@ -38,7 +38,7 @@ Monorepo for every app and shared package, server skeleton, database and migrati
 | P1-26 | Operators screens | 100% |
 | P1-27 | Permission set screens | 100% |
 | P1-28 | Organization and branch screens | 100% |
-| P1-29 | Manager Mobile scaffold | 11% |
+| P1-29 | Manager Mobile scaffold | 33% |
 | P1-30 | Client shell scaffold | 0% |
 | P1-31 | Companion scaffold | 0% |
 | P1-32 | Integration test harness | 100% |

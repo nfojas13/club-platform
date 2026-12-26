@@ -249,9 +249,9 @@ Owner: mobile-builder | Rules: none | High-risk: no | Depends on: P1-22, P1-23 |
 - [ ] Expo app builds for Android and shows the five tabs as placeholders
 - [ ] It uses the shared strings and shows server health through the shared API client
 - [ ] Light and dark themes, and phone and tablet layouts, switch correctly
-- [ ] The development build process is documented, including what iOS needs
+- [x] The development build process is documented, including what iOS needs
 - [ ] Dates and times are checked on real Android and iOS devices, including an unknown time zone
-- [ ] The five tab names and the server health text are added to `packages/ui-shared` (web-builder)
+- [x] The five tab names and the server health text are added to `packages/ui-shared` (web-builder)
 - [ ] On real devices, redirects are not followed and the insecure-connection switch exists only in development builds
 - [x] Decide how server health is shown: `/health/*` is only on the internal listener (ADR 0017)
 - [ ] The server setting `AUTH_ALLOWED_ORIGINS` covers the mobile app if its live connection sends an `Origin` header (ADR 0019)
@@ -262,6 +262,13 @@ on the server before the scaffold. It reports only "ok" or "not ready".
 Follow-ups:
 
 - The database health ping is abandoned on timeout, not cancelled: give it its own `query_timeout`, and keep one pending check per name before more checks are registered (security audit of `/status`, low)
+- Before any money operation on mobile: add a secure random source for idempotency keys (`expo-crypto` `randomUUID`)
+- CI should check the Android release manifest (no cleartext traffic, not debuggable); consider `addGeneratedScheme: false` to drop the `exp+` scheme from release builds
+- Before a store release: choose the app ID and name (now placeholders), add an icon, and set a real https address for release builds in `eas.json`
+- Sign-in task: clear a leftover iOS keychain token on first launch after install; add the route guard, biometric and auto-lock and remote sign-out from the spec; decide how a LAN https certificate is trusted
+- Targeting Android SDK 37 would need the local network permission
+- The CI `checks` job now installs React Native and exports mobile bundles: watch its 20-minute limit
+- lead-architect: this task is marked not high-risk, but it adds token storage and transport settings (it was audited)
 
 #### P1-30 Client shell scaffold
 Owner: windows-builder | Rules: none | High-risk: yes | Depends on: P1-04, Q2 | Status: approved
