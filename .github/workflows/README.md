@@ -18,6 +18,7 @@ is not a pass: look at the newest run of the branch.
 | ----------------- | ------- | -------------------------------------------------------------------------------------------------- |
 | `CI` / `checks`   | Linux   | install from the lockfile, build, lint, type-check, unit tests, Prettier, contract drift, audit    |
 | `CI` / `database` | Linux   | PostgreSQL and Redis from `infra/compose`, roles, migrations, `db:check`, server integration tests |
+| `CI` / `e2e`      | Linux   | PostgreSQL and Redis, build, Playwright (Chromium) against the built web app, API and worker       |
 | `CI` / `secrets`  | Linux   | Gitleaks over the whole history                                                                    |
 | `.NET` / `dotnet` | Windows | restore (locked), build and test every `.slnx` and `.sln`                                          |
 
@@ -27,7 +28,12 @@ another document, add it to both path lists in `ci.yml`.** A skipped change is a
 secrets until the next run, which scans the whole history, other branches included, so a finding on
 one branch can fail another branch's run.
 
-There is no end-to-end job yet: it arrives with P1-34. GitHub reads only the first 300 changed files
+The `e2e` job uploads nothing, because traces and reports would hold passwords and tokens: reproduce
+a failure locally (`pnpm test:e2e`, see `apps/manager-web/README.md`). The job log of a failing run can
+still show the throwaway password or token; they are of no use once the runner and its database are
+gone.
+
+GitHub reads only the first 300 changed files
 when it applies the path lists, so for a very large change check that both workflows started. A newer
 push also cancels an unfinished run on `main`, so not every commit on `main` is checked by itself.
 
@@ -38,7 +44,7 @@ Versions come from the repository: Node from `.nvmrc`, pnpm from `packageManager
 .NET from `global.json`. Every action is pinned to a commit, with its version in a comment.
 
 No repository secret exists or is needed. The `database` job writes `.env` and `.env.admin` with
-random values (`.github/scripts/ci-env.mjs`). A new required setting in an example file must be added
+random values (`.github/scripts/ci-env.mjs`; the `e2e` job does the same). A new required setting in an example file must be added
 to that script.
 
 ## Reading a failure
@@ -68,7 +74,8 @@ rates under **Settings > Billing**, where the use so far is also shown).
 
 Measured on the first pull request (December 2026): `database` 14 minutes, `checks` 5, `secrets` 1,
 `.NET` 1. A run of everything is about 20 Linux minutes and 1 Windows minute, or about $0.13, so the
-month covers about 90 such runs. The merge to `main` runs everything again.
+month covers about 90 such runs. The merge to `main` runs everything again. The `e2e` job was added
+after that measurement and has not been measured; expect a few more minutes for each run.
 
 To save minutes: a newer push cancels the older run of the same branch, document-only changes are
 skipped, and Windows starts only for C# and contract changes. Run the checks locally before pushing,
