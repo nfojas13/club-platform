@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Filipino. NOT YET REVIEWED by a Filipino speaker. -->
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Companion</value></data>
+  <data name="ServiceLabel" xml:space="preserve"><value>Serbisyo</value></data>
+  <data name="ServiceRunning" xml:space="preserve"><value>Tumatakbo</value></data>
+  <data name="ServerLabel" xml:space="preserve"><value>Server</value></data>
+  <data name="DevicesLabel" xml:space="preserve"><value>Mga device</value></data>
+  <data name="ServerNotConfigured" xml:space="preserve"><value>Walang nakatakdang address ng server</value></data>
+  <data name="ServerChecking" xml:space="preserve"><value>Sinusuri</value></data>
+  <data name="ServerOk" xml:space="preserve"><value>Nakakonekta</value></data>
+  <data name="ServerNotReady" xml:space="preserve"><value>Hindi pa handa ang server</value></data>
+  <data name="ServerUnreachable" xml:space="preserve"><value>Hindi maabot ang server</value></data>
+  <data name="ServerUnexpectedAnswer" xml:space="preserve"><value>Hindi inaasahan ang sagot ng server</value></data>
+  <data name="DeviceReceiptPrinter" xml:space="preserve"><value>Printer ng resibo</value></data>
+  <data name="DeviceCashDrawer" xml:space="preserve"><value>Kaha</value></data>
+  <data name="DeviceBarcodeScanner" xml:space="preserve"><value>Scanner ng barcode</value></data>
+  <data name="DevicePaymentTerminal" xml:space="preserve"><value>Terminal ng bayad</value></data>
+  <data name="StateReady" xml:space="preserve"><value>Handa</value></data>
+  <data name="StateNotConnected" xml:space="preserve"><value>Hindi nakakonekta</value></data>
+  <data name="StateNeedsAttention" xml:space="preserve"><value>Kailangang tingnan</value></data>
+  <data name="StateUnknown" xml:space="preserve"><value>Hindi alam ang kalagayan</value></data>
+  <data name="Simulated" xml:space="preserve"><value>Simulasyon, walang hardware</value></data>
+  <data name="ReadOnly" xml:space="preserve"><value>Impormasyon lang ang ipinapakita ng pahinang ito. Nagre-refresh ito tuwing 10 segundo.</value></data>
+</root>
