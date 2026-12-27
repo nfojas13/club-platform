@@ -1,10 +1,10 @@
+import { askNewPassword } from './ask-new-password.js';
 import type { SetupContext } from './context.js';
 import { SetupRefusedError } from './context.js';
 import {
   createFirstOwner,
   fieldProblem,
   isDatabaseTimeZone,
-  passwordProblem,
   refuseIfAlreadySetUp,
 } from './first-owner.js';
 import type { Prompter } from './prompter.js';
@@ -50,17 +50,10 @@ export async function askAndCreateOwner(
   const username = await field('Owner user name', fieldProblem.username);
   const displayName = await field('Owner display name', fieldProblem.displayName);
 
-  let password: string;
-  for (;;) {
-    password = await prompter.askHidden('Owner password (10 characters or more, not shown): ');
-    const problem = passwordProblem(password, { username, displayName });
-    if (problem !== undefined) {
-      say(problem);
-      continue;
-    }
-    if ((await prompter.askHidden('Type the password again: ')) === password) break;
-    say('The two passwords differ.');
-  }
+  const password = await askNewPassword(prompter, say, 'Owner password', {
+    username,
+    displayName,
+  });
 
   say(`\nOrganization: ${organizationName}`);
   say(`Currency:     ${currency} (permanent)`);

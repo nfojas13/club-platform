@@ -7,7 +7,12 @@ import {
   AuditService,
   type AuditActionDefinition,
 } from '../modules/audit/index.js';
-import { PasswordHasher, loadArgon2Params } from '../modules/auth/index.js';
+import {
+  AUTH_AUDIT_ACTIONS,
+  PasswordHasher,
+  SESSION_AUDIT_ACTIONS,
+  loadArgon2Params,
+} from '../modules/auth/index.js';
 import {
   OPERATOR_AUDIT_ACTIONS,
   PERMISSION_SET_AUDIT_ACTIONS,
@@ -61,6 +66,8 @@ export async function openSetupContext(env: Env): Promise<SetupContext> {
     ...ORGANIZATION_AUDIT_ACTIONS,
     ...OPERATOR_AUDIT_ACTIONS,
     ...PERMISSION_SET_AUDIT_ACTIONS,
+    ...AUTH_AUDIT_ACTIONS,
+    ...SESSION_AUDIT_ACTIONS,
   );
   const audit = new AuditService(database, registry, () => new Date(), logger);
   return { database, audit, hasher };

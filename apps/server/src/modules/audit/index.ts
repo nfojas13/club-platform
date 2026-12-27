@@ -1,3 +1,4 @@
+export { containsSecret } from './audit-text.js';
 export { commandActor } from './command-actor.js';
 export { AuditModule, type AuditModuleOptions } from './audit.module.js';
 export {
