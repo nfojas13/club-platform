@@ -375,7 +375,7 @@ Follow-ups:
 - Before production: batched successor functions for `purge_login_attempts` and `purge_idempotency_keys`, and an index on `login_attempts(attempted_at)`
 
 #### P1-37 Login and session follow-ups
-Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 | Status: approved
+Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 | Status: done (2026-12-27)
 - [x] Retrying a password change that already succeeded returns the stored result and counts no failed attempt
 - [x] Sessions ended during a password change (expired temporary password, too many failures) are audited
 - [x] Refresh ignores `mobile.use` held only on archived branches, as login does (before P1-19 archives branches)
@@ -391,17 +391,17 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [x] Repeating a password change with the same key cannot add login attempt rows without limit
 - [x] Renaming an archived branch is refused by the server (today the API allows it; the screens do not offer it)
 - [x] `branch_already_archived` is added to the contract with the other missing error codes, with both translations
-- [ ] The server offers the list of time zones it accepts (today the web app builds it from the browser and corrects old names; `America/Coral_Harbour` is still listed)
-- [ ] The server says which operators the caller may manage and which permission sets they may grant, so the web app can hide the rest (contract first)
-- [ ] Display names refuse zero-width and other invisible characters (contract, server and `ui-shared` together)
-- [ ] The server says when a temporary password has expired, instead of the web app judging it by the device clock
+- [x] The server offers the list of time zones it accepts (today the web app builds it from the browser and corrects old names; `America/Coral_Harbour` is still listed)
+- [x] The server says which operators the caller may manage and which permission sets they may grant, so the web app can hide the rest (contract first)
+- [x] Display names refuse zero-width and other invisible characters (contract, server and `ui-shared` together)
+- [x] The server says when a temporary password has expired, instead of the web app judging it by the device clock
 - [x] Outside sign-in, a 429 is not worded as too many failed attempts (web-builder)
-- [ ] The API says who uses a permission set, so the web app does not load every operator to find out (contract first)
-- [ ] One permission set can be read by its id, and editing and deleting one accept an idempotency key (contract first)
+- [x] The API says who uses a permission set, so the web app does not load every operator to find out (contract first)
+- [x] One permission set can be read by its id, and editing and deleting one accept an idempotency key (contract first)
 - [x] Code shared by the operator and permission set screens moves out of the operators folder (web-builder)
 - [x] A database query that never answers cannot use up the server's connections (client-side query timeout or TCP keepalive on the pool; the gateway's held reads stay below the pool size)
 - [x] After an unlock, a login attack that resumes raises a new throttle audit entry and warning, not one only after the window passes
-- [ ] `POST /operators` and `reset-password` declare the 429 `rate_limited` answer they give when the password hashing queue is full (contract)
+- [x] `POST /operators` and `reset-password` declare the 429 `rate_limited` answer they give when the password hashing queue is full (contract)
 - [x] The web app drops its own copy of the operator error messages that now have shared strings (web-builder)
 
 Follow-ups from the web items (2026-12-27):
@@ -424,7 +424,7 @@ Acceptance criteria for the open contract items (contract done 2026-12-27, ADR 0
 - Time zones: `GET /time-zones` returns `UTC`, `Asia/Manila` and `Asia/Kolkata` and neither `Asia/Calcutta` nor `America/Coral_Harbour`; every listed name is accepted by `PATCH /organization`; a change to a string that is not zone-shaped (for example `+08:00` or a trailing space) is 400 `invalid_format`, and to any other unlisted name 400 `invalid_value`; a stored unlisted zone does not block other changes; without `organization.view` it is 403; the form uses this list and still shows the current value
 - Caller access: `callerAccess` is on every `Operator` and `PermissionSet` the server returns; for each flag and branch, true means the matching request is not refused with 403 and false means it is; all false or empty without `operators.manage`; the screens hide what is false, and still work when the field is absent
 - Names: operator create and rename, permission set, branch and organization names with any character of `NAME_FORBIDDEN_CLASS` are 400 `validation_failed`, never a 5xx; `ui-shared` refuses the same with a translated message, using the exported class; `create-owner` refuses them too; a `deviceLabel` with a C0, DEL, C1 or bidirectional control character is refused 400 by the pattern of `LoginRequest` and `MobileLoginRequest`, while other forbidden characters are cleaned from it and the sign-in works
-- Expiry: an `Operator` with `mustChangeBy` also has `mustChangeExpired`, true exactly when the server refuses the temporary password; sign-in and password change judge the expiry by the database clock (being fixed by the backend, 2026-12-27); the web app never compares `mustChangeBy` with the device clock
+- Expiry: an `Operator` with `mustChangeBy` also has `mustChangeExpired`, true exactly when the server refuses the temporary password; sign-in and password change judge the expiry by the database clock; the web app never compares `mustChangeBy` with the device clock
 - Set users: `GET /permission-sets/{id}/operators` pages every operator with the set exactly once, disabled ones and archived branches included; 403 without `operators.view`, 404 for an unknown set; the set screen no longer loads every operator
 - Set count (added 2026-12-27): for a caller with `operators.view`, every `PermissionSet` answered has `operatorCount`, 0 for an unused set, counting an operator once however many assignments they have, disabled operators and archived branches included, and equal to the entries of `GET /permission-sets/{id}/operators` over all pages; without `operators.view` the field is absent, also on create, edit and a replay whose stored answer had it; a page of sets takes no query per set; the list screen shows the count from this field, shows none when it is absent, and no longer loads any operator
 - One set and keys: `GET /permission-sets/{id}` returns the set, 404 once deleted; `PATCH` and `DELETE` repeated with the same key change and audit once and answer the first response (204 for a repeated delete); keys are scoped by caller, method and resource, so the same key on another set is a new request and never answers with the first set's response; the same key on the same set with a different body or version is 422; without a key they behave as before; the web app sends a key
@@ -436,6 +436,11 @@ Follow-ups from the contract items (2026-12-27):
 - The static list of old time zone names needs refreshing when tzdata renames a zone
 - Names still accept U+13430 to U+1343F and the Unicode noncharacters
 - A replayed create judges `mustChangeExpired` from the stored deadline
+- A native speaker checks the new Filipino name-rule message
+- The web app has no unlock-login button, although the server says when it is allowed (`callerAccess.unlockLogin`)
+- Database constraints do not refuse the newly refused invisible characters (the server does; ADR 0020 accepts this)
+- One expiry test depends on a real 3-second wait and could be flaky
+- Against an older server, the permission set screen shows a set as gone
 
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
