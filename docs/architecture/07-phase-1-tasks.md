@@ -422,7 +422,7 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [x] An operator display name the database would reject is cleaned or refused with a validation error on create and rename, never a server error
 - [x] Emptying, renaming or deleting a permission set requires holding its current permissions, even when nobody is assigned to it
 - [x] `GET /auth/me`, which is in the contract, is built
-- [ ] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
+- [x] Repeating a create request with the same idempotency key returns the original response in the operators and permission sets APIs, not the current record
 - [x] A display name with many emoji is accepted or refused with a validation error on operator create and rename, never a server error (the audit field limit counts UTF-16 units)
 - [x] Error codes the server sends but the contract lacks are added to it, `reason_not_allowed` first (lead-architect), with both translations; also `operator_already_disabled`, `operator_not_disabled` and `operation_in_progress`
 - [x] A password change attempted with an expired temporary password ends the session, as the contract says (today it only answers 403)
@@ -437,8 +437,8 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] The API says who uses a permission set, so the web app does not load every operator to find out (contract first)
 - [ ] One permission set can be read by its id, and editing and deleting one accept an idempotency key (contract first)
 - [x] Code shared by the operator and permission set screens moves out of the operators folder (web-builder)
-- [ ] A database query that never answers cannot use up the server's connections (client-side query timeout or TCP keepalive on the pool; the gateway's held reads stay below the pool size)
-- [ ] After an unlock, a login attack that resumes raises a new throttle audit entry and warning, not one only after the window passes
+- [x] A database query that never answers cannot use up the server's connections (client-side query timeout or TCP keepalive on the pool; the gateway's held reads stay below the pool size)
+- [x] After an unlock, a login attack that resumes raises a new throttle audit entry and warning, not one only after the window passes
 - [ ] `POST /operators` and `reset-password` declare the 429 `rate_limited` answer they give when the password hashing queue is full (contract)
 - [x] The web app drops its own copy of the operator error messages that now have shared strings (web-builder)
 
@@ -448,6 +448,14 @@ Follow-ups from the web items (2026-12-27):
 - Failed page loads show the rate-limit message without the wait time (web-builder)
 - `useTracked` is shared with the organization screens but still lives in `permissionSets/data.ts` (web-builder)
 - A native speaker checks the Filipino rate-limit wait messages
+
+Follow-ups from the server items (2026-12-27):
+
+- Before any money operation: a lost COMMIT answer can save a change while the caller gets an error, so every money write needs a unique constraint besides its idempotency key; check refresh-token rotation too
+- Old-format idempotency rows would replay as the wrong body for up to 24 hours after an upgrade; handle this if an installation is ever upgraded from before 2026-12-27
+- `silent-database.acceptance.int.test.ts` depends on wall-clock time and could be flaky on a slow machine
+- After an unlock, the capped `operator.login_failed` audit entries do not restart until the window passes
+- With a `DB_POOL_MAX` below 4 the gateway reserve of 3 connections is not met
 
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
