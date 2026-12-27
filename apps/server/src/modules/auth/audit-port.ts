@@ -69,7 +69,12 @@ export const AUTH_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   {
     action: 'operator.login_throttle_user_band_tripped',
     entityType: 'operator',
-    fields: { attemptCount: { type: 'integer' }, app: APP },
+    fields: {
+      attemptCount: { type: 'integer' },
+      app: APP,
+      // The unlock the trip followed (a database time). Text, so that the microseconds stay.
+      afterUnlockAt: { type: 'string', maxLength: 32 },
+    },
   },
   { action: 'operator.login_unlocked', entityType: 'operator', fields: {} },
   {

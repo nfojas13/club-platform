@@ -223,6 +223,47 @@ export const authRepository = {
     return Number(result.rows[0]?.n ?? 0);
   },
 
+  /**
+   * The database time of the last unlock of this name within the window, as text, or undefined.
+   * It is used as the name of "the counting since that unlock", never compared with another time.
+   */
+  async lastUnlock(
+    tx: Transaction,
+    identifierHash: string,
+    seconds: number,
+  ): Promise<string | undefined> {
+    const result = await tx.db.execute<{ at: string | null }>(sql`
+      SELECT to_char(max(attempted_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+      FROM login_attempts
+      WHERE kind = 'login' AND succeeded AND identifier_hash = ${identifierHash}
+        AND ip = ${UNLOCK_IP}::inet
+        AND attempted_at > clock_timestamp() - make_interval(secs => ${seconds})`);
+    return result.rows[0]?.at ?? undefined;
+  },
+
+  /**
+   * Whether the username band trip is already in the audit log for the window. After an unlock only
+   * an entry that names that unlock counts. Which entry came first is not decided by
+   * `occurred_at`, so a server clock that is set back changes nothing.
+   */
+  async bandTripRecorded(
+    tx: Transaction,
+    operatorId: string,
+    seconds: number,
+    unlock: string | undefined,
+  ): Promise<boolean> {
+    const sameUnlock =
+      unlock === undefined ? sql`` : sql`AND changes -> 'afterUnlockAt' ->> 'new' = ${unlock}`;
+    const result = await tx.db.execute<{ found: boolean }>(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM audit_log
+        WHERE action = 'operator.login_throttle_user_band_tripped' AND entity_type = 'operator'
+          AND entity_id = ${operatorId}
+          AND occurred_at > clock_timestamp() - make_interval(secs => ${seconds})
+          ${sameUnlock}) AS found`);
+    return result.rows[0]?.found === true;
+  },
+
   async findSession(tx: Transaction, id: string): Promise<SessionRow | undefined> {
     const rows = await tx.db
       .select({

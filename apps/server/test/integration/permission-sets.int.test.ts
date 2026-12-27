@@ -411,9 +411,13 @@ describe('POST /permission-sets', () => {
     expect(await q('SELECT 1 FROM permission_sets WHERE name = $1', [body.name])).toHaveLength(1);
     problem(await create(admin, { ...body, permissions: [] }, key), 422, 'idempotency_key_reused');
     problem(await create(admin, body, null), 400, 'idempotency_key_missing');
-    // A replay after the set was deleted answers 404: the answer is always the set as it is now.
-    expect((await remove(admin, first.body.id, 1)).status).toBe(204);
-    problem(await create(admin, body, key), 404, 'not_found');
+    // A replay is the first response, also after the set was changed or deleted (P1-37).
+    expect((await patch(admin, first.body.id, { version: 1, permissions: [] })).status).toBe(200);
+    expect((await create(admin, body, key)).body).toEqual(first.body);
+    expect((await remove(admin, first.body.id, 2)).status).toBe(204);
+    const later = await create(admin, body, key);
+    expect([later.status, later.body]).toEqual([201, first.body]);
+    expect(await q('SELECT 1 FROM permission_sets WHERE name = $1', [body.name])).toEqual([]);
   });
 
   it('refuses a name already in use, in any case, the Owner name included', async () => {

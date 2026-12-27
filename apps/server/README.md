@@ -65,7 +65,7 @@ a repeating or ascending pattern, not the same as the other key, no placeholder 
 | `AUTH_REFRESH_MIN_ROTATION_SECONDS`                                          | `5`               | A session family rotates at most once per this many seconds (429 with Retry-After otherwise). 0 to 3600                                                                                                                            |
 | `AUTH_LOGIN_PAIR_MAX_FAILURES`, `AUTH_LOGIN_PAIR_WINDOW_SECONDS`             | `5`, `900`        | Failures per (user name, client key) before that pair is refused                                                                                                                                                                   |
 | `AUTH_LOGIN_PAIR_BASE_WAIT_SECONDS`, `AUTH_LOGIN_PAIR_MAX_WAIT_SECONDS`      | `30`, `900`       | The refusal lasts 30 s after the fifth failure, doubling with each further failure, up to 15 minutes. The window must not be shorter than the longest wait                                                                         |
-| `AUTH_LOGIN_USER_MAX_FAILURES`, `AUTH_LOGIN_USER_WINDOW_SECONDS`             | `50`, `3600`      | Failures per user name over all addresses before logins for it are delayed (never refused). The first trip per window is logged as `login_throttle_user_band_tripped` and audited                                                  |
+| `AUTH_LOGIN_USER_MAX_FAILURES`, `AUTH_LOGIN_USER_WINDOW_SECONDS`             | `50`, `3600`      | Failures per user name over all addresses before logins for it are delayed (never refused). The first trip per window, and the first after an unlock, is logged as `login_throttle_user_band_tripped` and audited                  |
 | `AUTH_LOGIN_IP_MAX_FAILURES`, `AUTH_LOGIN_IP_WINDOW_SECONDS`                 | `200`, `900`      | Failures per client key over all user names before logins from it are delayed                                                                                                                                                      |
 | `AUTH_LOGIN_IP_REFUSE_MULTIPLIER`                                            | `5`               | At this many times the per-address limit, logins from that address are refused with 429 (Retry-After 60) before hashing and without writing a row                                                                                  |
 | `AUTH_LOGIN_DELAY_MS`                                                        | `5000`            | The delay of the two delay bands                                                                                                                                                                                                   |
@@ -327,7 +327,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 
 ### Organization and branches (P1-19, `src/modules/organization`)
 
-- Create and archive replay the first response; operators and permission sets still answer with the current row.
+- Create and archive replay the first response, as do the operator and permission set creates. The other operator changes (reset, disable, enable) answer a repeat with the operator as it is now.
 - Writes follow the operators API: management lock, caller read again, audit in the same transaction. The API never writes the currency; first-run setup writes it once, from `SUPPORTED_CURRENCIES` of `@club/domain`.
 - A time zone must be spelled as in `pg_timezone_names` and be accepted by `isIanaTimeZone`.
 - **Archiving** keeps the assignments, raises `auth_version` of everyone assigned to the branch and ends the mobile sessions of those left without `mobile.use`. The audit entry lists everyone assigned to the branch, 40 per row. Lock order: management lock, caller, the assigned operators by id, the branch row.
@@ -339,7 +339,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 - **Organization-level keys** cannot be added to a set that is assigned to one branch, archived branches included (400 `validation_failed` at `/permissions`).
 - **Holders.** A change of the keys raises `auth_version` of every holder, the caller included (their next request answers 401; the client refreshes). A holder left without `mobile.use` loses their mobile sessions (`permission_revoked`). A rename changes neither.
 - **Audit.** `permission_set.created`, `.updated`, `.deleted`; lists of keys are split over several rows of at most 40 keys that share a `changeId` (`part` of `partCount`).
-- **Idempotency** (create only): the stored response is the id; a replay answers with the set as it is now, and 404 if it has been deleted since.
+- **Idempotency** (create only): the set as created is stored; a replay answers with that first response, also after the set was changed or deleted.
 
 ### Sessions and refresh tokens (P1-15, `src/modules/sessions`)
 
@@ -376,7 +376,7 @@ The database enforces these; a service that breaks them gets an error (CG004 or 
 1. **R1** Authentication, permission checks and DTO validation run before the idempotency lookup; the actor comes from the verified principal only.
 2. **R2** Idempotency is never the only guard on money: keys are purged after 24 hours, so use natural unique constraints and row locks as well.
 3. **R3** No provider call inside the operation. Create the intent row inside, call the provider afterwards (or through the outbox) with the intent id as the provider's own key. Webhooks de-duplicate on the provider's event id and do not use this helper.
-4. **R4** Never store a response that carries tokens, hashes, secrets, PINs, or card or wallet numbers. Login and refresh never use idempotency. Return redacted or id-only bodies. A temporary password is never stored. One exception to the shape check: `IdempotentResult.userText` names top-level fields that hold text a person typed (the branch name), which may look like a credential; key names, NUL and surrogates are still checked. The branch endpoints store the whole branch, so a replay returns the first response.
+4. **R4** Never store a response that carries tokens, hashes, secrets, PINs, or card or wallet numbers. Login and refresh never use idempotency. Return redacted or id-only bodies. A temporary password is never stored. One exception to the shape check: `IdempotentResult.userText` names top-level fields that hold text a person typed (the branch name), which may look like a credential; key names, NUL and surrogates are still checked. The branch endpoints and the operator and permission set creates store the whole record (`name`, `displayName`, `username` are the user-typed fields), so a replay returns the first response.
 5. **R5** The operation uses only the transaction it is given (no second transaction) and has no HTTP, queue or file effect: it can run again after a deadlock retry.
 6. **R6** Everything that changes the result is in the hash or the scope (branch, device context). Hash the parsed raw body and the query.
 7. **R7** Build the scope only with `idempotencyScope`.
@@ -480,6 +480,18 @@ an error (`TransactionAbortedError`), never a success. The whole call has a time
 it does not start another attempt that would exceed it. A failed statement reaches the caller as
 `DatabaseQueryError` (SQLSTATE in `code`, constraint and table names): Drizzle's own error repeats the SQL and every
 parameter, so it is never passed on.
+
+**A database that does not answer.** PostgreSQL ends a slow statement after `DB_STATEMENT_TIMEOUT_MS`. If no answer at all
+arrives, the pool gives up 5 s later (`query_timeout`), closes the connection without sending anything more, never commits
+that transaction, does not retry and logs `database_query_unanswered`. When the unanswered statement is the `COMMIT`, the
+change may have been saved although the caller gets an error. Only a request with an idempotency key can simply be repeated
+with it; without one, read the current state first. A token refresh whose `COMMIT` was lost may have rotated the token
+without the client getting the new one, and a retry with the old token, by then outside the grace window, ends the session:
+the operator signs in again. A plain query on the pool that is not answered is logged the same way. A `SET LOCAL
+statement_timeout` above the pool's value has no effect beyond that limit. Migrations and the other `db:*` commands use
+connections of their own and are not limited by it. The manager gateway's database reads together hold at most
+`DB_POOL_MAX - 3` connections (never fewer than 1), so that reads it gave up on cannot take the whole pool; that reserve of
+3 needs `DB_POOL_MAX` to be 4 or more. A read waits for one of them no longer than the gateway waits for the read.
 
 ### Outbox
 

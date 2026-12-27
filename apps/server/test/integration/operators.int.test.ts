@@ -434,8 +434,18 @@ describe('POST /operators', () => {
     );
     expect(stores).toHaveLength(1);
     expect(JSON.stringify(stores)).not.toContain(CANARY);
-    expect(JSON.parse(stores[0]?.body as string)).toEqual({ operatorId: reply.body.id });
+    // The first response itself is stored, so that a replay can answer with it (P1-37).
+    expect(JSON.parse(stores[0]?.body as string)).toEqual(reply.body);
     expect(stores[0]?.scope).toBe(`operator:${admin}:POST:/api/v1/operators`);
+  });
+
+  it('stores and replays a username and display name that look like a credential', async () => {
+    const odd = `${randomUUID().replaceAll('-', '')}`;
+    const body = { username: odd, displayName: odd, temporaryPassword: `${GOOD}-odd` };
+    const key = randomUUID();
+    const first = await call('POST', '/operators', { as: admin, body, key });
+    expect(first.status).toBe(201);
+    expect((await call('POST', '/operators', { as: admin, body, key })).body).toEqual(first.body);
   });
 
   it('is refused without the permission, without a caller, and for a branch-only holder', async () => {
@@ -499,8 +509,19 @@ describe('POST /operators', () => {
     const again = await call('POST', '/operators', { as: admin, body, key });
     expect(first.status).toBe(201);
     expect(again.status).toBe(201);
-    expect(again.body.id).toBe(first.body.id);
+    expect(again.body).toEqual(first.body);
     expect(await q('SELECT 1 FROM operators WHERE username = $1', [body.username])).toHaveLength(1);
+    // A replay is the first response, also after the operator was changed.
+    expect(
+      (
+        await call('PATCH', `/operators/${first.body.id}`, {
+          as: admin,
+          body: { version: first.body.version, displayName: 'Changed since' },
+        })
+      ).status,
+    ).toBe(200);
+    const later = await call('POST', '/operators', { as: admin, body, key });
+    expect([later.status, later.body]).toEqual([201, first.body]);
     // The same key with another body is refused and creates nothing.
     const other = { ...body, username: name('idem'), temporaryPassword: `${GOOD}-other` };
     problem(

@@ -65,9 +65,10 @@ one host without credentials could keep every manager out. Values are in `SOCKET
 - At most 5 reads hold a slot. A read still running after 500 ms gives up its slot, so hung reads do not
   block the others; at most 25 reads are waited for at once. A read is waited for at most 2.5 seconds.
   The gateway does not cancel a read it gave up on. That read keeps its pool connection and is no longer
-  counted among the 25, so more queries than that can be open. The pool's statement timeout ends a query
-  that PostgreSQL is still running, but not one on a half-open TCP connection, which stays until the
-  operating system drops the connection.
+  counted among the 25. All of the gateway's database reads together hold at most the pool size less 3
+  connections (P1-37); a further read waits for one no longer than the gateway waits for the read, or the connect
+  timeout if that is shorter. The pool's statement timeout ends a query that PostgreSQL is still running; a query that is never answered (a
+  half-open connection) is given up by the client 5 seconds later.
 - Session revoked: send `operator_session.revoked` with the stored reason, then close 4401. Expired
   session, other `auth_version` or disabled operator: close 4401. Password change now required: 4403.
   A topic no longer allowed: drop it and send `subscription.updated` without `requestId`.

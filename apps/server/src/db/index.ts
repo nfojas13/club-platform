@@ -38,6 +38,7 @@ export {
   refuseToStore,
   keyNamesSecret,
   type IdempotencyActor,
+  type UserTextField,
 } from './idempotency-request.js';
 export {
   permissionRepository,

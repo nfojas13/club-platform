@@ -339,7 +339,7 @@ export function valueLooksSecret(raw: string): boolean {
  * skipped for those values only. Never name a field that could hold a secret.
  */
 /** The only fields that may be named as user-typed text. Widen it on purpose, never for a secret. */
-export type UserTextField = 'name' | 'displayName';
+export type UserTextField = 'name' | 'displayName' | 'username';
 
 export function refuseToStore(
   body: unknown,
