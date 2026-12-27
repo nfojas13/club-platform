@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Transaction } from './database.js';
+import { idleExpired } from './idle-session.js';
 
 /**
  * The only SQL of the operators API (P1-17), and the only file that writes `operator_assignments`
@@ -422,6 +423,7 @@ export const operatorAdminRepository = {
           FROM operator_sessions s
           WHERE s.operator_id = ${operatorId}::uuid AND s.revoked_at IS NULL
             AND s.expires_at > now() AND s.absolute_expires_at > now() AND ${after}
+            AND NOT ${idleExpired('s')}
           ORDER BY s.created_at DESC, s.id DESC LIMIT ${query.limit}`,
     );
     return res.rows;

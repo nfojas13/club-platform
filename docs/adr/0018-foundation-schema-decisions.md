@@ -151,7 +151,7 @@ shows it, and the remedy is then a batched successor function.
 ### System permission sets
 `0002` inserts exactly one row, `permission_sets(name 'Owner', system_key 'owner')` with a `uuidv7()` id and **no
 items**: the Owner set is every key of the catalogue, computed when permissions are resolved, so keys added by later
-phases reach owners without a migration (06 section 4: "Everything; fixed"). Other presets (Manager, Cashier, ...)
+phases reach owners without a migration (06 section 4: "Everything; fixed"). ADR 0021 excepts the owner-only keys. Other presets (Manager, Cashier, ...)
 are editable data and belong to the demo seed (P1-20). No operator, password or organization is seeded; the first-owner
 bootstrap is P1-17.
 

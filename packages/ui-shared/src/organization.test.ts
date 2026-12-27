@@ -6,6 +6,7 @@ import {
   localeChoices,
   organizationSchema,
   timeZoneChoices,
+  webIdleSignOutSchema,
 } from './organization.js';
 
 describe('branch and organization forms', () => {
@@ -80,5 +81,25 @@ describe('language choices', () => {
 
   it('keeps a locale of an unknown language as a choice of its own', () => {
     expect(localeChoices('ja').map((choice) => choice.locale)).toEqual(['ja', 'en', 'fil']);
+  });
+});
+
+describe('web idle sign-out minutes', () => {
+  const check = (webIdleSignOutMinutes: string) =>
+    validateForm(webIdleSignOutSchema, { webIdleSignOutMinutes });
+
+  it.each(['5', '30', '1440'])('accepts %s', (value) => {
+    expect(check(value).ok).toBe(true);
+  });
+
+  it.each([
+    ['', 'required'],
+    ['4', 'too_small'],
+    ['1441', 'too_big'],
+    ['30.5', 'invalid_format'],
+    ['-5', 'invalid_format'],
+    ['1e3', 'invalid_format'],
+  ])('refuses %j as %s', (value, code) => {
+    expect(check(value)).toEqual({ ok: false, errors: { webIdleSignOutMinutes: code } });
   });
 });

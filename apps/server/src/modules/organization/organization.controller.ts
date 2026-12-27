@@ -35,8 +35,8 @@ export class OrganizationController {
 
   @Get()
   @RequirePermission('organization.view', 'organization')
-  get() {
-    return this.service.getOrganization();
+  get(@Caller() caller: CallerContext) {
+    return this.service.getOrganization(caller.permissions.isOwner);
   }
 
   @Patch()

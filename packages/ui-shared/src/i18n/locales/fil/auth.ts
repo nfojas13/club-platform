@@ -7,6 +7,11 @@ export const auth: typeof english = {
   username: 'Username',
   password: 'Password',
   showPassword: 'Ipakita ang password',
+  idleSignedOut: 'Na-sign out ka dahil matagal na walang gumamit ng app. Mag-sign in ulit.',
+  stillThereTitle: 'Nandiyan ka pa ba?',
+  stillThereBody:
+    'Matagal nang walang gumagamit ng app. Masa-sign out ka sa loob ng {{seconds}} s.',
+  stillThereStay: 'Manatiling naka-sign in',
   sessionEnded: 'Natapos na ang iyong session. Mag-sign in muli.',
   lockedOut: 'Masyadong maraming maling subok. Maghintay muna bago sumubok muli.',
   changePassword: 'Palitan ang password',

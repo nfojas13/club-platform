@@ -36,6 +36,7 @@ Permission names are in section 4. "session" means the customer's own session.
 | `POST /auth/mobile/login`, `POST /auth/mobile/refresh` | public, rate limited. Mobile: the refresh token is in the body, for the Keychain / Keystore (the only responses that carry one) |
 | `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | any operator (logout also accepts the web refresh cookie). While `mustChangePassword` is set, only these three work |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | own sessions |
+| `GET/POST /auth/activity` | any operator, also while `mustChangePassword` is set. Web idle sign-out ([ADR 0021](../adr/0021-web-idle-sign-out.md)): GET reads the time left, POST records real input |
 | `GET/POST /operators`, `GET/PATCH /operators/{id}` | `operators.view` / `operators.manage` |
 | `POST /operators/{id}/reset-password`, `/disable`, `/enable` | `operators.manage` |
 | `GET/DELETE /operators/{id}/sessions` | `operators.manage` |
@@ -158,7 +159,7 @@ database read on every request (the P1-16 implementation deliberately has no cac
 | Area | Keys |
 |---|---|
 | Organization | `organization.view`, `organization.manage`, `branches.view`, `branches.manage`, `settings.manage`, `audit.view`, `mobile.use` |
-| Operators | `operators.view`, `operators.manage`, `permission_sets.manage` |
+| Operators | `operators.view`, `operators.manage`, `permission_sets.manage`, `operators.idle_signout_exempt` (owner-only) |
 | Hosts | `hosts.view`, `hosts.manage`, `hosts.control`, `hosts.screenshot`, `hosts.remote_access`, `devices.manage`, `sessions.manage` |
 | Customers | `customers.view`, `customers.manage`, `customers.merge`, `customers.privacy` |
 | Pricing and catalogue | `pricing.view`, `pricing.manage`, `catalog.view`, `catalog.manage`, `inventory.view`, `inventory.manage` |
@@ -175,7 +176,7 @@ Suggested presets (editable, except Owner):
 
 | Preset | Summary |
 |---|---|
-| Owner | Everything; fixed, and at least one active owner must exist |
+| Owner | Everything except the owner-only keys ([ADR 0021](../adr/0021-web-idle-sign-out.md)); fixed, and at least one active owner must exist |
 | Manager | Everything for assigned branches except operators, permission sets, providers, backups, plugins |
 | Cashier | Hosts view and control, sessions, customers, sales, payments, top-ups, own shift |
 | Tournament staff | Tournament operation and disputes, hosts view |
@@ -183,4 +184,6 @@ Suggested presets (editable, except Owner):
 
 **No privilege escalation:** an operator can only grant permissions they hold, for branches they
 hold them in, and cannot edit their own assignments. Only an owner can create or change an owner.
+Owner-only keys are the exception to "hold them": only an owner gives or takes them away, and only an
+owner manages an account that has one (ADR 0021).
 Phase 1 ships the whole catalogue of keys, so presets do not need rework later.

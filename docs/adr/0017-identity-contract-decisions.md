@@ -62,7 +62,7 @@ per-username delay is possible later.
   `refresh_token_invalid`, the same code as for unknown, expired or revoked tokens.
 - `OperatorSession.id` is the family id and the JWT `sid`; it never changes when the token rotates. Each family
   has `created_at`, `last_used_at` and an absolute expiry (creation + 30 days). `expiresAt` and the cookie
-  Max-Age are min(idle 7 days from last use, absolute). A web family cannot refresh through the mobile
+  Max-Age are min(idle 7 days from last use, absolute). (Since ADR 0021 the web cookie has no Max-Age or Expires.) A web family cannot refresh through the mobile
   route and the other way round.
 - No grace window after rotation (**HUMAN:** a 10 second grace for a lost response would help flaky mobile
   networks but lets a stolen token be used once more). P1-23 serializes refresh across tabs.

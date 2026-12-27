@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Logger } from 'pino';
-import { notFound } from '../../common/errors/problem.js';
+import { ProblemException, notFound } from '../../common/errors/problem.js';
 import { LOGGER } from '../../common/tokens.js';
 import { uuidv7 } from '../../common/uuid7.js';
 import { Database, type Transaction } from '../../db/index.js';
 import {
   sessionRepository,
+  type IdleState,
   type OwnSessionRow,
   type RotatedSession,
   type SessionApp,
@@ -43,8 +44,6 @@ export interface RefreshedTokens {
   readonly refreshToken: string;
   /** min(idle expiry, absolute expiry): the mobile `refreshTokenExpiresAt`. */
   readonly refreshTokenExpiresAt: string;
-  /** The same moment as seconds from now, by the database clock: the cookie's Max-Age. */
-  readonly refreshTokenMaxAgeSeconds: number;
   readonly accessToken: IssuedAccessToken;
   /** True when a retired token was accepted under the grace rule. */
   readonly graceUsed: boolean;
@@ -69,7 +68,6 @@ export interface NewFamily {
   /** Plain text, shown once: the cookie or the mobile body. Never log it. */
   readonly refreshToken: string;
   readonly refreshTokenExpiresAt: string;
-  readonly refreshTokenMaxAgeSeconds: number;
   readonly absoluteExpiresAt: string;
   readonly authVersion: number;
   readonly mustChangePassword: boolean;
@@ -99,8 +97,14 @@ interface RevokedFamily {
 
 type Attempt =
   | RefreshedTokens
-  /** `revokedFamily` is set when this attempt revoked the family for reuse (to be audited). */
-  | (InvalidToken & { readonly revokedFamily?: RevokedFamily })
+  /**
+   * `revokedFamily` is set when this attempt revoked the family for reuse (to be audited);
+   * `idleSession` when the token's session is past the idle limit (to be ended).
+   */
+  | (InvalidToken & {
+      readonly revokedFamily?: RevokedFamily;
+      readonly idleSession?: string;
+    })
   | RotatedTooSoon
   /** The presented token was replaced earlier: the second step decides grace or reuse. */
   | { readonly kind: 'retired'; readonly sessionId: string };
@@ -109,6 +113,9 @@ const INVALID: InvalidToken = { kind: 'invalid', reuse: false };
 const MAX_TRACKED_FAMILIES = 10_000;
 /** One family accepting this many graces is not a lost response any more: alert. */
 const GRACE_ALERT_THRESHOLD = 3;
+
+const unauthenticated = (): ProblemException =>
+  new ProblemException(401, 'unauthenticated', 'Sign in to continue.');
 
 @Injectable()
 export class SessionService {
@@ -141,6 +148,8 @@ export class SessionService {
       maxLiveSessions: number;
     },
   ): Promise<NewFamily> {
+    // Idle-expired sessions end first, so that they never push out a live one (ADR 0021).
+    await this.endIdleSessions(tx, { operatorId: input.operatorId });
     // The caller holds the operator row lock, so two logins cannot race past the cap.
     await sessionRepository.revokeOldestLive(tx, {
       operatorId: input.operatorId,
@@ -161,7 +170,6 @@ export class SessionService {
       sessionId,
       refreshToken,
       refreshTokenExpiresAt: row.expiresAt,
-      refreshTokenMaxAgeSeconds: row.expiresInSeconds,
       absoluteExpiresAt: row.absoluteExpiresAt,
       authVersion: row.authVersion,
       mustChangePassword: row.mustChangePassword,
@@ -207,6 +215,7 @@ export class SessionService {
     if (attempt.kind === 'retired') return INVALID;
     if (attempt.kind === 'invalid') {
       if (attempt.revokedFamily !== undefined) await this.#auditReuse(attempt.revokedFamily);
+      if (attempt.idleSession !== undefined) await this.endIdle(attempt.idleSession);
       return { kind: 'invalid', reuse: attempt.reuse };
     }
     return attempt;
@@ -231,6 +240,7 @@ export class SessionService {
       minIntervalSeconds,
     });
     if (current !== undefined) {
+      if (current.idle) return { ...INVALID, idleSession: current.id };
       return current.retryAfterSeconds === undefined
         ? INVALID
         : { kind: 'too_soon', retryAfterSeconds: current.retryAfterSeconds };
@@ -259,7 +269,9 @@ export class SessionService {
       isLatest: standing.isLatest,
       withinGrace: standing.withinGrace,
     });
-    if (decision === 'invalid') return INVALID;
+    if (decision === 'invalid') {
+      return locked.idle ? { ...INVALID, idleSession: locked.id } : INVALID;
+    }
     if (decision === 'reuse') return this.#revokeForReuse(tx, locked.id);
 
     const refreshToken = generateRefreshToken();
@@ -333,7 +345,6 @@ export class SessionService {
       app: rotated.app,
       refreshToken,
       refreshTokenExpiresAt: rotated.expiresAt,
-      refreshTokenMaxAgeSeconds: rotated.expiresInSeconds,
       accessToken,
       graceUsed,
     };
@@ -391,6 +402,68 @@ export class SessionService {
         'security event could not be audited',
       );
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Idle sign-out (ADR 0021)
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Ends idle-expired sessions (all, or one operator's) inside the caller's transaction, with one
+   * audit entry for each session this call ended. Writes that could give an idle session its life
+   * back (a higher limit, the exemption) call it before they change anything.
+   */
+  async endIdleSessions(
+    tx: Transaction,
+    scope: { readonly sessionId?: string; readonly operatorId?: string } = {},
+  ): Promise<void> {
+    for (const id of await sessionRepository.endIdle(tx, scope)) {
+      await this.audit.record(tx, {
+        action: 'operator_session.revoked',
+        entity: { type: 'operator_session', id },
+        actor: { type: 'system' },
+        app: 'server',
+        reason: 'idle_timeout',
+      });
+    }
+  }
+
+  /**
+   * Ends one session that was found idle-expired, in a transaction of its own. Never throws: the
+   * request that found it is refused either way.
+   */
+  async endIdle(sessionId: string): Promise<void> {
+    try {
+      await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+        this.endIdleSessions(tx, { sessionId }),
+      );
+    } catch (err) {
+      this.logger.error({ err, family: sessionId }, 'idle session could not be ended');
+    }
+  }
+
+  /** Where the calling session stands. Changes nothing. */
+  async idleState(principal: SessionPrincipal): Promise<IdleState> {
+    const state = await this.database.withTransaction(
+      { isolation: 'read committed', readOnly: true },
+      (tx) => sessionRepository.idleState(tx, principal),
+    );
+    return this.#stateOr401(principal, state);
+  }
+
+  /** A person used the keyboard or pointer. Not audited, by the contract's exception. */
+  async recordActivity(principal: SessionPrincipal): Promise<IdleState> {
+    const state = await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+      sessionRepository.recordActivity(tx, principal),
+    );
+    return this.#stateOr401(principal, state);
+  }
+
+  /** The session ended between the guard and this statement. */
+  async #stateOr401(principal: SessionPrincipal, state: IdleState | undefined): Promise<IdleState> {
+    if (state !== undefined) return state;
+    await this.endIdle(principal.sessionId);
+    throw unauthenticated();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -520,6 +593,8 @@ export class SessionService {
     tx: Transaction,
     input: { operatorId: string; reason: string; app?: SessionApp },
   ): Promise<string[]> {
+    // Idle-expired sessions end as such: not under this reason, and not in the caller's count.
+    await this.endIdleSessions(tx, { operatorId: input.operatorId });
     return sessionRepository.revokeAllOfOperator(tx, input);
   }
 
@@ -543,6 +618,8 @@ export class SessionService {
       clearMustChange: boolean;
     },
   ): Promise<{ authVersion: number } | undefined> {
+    // Before the database trigger ends the other sessions under `password_changed`.
+    await this.endIdleSessions(tx, { operatorId: input.operatorId });
     const authVersion = await sessionRepository.changeOwnPassword(tx, input);
     return authVersion === undefined ? undefined : { authVersion };
   }

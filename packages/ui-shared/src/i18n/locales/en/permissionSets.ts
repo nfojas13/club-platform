@@ -7,7 +7,9 @@ export const permissionSets = {
   copyName: 'Copy of {{name}}',
   builtIn: 'Built in',
   readOnly: 'This set is built in and cannot be changed.',
-  ownerAll: 'It always has every permission.',
+  ownerAll: 'It always has every permission, except those only an Owner can give.',
+  ownerOnlyKey: 'Only an Owner can give or take away this permission.',
+  ownerOnlySet: 'Only an Owner can change or delete this set.',
   viewOnly: 'You can see this set but not change it.',
   usedBy: 'Used by',
   usedByCount: 'Operators using it: {{count}}',
@@ -23,7 +25,7 @@ export const permissionSets = {
   singleBranch: 'This set is given for a single branch, so it cannot include this.',
   holdsUnheld:
     'This set has permissions that you do not have for all branches. It cannot be saved while they stay in it.',
-  leftOut: 'Not copied, because you do not have them for all branches:',
+  leftOut: 'Not copied, because you cannot give them for all branches:',
   copyGone: 'The set to copy no longer exists.',
   save: 'Save changes',
   saveConfirm: 'Save the changes to {{name}}? They apply at once.',
@@ -111,6 +113,8 @@ export const permissionSets = {
       view: 'See operators and permission sets',
       manage:
         'Add, change, disable and enable operators, reset passwords, give access, and see and end their sessions',
+      idle_signout_exempt:
+        'Stay signed in on the Manager web app when nobody uses it (only an Owner can give this)',
     },
     permission_sets: {
       manage: 'Add, change and delete permission sets',

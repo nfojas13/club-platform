@@ -9,7 +9,10 @@ export const permissionSets: typeof english = {
   copyName: 'Kopya ng {{name}}',
   builtIn: 'Built-in',
   readOnly: 'Built-in ang set na ito at hindi mababago.',
-  ownerAll: 'Laging mayroon nito ang lahat ng pahintulot.',
+  ownerAll:
+    'Laging mayroon nito ang lahat ng pahintulot, maliban sa mga Owner lang ang makapagbibigay.',
+  ownerOnlyKey: 'Owner lang ang makapagbibigay o makapag-aalis ng pahintulot na ito.',
+  ownerOnlySet: 'Owner lang ang makapagbabago o makapagbubura ng set na ito.',
   viewOnly: 'Makikita mo ang set na ito pero hindi mababago.',
   usedBy: 'Mga gumagamit',
   usedByCount: 'Mga operator na gumagamit: {{count}}',
@@ -25,7 +28,7 @@ export const permissionSets: typeof english = {
   singleBranch: 'Ibinigay ang set na ito para sa iisang branch, kaya hindi ito maisasama.',
   holdsUnheld:
     'May pahintulot ang set na ito na wala ka para sa lahat ng branch. Hindi ito mase-save habang nandito ang mga iyon.',
-  leftOut: 'Hindi kinopya dahil wala ka ng mga ito para sa lahat ng branch:',
+  leftOut: 'Hindi kinopya dahil hindi mo maibibigay ang mga ito para sa lahat ng branch:',
   copyGone: 'Wala na ang set na kokopyahin.',
   save: 'I-save ang mga pagbabago',
   saveConfirm: 'I-save ang mga pagbabago sa {{name}}? Agad itong magkakabisa.',
@@ -114,6 +117,8 @@ export const permissionSets: typeof english = {
       view: 'Tingnan ang mga operator at set ng pahintulot',
       manage:
         'Magdagdag, magbago, mag-disable at mag-enable ng operator, mag-reset ng password, magbigay ng access, at tingnan at tapusin ang mga sesyon nila',
+      idle_signout_exempt:
+        'Manatiling naka-sign in sa Manager web app kahit walang gumagamit (Owner lang ang makapagbibigay nito)',
     },
     permission_sets: {
       manage: 'Magdagdag, magbago at magbura ng set ng pahintulot',

@@ -2,6 +2,7 @@ import { PERMISSION_KEYS } from '@club/contracts';
 import {
   OWNER_SYSTEM_KEY,
   buildGrants,
+  isOwnerOnly,
   operatorCallerAccess,
   permissionSetCallerAccess,
   type OperatorCallerAccess,
@@ -36,13 +37,16 @@ export interface PermissionSetView {
   readonly operatorCount?: number;
 }
 
-/** A set as the API shows it. The Owner set has no stored keys and means every key. */
+/** A set as the API shows it. The Owner set has no stored keys: every key but the owner-only ones. */
 export function setView(row: SetRow): PermissionSetView {
   return {
     id: row.id,
     name: row.name,
     ...(row.systemKey === null ? {} : { systemKey: row.systemKey }),
-    permissions: [...(row.systemKey === OWNER_SYSTEM_KEY ? PERMISSION_KEYS : row.permissions)],
+    permissions:
+      row.systemKey === OWNER_SYSTEM_KEY
+        ? PERMISSION_KEYS.filter((key) => !isOwnerOnly(key))
+        : [...row.permissions],
     version: row.version,
   };
 }

@@ -99,6 +99,8 @@ export interface AccessCheck {
  */
 @Injectable()
 export class PermissionService {
+  #endIdle: ((sessionId: string) => Promise<void>) | undefined;
+
   constructor(@Optional() @Inject(Database) private readonly database?: Database) {}
 
   /** False when the process has no database: the guard then denies everything but public routes. */
@@ -107,8 +109,18 @@ export class PermissionService {
   }
 
   /**
+   * The session module registers how an idle-expired session is ended (ADR 0021). It must not
+   * throw. Without it the session is refused all the same.
+   */
+  onIdleSession(end: (sessionId: string) => Promise<void>): void {
+    this.#endIdle = end;
+  }
+
+  /**
    * The snapshot of an active operator, or undefined when the operator is missing or disabled, or
    * a given `authVersion` or `sessionId` does not match (older token; session revoked or expired).
+   * An idle-expired session is also ended here, in a transaction of its own; the reads inside a
+   * caller's transaction (`loadIn`, `loadForUpdateIn`) only treat it as not live.
    */
   async load(operatorId: string, check: AccessCheck = {}): Promise<PermissionSnapshot | undefined> {
     if (this.database === undefined) throw new Error('PermissionService needs the database');
@@ -116,6 +128,9 @@ export class PermissionService {
       { isolation: 'repeatable read', readOnly: true },
       (tx) => permissionRepository.loadOperatorAccess(tx, operatorId, check.sessionId),
     );
+    if (record?.sessionIdle === true && check.sessionId !== undefined) {
+      await this.#endIdle?.(check.sessionId);
+    }
     return PermissionService.snapshotOf(operatorId, record, check);
   }
 

@@ -1,5 +1,5 @@
 import {
-  holdsForAllBranches,
+  mayPutInSet,
   permissionLock,
   permissionSetNameSchema,
   validateForm,
@@ -23,7 +23,7 @@ import {
 import { useFieldText, useProblemText } from '../shared/parts';
 import { Page } from '../pages/pages';
 import { useCatalogue, useMayManage, useTracked, type PermissionDefinition } from './data';
-import { KeyList, PermissionChecklist } from './parts';
+import { KeyList, LOCK_TEXT, PermissionChecklist } from './parts';
 
 export function NewPermissionSet() {
   const [params] = useSearchParams();
@@ -91,6 +91,8 @@ function NewForm({
       ? [...t('permissionSets:copyName', { name: source.name })].slice(0, 100).join('').trim()
       : '',
   );
+  const definition = (key: string) => definitions.find((other) => other.key === key);
+  const mayPut = (key: string) => mayPutInSet(me.permissions, key, definition(key));
   // Fixed at opening: what is copied, and what cannot be.
   const [start] = useState(() => {
     // Keys the server has since retired are not copied.
@@ -98,8 +100,8 @@ function NewForm({
       definitions.some((other) => other.key === key),
     );
     return {
-      held: keys.filter((key) => holdsForAllBranches(me.permissions, key)),
-      leftOut: keys.filter((key) => !holdsForAllBranches(me.permissions, key)),
+      held: keys.filter(mayPut),
+      leftOut: keys.filter((key) => !mayPut(key)),
     };
   });
   const [keys, setKeys] = useState<readonly string[]>(start.held);
@@ -107,7 +109,7 @@ function NewForm({
   const [message, setMessage] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   // What the operator may no longer give is not sent.
-  const chosen = keys.filter((key) => holdsForAllBranches(me.permissions, key));
+  const chosen = keys.filter(mayPut);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -176,7 +178,10 @@ function NewForm({
         definitions={definitions}
         keys={chosen}
         busy={busy}
-        lock={(key) => permissionLock(me.permissions, key, false) && t('permissionSets:notHeld')}
+        lock={(key) => {
+          const lock = permissionLock(me.permissions, key, false, definition(key));
+          return lock && t(LOCK_TEXT[lock]);
+        }}
         onToggle={(key, wanted) =>
           setKeys(
             wanted

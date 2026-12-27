@@ -74,7 +74,7 @@ export class AuthController {
   ): Promise<LoginResponse> {
     setNoStore(res);
     const result = await this.signIn(body, req, 'manager_web');
-    res.setHeader('Set-Cookie', refreshCookie(result.refreshToken, result.refreshMaxAgeSeconds));
+    res.setHeader('Set-Cookie', refreshCookie(result.refreshToken));
     // The refresh token is in the cookie only, never in the body.
     return {
       accessToken: result.accessToken,

@@ -450,3 +450,34 @@ Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: y
 - [ ] Token renewal by the realtime client (the socket's `authenticate` with a refreshed token, and the refresh behind it) does not count as activity, so an open socket does not keep an unattended app signed in
 - [ ] The web app signs out in every tab after that time without keyboard or pointer input, and a later reload does not restore the session
 
+Acceptance criteria (contract, ADR and migration done 2026-12-27, ADR 0021 accepted; built 2026-12-27). "Limit" is `webIdleSignOutMinutes`; an idle-expired session is a web session of a not exempt account whose last activity is the limit plus 60 seconds old or older, by the database clock. Tests set stored times, they do not wait.
+
+Server (backend-builder, test-engineer):
+
+- [ ] Sign-in sets the last activity; `POST /auth/activity` moves it; an ordinary request, `GET /auth/activity`, `GET /auth/me`, a refresh (also on the grace path), a password change and the socket's `authenticate`, `subscribe` and `heartbeat` do not
+- [ ] One second inside the limit plus 60 seconds a request succeeds; at it, every authenticated operation answers 401 `unauthenticated`, also with an unexpired access token, and `POST /auth/activity` does not revive the session
+- [ ] Refresh of an idle-expired session answers 401 `refresh_token_invalid`, clears the cookie, rotates nothing and reports no token reuse
+- [ ] An open socket of a session that becomes idle-expired gets `operator_session.revoked` with reason `idle_timeout` and is closed with 4401 within one sweep; a socket cannot authenticate with such a session
+- [ ] The first to notice sets `revoked_reason = 'idle_timeout'` and writes one `operator_session.revoked` audit entry (actor system, that reason) in the same transaction; parallel requests write one entry; a signal that races the ending either keeps the session live or is refused, never both
+- [ ] An idle-expired session is in neither session list, revoking it is 404, and it does not count towards the cap of live sessions at sign-in
+- [ ] `GET` and `POST /auth/activity`: 401 without a token or for a dead session; allowed while a password change is due; `applies` false and no `remainingSeconds` for an exempt account and for a mobile session, which are never ended for being idle; otherwise `remainingSeconds` is the limit plus 60 right after a signal; no audit entry; a repeat is harmless
+- [ ] `PATCH /organization` with `webIdleSignOutMinutes`: an Owner sets 5 to 1440; 4, 1441, a fraction or a string is 400; a non-owner with `organization.manage` sending the field (same value too) gets 403 `owner_required` and nothing changes; without `organization.manage` 403 `forbidden`; a stale version 409; the old and new value are audited; a new organization has 30
+- [ ] Lowering the limit, or removing the exemption, ends a session idle longer than the new rule at its next request and leaves an active one; raising the limit, or giving the exemption (by assignments or by editing a set), does not revive a session that was already idle-expired
+- [ ] The Owner set holds every key except the owner-only ones: in the guard, `/auth/me`, the Owner set's `permissions` and `callerAccess`; an Owner without another set with the key is signed out for idleness
+- [ ] Owner only: creating, editing, renaming and deleting a set with the key, and giving or removing it, succeed for an Owner who does not hold the key and are 403 `cannot_grant_permission` for a non-owner, also one who holds it; a branch assignment of such a set is 400
+- [ ] A non-owner gets 403 `owner_required` for rename, reset, disable, enable, revoke-sessions and replace-assignments on another exempt account, and for removing keys from a set an exempt account holds; `callerAccess` says the same; own rename and own sessions still work
+- [ ] `GET /permissions` marks the key `ownerOnly` with `callerMayGrant` true only for an Owner; `Organization.callerAccess.changeWebIdleSignOut` is true only for an Owner; the demo presets do not contain the key
+- [ ] Migration 0011: an existing session gets its last refresh as last activity (revoked ones too, without breaking their guard triggers), an existing organization gets 30; `db:check` passes
+- [ ] Access-matrix and API acceptance tests cover the two new operations
+
+Web app (web-builder, test-engineer, E2E):
+
+- [ ] Real keyboard or pointer input sends the signal at most once in 60 seconds; a timer, a background check, focus, visibility change or a socket message sends none; a failed signal is retried on later input, at most every 5 seconds
+- [ ] A person who keeps using the app is not signed out and sees no warning, also with input only just before a minute ends
+- [ ] With 60 seconds left the app asks the server first, then shows "Still there?"; a click or key keeps the session; activity in another tab means no warning
+- [ ] At zero every tab shows the sign-in screen with a message that says why, and a reload does not restore the session; this also happens when the server cannot be reached, and at once after the computer wakes past the limit
+- [ ] The web login and refresh cookies have no `Max-Age` or `Expires`; a reload and a second tab stay signed in; after the browser is closed (without session restore) it asks to sign in (backend-builder sets the cookie)
+- [ ] An exempt account gets no warning and is not signed out, and still sends the signal
+- [ ] An Owner edits the limit in the organization screen; others see it read-only and the form does not send it; the set editor offers the key only when `callerMayGrant`, and explains that only an Owner gives it
+- [ ] Every new text is translated (English and Filipino); the mobile app is unchanged
+

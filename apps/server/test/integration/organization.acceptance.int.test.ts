@@ -661,6 +661,8 @@ describe('the organization: read and change', () => {
       timeZone: row.time_zone,
       defaultLocale: row.default_locale,
       version: row.version,
+      webIdleSignOutMinutes: 30,
+      callerAccess: { changeWebIdleSignOut: false },
     });
   });
 

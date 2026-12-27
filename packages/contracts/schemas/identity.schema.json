@@ -4,7 +4,7 @@
   "$defs": {
     "PermissionKey": {
       "type": "string",
-      "description": "Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.",
+      "description": "Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know. operators.idle_signout_exempt is owner-only (OWNER_ONLY_PERMISSION_KEYS, ADR 0021): the Owner set does not include it, and only an Owner may give it or take it away.",
       "enum": [
         "organization.view",
         "organization.manage",
@@ -16,6 +16,7 @@
         "operators.view",
         "operators.manage",
         "permission_sets.manage",
+        "operators.idle_signout_exempt",
         "hosts.view",
         "hosts.manage",
         "hosts.control",
@@ -169,6 +170,17 @@
         },
         "version": {
           "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "webIdleSignOutMinutes": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 5,
+          "maximum": 1440,
+          "description": "Minutes without keyboard or pointer input after which the Manager web app signs out (ADR 0021). Default 30. The mobile app is not affected. Absent from an older server."
+        },
+        "callerAccess": {
+          "$ref": "#/$defs/OrganizationCallerAccess",
+          "description": "For hiding controls only: the server checks every request again (rule 10). Absent from an older server."
         }
       }
     },
@@ -192,6 +204,13 @@
         },
         "defaultLocale": {
           "$ref": "#/$defs/LocaleName"
+        },
+        "webIdleSignOutMinutes": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 5,
+          "maximum": 1440,
+          "description": "Only an Owner may send this field: from anyone else it is 403 owner_required and nothing changes, even when the value is the current one. Send it only when it was edited."
         }
       },
       "additionalProperties": false
@@ -545,11 +564,12 @@
           "$ref": "common.schema.json#/$defs/UtcTimestamp"
         },
         "lastUsedAt": {
-          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+          "$ref": "common.schema.json#/$defs/UtcTimestamp",
+          "description": "The last refresh. It is not the activity time of idle sign-out, which no response shows."
         },
         "expiresAt": {
           "$ref": "common.schema.json#/$defs/UtcTimestamp",
-          "description": "When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt)."
+          "description": "When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt). A web session can end sooner through idle sign-out; a session past that limit is not listed."
         },
         "current": {
           "type": "boolean",
@@ -780,12 +800,20 @@
           "type": "string",
           "description": "The part of the key before the dot.",
           "pattern": "^[a-z][a-z_]*$"
+        },
+        "ownerOnly": {
+          "type": "boolean",
+          "description": "True for a key that the Owner set does not include and that only an Owner may give or take away. Absent means false."
+        },
+        "callerMayGrant": {
+          "type": "boolean",
+          "description": "Present only with ownerOnly: true when the signed-in operator may put this key into a set (they are an Owner), although they may not hold it. For hiding controls only."
         }
       }
     },
     "PermissionCatalogue": {
       "type": "object",
-      "description": "Every permission key the server knows, paged like any list (63 keys, default page 50).",
+      "description": "Every permission key the server knows, paged like any list (64 keys, default page 50).",
       "required": ["items", "page"],
       "properties": {
         "items": {
@@ -1089,6 +1117,42 @@
           "items": {
             "$ref": "#/$defs/TimeZoneName"
           }
+        }
+      }
+    },
+    "OrganizationCallerAccess": {
+      "type": "object",
+      "description": "What the signed-in operator may change beyond organization.manage.",
+      "required": ["changeWebIdleSignOut"],
+      "properties": {
+        "changeWebIdleSignOut": {
+          "type": "boolean",
+          "description": "True for an Owner."
+        }
+      }
+    },
+    "IdleSignOut": {
+      "type": "object",
+      "description": "Where the calling session stands with idle sign-out (ADR 0021).",
+      "required": ["applies", "timeoutSeconds"],
+      "properties": {
+        "applies": {
+          "type": "boolean",
+          "description": "False for an exempt account and for a mobile session: the server never ends this session for being idle."
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 300,
+          "maximum": 86400,
+          "description": "The organization's limit, webIdleSignOutMinutes times 60."
+        },
+        "remainingSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 86460,
+          "description": "Present only when applies is true. Whole seconds, rounded down, until the server ends the session if no further activity arrives, by the database clock: last activity + timeoutSeconds + 60 seconds of allowance for the once-a-minute signal. Count down from this and never from a time of day."
         }
       }
     }

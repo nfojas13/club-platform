@@ -243,3 +243,53 @@ describe('canEditPermissionSet', () => {
     );
   });
 });
+
+describe('owner-only keys (ADR 0021)', () => {
+  const exempt = 'operators.idle_signout_exempt';
+  const keys = new Set([...catalogue, exempt]);
+  const of = (...rows: { branchId?: string; keys?: string[]; owner?: boolean }[]) =>
+    buildGrants(
+      keys,
+      rows.map((r) => ({
+        branchId: r.branchId ?? null,
+        systemKey: r.owner ? 'owner' : null,
+        keys: r.keys ?? [],
+      })),
+    );
+  const owner = of({ owner: true });
+  const holder = of({ keys: [...keys] });
+  const set = { systemKey: null, keys: [exempt] };
+
+  it('the Owner set does not include them; another set gives them to an Owner', () => {
+    expect(owner.orgWide.has(exempt)).toBe(false);
+    expect([...owner.orgWide].sort()).toEqual([...catalogue].sort());
+    expect(of({ owner: true }, { keys: [exempt] }).orgWide.has(exempt)).toBe(true);
+  });
+
+  it('only an Owner gives them, for all branches, without holding them', () => {
+    expect(canGrantSet(owner, set, null)).toBe(true);
+    expect(canGrantSet(owner, set, B1)).toBe(false);
+    expect(canGrantSet(holder, set, null)).toBe(false);
+    expect(canGrantSet(owner, { systemKey: null, keys: [exempt, 'z.unknown'] }, null)).toBe(false);
+  });
+
+  it('only an Owner covers an account that holds one', () => {
+    const target = of({ keys: [exempt, 'a.view'] });
+    expect(covers(owner, target)).toBe(true);
+    expect(covers(holder, target)).toBe(false);
+    const ids = { callerId: B1, targetId: B2 };
+    expect(canManageOperator(holder, target, ids)).toBe(false);
+    expect(canManageOperator(owner, target, ids)).toBe(true);
+  });
+
+  it('a set edit adds them for an Owner only, and lowers an exempt holder for an Owner only', () => {
+    const assignees = [of({ keys: [exempt, 'a.view'] })];
+    const usage = { unused: false as const, assignedScopes: [null], assignees };
+    const add = { addedKeys: [exempt], removedKeys: [] };
+    const remove = { addedKeys: [], removedKeys: ['a.view'] };
+    expect(canEditPermissionSet(owner, add, usage)).toBe(true);
+    expect(canEditPermissionSet(holder, add, usage)).toBe(false);
+    expect(canEditPermissionSet(owner, remove, usage)).toBe(true);
+    expect(canEditPermissionSet(holder, remove, usage)).toBe(false);
+  });
+});

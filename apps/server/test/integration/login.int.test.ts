@@ -261,7 +261,7 @@ describe('successful login', () => {
     expect(res.headers.get('pragma')).toBe('no-cache');
     const cookie = res.headers.get('set-cookie') ?? '';
     expect(cookie).toMatch(
-      /^__Secure-club_refresh=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/api\/v1\/auth; Max-Age=\d+$/,
+      /^__Secure-club_refresh=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/api\/v1\/auth$/,
     );
     expect(cookie).not.toMatch(/Domain/i);
     const operator = res.json.operator;

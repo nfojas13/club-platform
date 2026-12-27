@@ -30,6 +30,13 @@ export const SECRET_ALLOW_LIST = [
 ];
 
 /**
+ * Mutating operations that write no audit entry, by operationId, so they have no x-audit-action.
+ * recordOperatorActivity only moves the activity time of the caller's own session, once a minute
+ * per person (ADR 0021). Each entry must still be needed.
+ */
+export const UNAUDITED_OPERATIONS = ['recordOperatorActivity'];
+
+/**
  * Objects without declared properties cannot be checked for secrets, so they are refused in responses
  * and events unless listed here. Both hold data that the server builds from allow-listed fields.
  */
@@ -121,7 +128,10 @@ export function checkOperations(document: JsonObject): void {
       } else if ('x-permission-scope' in operation) {
         refuse('x-permission-scope belongs only with x-required-permission.');
       }
-      if (!['get', 'head', 'options'].includes(method)) {
+      if (UNAUDITED_OPERATIONS.includes(id as string)) {
+        if ('x-audit-action' in operation)
+          refuse('is listed as unaudited but names an audit action.');
+      } else if (!['get', 'head', 'options'].includes(method)) {
         const action = operation['x-audit-action'];
         if (typeof action !== 'string' || !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(action)) {
           refuse('a mutating operation needs x-audit-action, for example operator.disabled.');

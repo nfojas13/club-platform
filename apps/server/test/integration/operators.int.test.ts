@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
-import { PERMISSION_KEYS } from '@club/contracts';
+import { OWNER_ONLY_PERMISSION_KEYS, PERMISSION_KEYS } from '@club/contracts';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Client } from 'pg';
@@ -1349,12 +1349,16 @@ describe('GET /permissions and /permission-sets', () => {
     problem(await call('GET', '/permissions?cursor=zz', { as: viewer }), 400, 'validation_failed');
   });
 
-  it('lists permission sets, with every key for the Owner set', async () => {
+  it('lists permission sets, with every key but the owner-only ones for the Owner set', async () => {
     const reply = await call('GET', '/permission-sets?limit=200', { as: viewer });
     expect(reply.status).toBe(200);
     expectContract('PermissionSetList', reply.body);
     const ownerSet = reply.body.items.find((s: { systemKey?: string }) => s.systemKey === 'owner');
-    expect(ownerSet.permissions).toEqual([...PERMISSION_KEYS]);
+    expect(ownerSet.permissions).toEqual(
+      PERMISSION_KEYS.filter(
+        (key) => !(OWNER_ONLY_PERMISSION_KEYS as readonly string[]).includes(key),
+      ),
+    );
     problem(await call('GET', '/permission-sets', { as: plain }), 403, 'forbidden');
     problem(await call('GET', '/permission-sets', { as: branchAdmin }), 403, 'forbidden');
     problem(await call('GET', '/permission-sets'), 401, 'unauthenticated');

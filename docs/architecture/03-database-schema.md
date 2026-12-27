@@ -81,6 +81,7 @@ erDiagram
     char currency "ISO 4217, default PHP"
     text time_zone "default Asia/Manila"
     text default_locale
+    int web_idle_sign_out_minutes "5 to 1440, default 30"
     int version
   }
   branches {
@@ -126,6 +127,7 @@ erDiagram
     text refresh_token_hash UK "current token only"
     timestamptz created_at
     timestamptz last_used_at
+    timestamptz last_activity_at "web idle sign-out, ADR 0021"
     timestamptz expires_at "min(last use + 7 days, absolute)"
     timestamptz absolute_expires_at "created_at + 30 days"
     timestamptz revoked_at "nullable"

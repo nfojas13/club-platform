@@ -11,9 +11,9 @@ const TOKEN = 'A'.repeat(43);
 
 describe('refresh cookie', () => {
   it('has every flag of the contract and no Domain', () => {
-    const value = refreshCookie(TOKEN, 3600.9);
+    const value = refreshCookie(TOKEN);
     expect(value).toBe(
-      `__Secure-club_refresh=${TOKEN}; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=3600`,
+      `__Secure-club_refresh=${TOKEN}; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`,
     );
     expect(value).not.toMatch(/Domain/i);
   });
@@ -24,8 +24,8 @@ describe('refresh cookie', () => {
     );
   });
 
-  it('never has a Max-Age below 1', () => {
-    expect(refreshCookie(TOKEN, -5)).toContain('Max-Age=1');
+  it('is a session cookie: no Max-Age and no Expires, so closing the browser drops it', () => {
+    expect(refreshCookie(TOKEN)).not.toMatch(/Max-Age|Expires/i);
   });
 
   it('is read from a Cookie header, and a duplicate is refused', () => {

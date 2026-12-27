@@ -16,6 +16,28 @@ export function isKnownEvent(event: EventEnvelope): event is KnownEvent {
   return event.v === 1 && (EVENT_TYPES as readonly string[]).includes(event.type);
 }
 
+/**
+ * Permission keys that the Owner set does not include, that only an Owner may give or take away, and
+ * whose holders only an Owner may manage (ADR 0021).
+ */
+export const OWNER_ONLY_PERMISSION_KEYS = [
+  'operators.idle_signout_exempt',
+] as const satisfies readonly (typeof PERMISSION_KEYS)[number][];
+
+/** Web idle sign-out (ADR 0021). The server and the web app import these. */
+export const WEB_IDLE_SIGN_OUT = {
+  /** Bounds and default of the organization's webIdleSignOutMinutes. */
+  minMinutes: 5,
+  maxMinutes: 1440,
+  defaultMinutes: 30,
+  /** The web app sends the activity signal at most this often. */
+  signalIntervalSeconds: 60,
+  /** Added by the server to the limit, so that input the signal has not reported is not lost. */
+  allowanceSeconds: 60,
+  /** The web app warns when this much time is left. */
+  warningSeconds: 60,
+} as const;
+
 /** The manager socket (README, "WebSocket protocol"). Server and clients import these. */
 export const MANAGER_SOCKET_PATH = '/ws/v1/manager';
 

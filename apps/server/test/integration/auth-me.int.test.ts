@@ -4,7 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PERMISSION_KEYS, type CurrentOperator } from '@club/contracts';
+import { OWNER_ONLY_PERMISSION_KEYS, PERMISSION_KEYS, type CurrentOperator } from '@club/contracts';
 import { createApiApp } from '../../src/bootstrap/run.js';
 import { loadConfig } from '../../src/common/config/config.js';
 import { defaultMigrationsDir } from '../../src/db/constants.js';
@@ -213,7 +213,7 @@ describe('GET /auth/me', () => {
     expect(reply.json.branches).toEqual([]);
   });
 
-  it('gives the Owner every permission of the catalogue', async () => {
+  it('gives the Owner every permission of the catalogue but the owner-only ones', async () => {
     const who = await seedOperator();
     await sql(
       `INSERT INTO operator_assignments (id, operator_id, permission_set_id, branch_id)
@@ -222,7 +222,11 @@ describe('GET /auth/me', () => {
     );
     const { token } = await signIn(who.username);
     const { permissions } = (await me(token)).json;
-    expect(permissions.map((p) => p.permission).sort()).toEqual([...PERMISSION_KEYS].sort());
+    expect(permissions.map((p) => p.permission).sort()).toEqual(
+      PERMISSION_KEYS.filter(
+        (key) => !(OWNER_ONLY_PERMISSION_KEYS as readonly string[]).includes(key),
+      ).sort(),
+    );
     expect(permissions.every((p) => p.allBranches)).toBe(true);
   });
 

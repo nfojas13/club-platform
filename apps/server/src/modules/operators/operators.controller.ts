@@ -243,8 +243,11 @@ export class PermissionCatalogueController {
 
   @Get('permissions')
   @RequirePermission('operators.view', 'organization')
-  permissions(@Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>) {
-    return this.service.listPermissions(query);
+  permissions(
+    @Caller() caller: CallerContext,
+    @Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>,
+  ) {
+    return this.service.listPermissions(caller.permissions.isOwner, query);
   }
 
   @Get('permission-sets')

@@ -2,7 +2,7 @@
 
 // Web and mobile get contract types from here (or from api-client), never from @club/contracts.
 export type * from '@club/contracts';
-export { PERMISSION_KEYS } from '@club/contracts';
+export { PERMISSION_KEYS, WEB_IDLE_SIGN_OUT } from '@club/contracts';
 
 export { can, type PermissionScope } from './permissions.js';
 export { canOpenScreen, type ScreenId } from './screens.js';
@@ -30,9 +30,11 @@ export {
   applyPermissionChanges,
   holdsForAllBranches,
   NO_CHANGES,
+  mayPutInSet,
   permissionLock,
   permissionSetNameSchema,
   togglePermission,
+  type OwnerOnlyInfo,
   type PermissionChanges,
   type PermissionLock,
 } from './permission-sets.js';
@@ -43,6 +45,7 @@ export {
   localeChoices,
   organizationSchema,
   timeZoneChoices,
+  webIdleSignOutSchema,
   type LocaleChoice,
 } from './organization.js';
 export { waitTime } from './wait.js';

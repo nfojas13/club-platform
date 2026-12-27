@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Transaction } from './database.js';
+import { idleExpired } from './idle-session.js';
 import { branches } from './schema/organization.js';
 import { operatorSessions } from './schema/sessions.js';
 import {
@@ -28,6 +29,8 @@ export interface OperatorAccessRecord {
   readonly assignments: readonly AssignmentRecord[];
   /** Only when a session id was asked for: whether that session of this operator is live. */
   readonly sessionLive?: boolean;
+  /** The session is not live only because it is past the idle limit: it is to be ended. */
+  readonly sessionIdle?: boolean;
 }
 
 export interface TargetOperatorRecord {
@@ -137,7 +140,8 @@ async function assertReadCommitted(tx: Transaction): Promise<void> {
 export const permissionRepository = {
   /**
    * Undefined when the operator does not exist. With `sessionId`, `sessionLive` says whether that
-   * session of this operator is not revoked and not past its sliding or absolute expiry.
+   * session of this operator is not revoked, not past its sliding or absolute expiry and not
+   * idle-expired (ADR 0021).
    *
    * Without `lockForWrite` (the guard), everything is read in the caller's snapshot. With it (a
    * write; READ COMMITTED required, checked), statements run in this order: the operator row FOR
@@ -170,16 +174,19 @@ export const permissionRepository = {
       lockSets: lock,
     });
     let sessionLive: boolean | undefined;
+    let sessionIdle = false;
     if (sessionId !== undefined) {
       const [session] = await tx.db
         .select({
           live: sql<boolean>`(${operatorSessions.revokedAt} IS NULL AND ${operatorSessions.expiresAt} > now() AND ${operatorSessions.absoluteExpiresAt} > now())`,
+          idle: sql<boolean>`${idleExpired('operator_sessions')}`,
         })
         .from(operatorSessions)
         .where(
           and(eq(operatorSessions.id, sessionId), eq(operatorSessions.operatorId, operator.id)),
         );
-      sessionLive = session?.live ?? false;
+      sessionIdle = session?.live === true && session.idle;
+      sessionLive = session?.live === true && !session.idle;
     }
     return {
       id: operator.id,
@@ -189,6 +196,7 @@ export const permissionRepository = {
       temporaryPasswordExpired: operator.expired,
       assignments,
       ...(sessionLive === undefined ? {} : { sessionLive }),
+      ...(sessionIdle ? { sessionIdle } : {}),
     };
   },
 };

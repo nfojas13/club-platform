@@ -1,8 +1,8 @@
 /**
  * Permission evaluation, pure: the caller loads the operator's assignments and passes them in.
  * A key that is not in the catalogue is never granted (the evaluator fails closed), and the Owner
- * set is computed as "every key of the catalogue", so keys added later reach owners without a
- * migration (ADR 0018).
+ * set is computed as "every key of the catalogue except the owner-only ones", so keys added later
+ * reach owners without a migration (ADR 0018, ADR 0021).
  */
 
 /** One assignment row with the keys of its permission set (an Owner set has `systemKey` 'owner' and no keys). */
@@ -27,6 +27,22 @@ export type BranchScope =
 
 export const OWNER_SYSTEM_KEY = 'owner';
 
+/**
+ * Keys that the Owner set does not include, that only an Owner gives or takes away (for all
+ * branches, without needing to hold them), and whose holders only an Owner manages (ADR 0021).
+ * The same list as the contract's `OWNER_ONLY_PERMISSION_KEYS`; a server test keeps them equal.
+ */
+export const OWNER_ONLY_KEYS: readonly string[] = ['operators.idle_signout_exempt'];
+
+export function isOwnerOnly(key: string): boolean {
+  return OWNER_ONLY_KEYS.includes(key);
+}
+
+/** True when an owner-only key is held in any assignment. */
+export function holdsOwnerOnlyKey(grants: PermissionGrants): boolean {
+  return OWNER_ONLY_KEYS.some((key) => holdsPermissionAnywhere(grants, key));
+}
+
 export function buildGrants(
   catalogue: ReadonlySet<string>,
   rows: readonly AssignmentRow[],
@@ -39,7 +55,9 @@ export function buildGrants(
     const isOwnerRow = row.systemKey === OWNER_SYSTEM_KEY;
     if (isOwnerRow && row.branchId !== null) continue;
     if (isOwnerRow) isOwner = true;
-    const keys = isOwnerRow ? [...catalogue] : row.keys.filter((key) => catalogue.has(key));
+    const keys = isOwnerRow
+      ? [...catalogue].filter((key) => !isOwnerOnly(key))
+      : row.keys.filter((key) => catalogue.has(key));
     let target = orgWide;
     if (row.branchId !== null) {
       target = byBranch.get(row.branchId) ?? new Set<string>();
@@ -90,13 +108,19 @@ function heldAt(grants: PermissionGrants, key: string, scope: GrantScope): boole
  * Target-subset rule: the caller covers the target when every key the target holds is held by the
  * caller in the same place. A target all-branches key needs a caller all-branches key; a target
  * branch key needs a caller key for that branch or for all branches. An empty target is covered.
+ * A target with an owner-only key is covered by an Owner only, who need not hold that key.
  */
 export function covers(caller: PermissionGrants, target: PermissionGrants): boolean {
   // Holding every key is not being an Owner: only an Owner covers an Owner.
   if (target.isOwner && !caller.isOwner) return false;
-  for (const key of target.orgWide) if (!caller.orgWide.has(key)) return false;
+  if (holdsOwnerOnlyKey(target) && !caller.isOwner) return false;
+  for (const key of target.orgWide) {
+    if (!isOwnerOnly(key) && !caller.orgWide.has(key)) return false;
+  }
   for (const [branchId, keys] of target.byBranch) {
-    for (const key of keys) if (!hasPermission(caller, key, branchId)) return false;
+    for (const key of keys) {
+      if (!isOwnerOnly(key) && !hasPermission(caller, key, branchId)) return false;
+    }
   }
   return true;
 }
@@ -104,7 +128,8 @@ export function covers(caller: PermissionGrants, target: PermissionGrants): bool
 /**
  * Grant escalation: may the caller give a set with these keys at `scope`? Every key must be held
  * at that scope. The Owner set is only given by an owner, and only for all branches. A key outside
- * the catalogue is never held, so it is refused.
+ * the catalogue is never held, so it is refused. An owner-only key is given by an Owner, for all
+ * branches, whether or not they hold it; holding it is not enough for anyone else.
  */
 export function canGrantSet(
   caller: PermissionGrants,
@@ -112,7 +137,9 @@ export function canGrantSet(
   scope: GrantScope,
 ): boolean {
   if (set.systemKey === OWNER_SYSTEM_KEY) return caller.isOwner && scope === null;
-  return set.keys.every((key) => heldAt(caller, key, scope));
+  return set.keys.every((key) =>
+    isOwnerOnly(key) ? caller.isOwner && scope === null : heldAt(caller, key, scope),
+  );
 }
 
 /**
@@ -160,9 +187,13 @@ export function canEditPermissionSet(
 ): boolean {
   if (usage.unused) return true;
   if (usage.assignedScopes.length === 0 || usage.assignees.length === 0) return false;
+  // An owner-only key counts as held by an Owner everywhere, as every other key does for them;
+  // that it cannot enter a set of one branch is the rule for organization-level keys.
   if (
     !usage.assignedScopes.every((scope) =>
-      edit.addedKeys.every((key) => heldAt(caller, key, scope)),
+      edit.addedKeys.every((key) =>
+        isOwnerOnly(key) ? caller.isOwner : heldAt(caller, key, scope),
+      ),
     )
   ) {
     return false;

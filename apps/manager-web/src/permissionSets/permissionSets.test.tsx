@@ -561,3 +561,51 @@ describe('one set and its users', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 });
+
+describe('the owner-only exemption (ADR 0021)', () => {
+  const KEY = 'operators.idle_signout_exempt';
+  const withCatalogue = (callerMayGrant: boolean) => {
+    // Nobody holds it here: the Owner gives it without holding it.
+    const server = fakeServer(everywhere(PERMISSION_KEYS.filter((key) => key !== KEY)));
+    const items = PERMISSION_KEYS.map((key) => ({
+      key,
+      area: key.split('.')[0],
+      ...(key === KEY ? { ownerOnly: true, callerMayGrant } : {}),
+    }));
+    server.answers.set('GET /permissions', [{ status: 200, body: { items, page: {} } }]);
+    return server;
+  };
+
+  it('can be given by an Owner who does not hold it', async () => {
+    const server = withCatalogue(true);
+    const { user } = open(server, '/permission-sets/spare');
+    const exempt = await box(operatorText.idle_signout_exempt);
+    await user.click(exempt);
+    expect((exempt as HTMLInputElement).checked).toBe(true);
+    await user.click(await button(en.save));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: common.confirm });
+    await waitFor(() => expect(confirm.getAttribute('aria-disabled')).toBe('false'));
+    await user.click(confirm);
+    expect(await screen.findByText(en.saved)).toBeTruthy();
+    expect(server.sent('PATCH /permission-sets/spare')[0]?.body?.permissions).toContain(KEY);
+  });
+
+  it('is not offered to others, who are told why', async () => {
+    const server = withCatalogue(false);
+    const { user } = open(server, '/permission-sets/spare');
+    const exempt = await box(operatorText.idle_signout_exempt);
+    expect(screen.getByText(en.ownerOnlyKey)).toBeTruthy();
+    await user.click(exempt);
+    expect((exempt as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('keeps a set that has it from being changed or deleted by others', async () => {
+    const server = withCatalogue(false);
+    server.sets[2]!.permissions = ['hosts.view', KEY];
+    open(server, '/permission-sets/spare');
+    expect(await screen.findByText(en.ownerOnlySet)).toBeTruthy();
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryByRole('button', { name: common.delete })).toBeNull();
+  });
+});

@@ -8,6 +8,12 @@ function byArea(definitions: readonly PermissionDefinition[]) {
   return [...areas];
 }
 
+export const LOCK_TEXT = {
+  not_held: 'permissionSets:notHeld',
+  owner_only: 'permissionSets:ownerOnlyKey',
+  single_branch_use: 'permissionSets:singleBranch',
+} as const;
+
 const GRID = 'grid gap-3 sm:grid-cols-2';
 
 /** The permissions of a set that cannot be changed here. */

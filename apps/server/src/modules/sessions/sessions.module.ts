@@ -1,4 +1,5 @@
 import { Module, type DynamicModule, type Provider, type Type } from '@nestjs/common';
+import { IdleSessionHook } from './idle-session.hook.js';
 import { normalizeOrigin } from './refresh-cookie.js';
 import { SessionService } from './session.service.js';
 import { SessionsController } from './sessions.controller.js';
@@ -62,6 +63,7 @@ export class SessionsModule {
       controllers: [SessionsController],
       providers: [
         SessionService,
+        IdleSessionHook,
         { provide: SESSION_SETTINGS, useValue: settings },
         provide(ACCESS_TOKEN_ISSUER, options.issuer),
         provide(SESSION_AUDIT, options.audit),

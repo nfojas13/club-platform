@@ -1,5 +1,9 @@
 export const organization = {
   title: 'Organization',
+  webIdleSignOut: 'Web sign-out when idle (minutes)',
+  webIdleSignOutHint:
+    'The Manager web app signs out after this many minutes without keyboard or pointer input. 5 to 1440. The mobile app is not affected.',
+  webIdleSignOutOwnerOnly: 'Only an Owner can change this.',
   currency: 'Currency',
   currencyFixed: 'The currency is fixed when the club is set up and cannot be changed.',
   timeZone: 'Time zone',

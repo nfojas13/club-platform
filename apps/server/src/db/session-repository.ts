@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Transaction } from './database.js';
+import { idleDeadline, idleExempt, idleExpired, idleTimeoutSeconds } from './idle-session.js';
 
 /**
  * The only code that reads or writes `operator_sessions` and `operator_session_retired_tokens`
@@ -8,6 +9,8 @@ import type { Transaction } from './database.js';
  *  - a rotation is one conditional UPDATE; the database files the old hash in the retired table
  *    (this code never inserts there);
  *  - revocation is one-way; times only move forward;
+ *  - an idle-expired web session (ADR 0021, `idle-session.ts`) is not live anywhere here, whether
+ *    or not it is revoked yet; only sign-in and `recordActivity` move `last_activity_at`;
  *  - nothing is deleted here: ended sessions go through `purge_session_history` (`purgeEnded`).
  *
  * All times come from PostgreSQL (`statement_timestamp()`), never from the application clock, so
@@ -30,8 +33,6 @@ export interface SessionTimes {
 }
 
 export interface RotatedSession extends SessionTimes {
-  /** Seconds until `expiresAt`, from the database clock: the cookie's Max-Age. */
-  readonly expiresInSeconds: number;
   readonly id: string;
   readonly operatorId: string;
   readonly app: SessionApp;
@@ -48,8 +49,43 @@ export interface LockedSession {
   readonly currentHash: string;
   readonly revoked: boolean;
   readonly live: boolean;
+  /** Not revoked or expired, but past the idle limit: to be ended. */
+  readonly idle: boolean;
   readonly operatorActive: boolean;
 }
+
+/** Where a session stands with idle sign-out. */
+export interface IdleState {
+  readonly applies: boolean;
+  readonly timeoutSeconds: number;
+  /** Only when `applies`. */
+  readonly remainingSeconds?: number;
+}
+
+interface IdleRaw {
+  applies: boolean;
+  timeout_seconds: number;
+  remaining_seconds: number;
+}
+
+const toIdleState = (r: IdleRaw | undefined): IdleState | undefined =>
+  r === undefined
+    ? undefined
+    : {
+        applies: r.applies,
+        timeoutSeconds: r.timeout_seconds,
+        ...(r.applies ? { remainingSeconds: r.remaining_seconds } : {}),
+      };
+
+const IDLE_COLUMNS = sql`
+  (s.app = 'manager_web' AND NOT ${idleExempt('s')}) AS applies,
+  ${idleTimeoutSeconds}::int AS timeout_seconds,
+  greatest(0, floor(extract(epoch FROM (${idleDeadline('s')} - ${NOW}))))::int AS remaining_seconds`;
+
+/** The caller's own session, live in every sense. */
+const ownLive = (input: { sessionId: string; operatorId: string }): SQL => sql`
+  s.id = ${input.sessionId} AND s.operator_id = ${input.operatorId} AND s.revoked_at IS NULL
+  AND s.expires_at > ${NOW} AND s.absolute_expires_at > ${NOW} AND NOT ${idleExpired('s')}`;
 
 export interface RetiredStanding {
   readonly isLatest: boolean;
@@ -77,7 +113,6 @@ interface RotatedRaw {
   app: SessionApp;
   expires_at: string;
   absolute_expires_at: string;
-  expires_in_seconds: number;
   auth_version: number;
   must_change_password: boolean;
   temporary_password_expired: boolean;
@@ -88,7 +123,6 @@ const toRotated = (r: RotatedRaw): RotatedSession => ({
   operatorId: r.operator_id,
   app: r.app,
   expiresAt: r.expires_at,
-  expiresInSeconds: r.expires_in_seconds,
   absoluteExpiresAt: r.absolute_expires_at,
   authVersion: r.auth_version,
   mustChangePassword: r.must_change_password,
@@ -98,7 +132,6 @@ const toRotated = (r: RotatedRaw): RotatedSession => ({
 const ROTATED_COLUMNS = sql`
   s.id, s.operator_id, s.app, ${iso('s.expires_at')} AS expires_at,
   ${iso('s.absolute_expires_at')} AS absolute_expires_at,
-  floor(extract(epoch FROM (s.expires_at - ${NOW})))::int AS expires_in_seconds,
   o.auth_version, o.must_change_password,
   coalesce(o.must_change_by <= ${NOW}, false) AS temporary_password_expired`;
 
@@ -139,7 +172,6 @@ export const sessionRepository = {
     },
   ): Promise<
     SessionTimes & {
-      readonly expiresInSeconds: number;
       readonly authVersion: number;
       readonly mustChangePassword: boolean;
     }
@@ -151,13 +183,8 @@ export const sessionRepository = {
         ${NOW}, ${NOW},
         least(${NOW} + ${seconds(input.idleSeconds)}, ${NOW} + ${seconds(input.absoluteSeconds)}),
         ${NOW} + ${seconds(input.absoluteSeconds)})
-      RETURNING ${iso('expires_at')} AS expires_at, ${iso('absolute_expires_at')} AS absolute_expires_at,
-        floor(extract(epoch FROM (expires_at - ${NOW})))::int AS expires_in_seconds`);
-    const times = first<{
-      expires_at: string;
-      absolute_expires_at: string;
-      expires_in_seconds: number;
-    }>(inserted);
+      RETURNING ${iso('expires_at')} AS expires_at, ${iso('absolute_expires_at')} AS absolute_expires_at`);
+    const times = first<{ expires_at: string; absolute_expires_at: string }>(inserted);
     const operator = first<{ auth_version: number; must_change_password: boolean }>(
       await tx.db.execute(
         sql`SELECT auth_version, must_change_password FROM operators WHERE id = ${input.operatorId}`,
@@ -166,7 +193,6 @@ export const sessionRepository = {
     if (times === undefined || operator === undefined) throw new Error('session not created');
     return {
       expiresAt: times.expires_at,
-      expiresInSeconds: times.expires_in_seconds,
       absoluteExpiresAt: times.absolute_expires_at,
       authVersion: operator.auth_version,
       mustChangePassword: operator.must_change_password,
@@ -200,6 +226,7 @@ export const sessionRepository = {
         AND s.expires_at > ${NOW}
         AND s.last_used_at <= ${NOW} - ${seconds(input.minIntervalSeconds)}
         AND s.app = ${input.app}
+        AND NOT ${idleExpired('s')}
         AND o.id = s.operator_id
         AND o.status = 'active'
       RETURNING ${ROTATED_COLUMNS}`);
@@ -215,12 +242,13 @@ export const sessionRepository = {
   async inspectCurrent(
     tx: Transaction,
     input: { readonly hash: string; readonly app: SessionApp; readonly minIntervalSeconds: number },
-  ): Promise<{ id: string; retryAfterSeconds?: number } | undefined> {
-    const row = first<{ id: string; retry_after: number | null }>(
+  ): Promise<{ id: string; idle: boolean; retryAfterSeconds?: number } | undefined> {
+    const row = first<{ id: string; idle: boolean; retry_after: number | null }>(
       await tx.db.execute(sql`
         SELECT s.id,
+               (s.revoked_at IS NULL AND s.expires_at > ${NOW} AND ${idleExpired('s')}) AS idle,
                CASE WHEN s.revoked_at IS NULL AND s.expires_at > ${NOW} AND s.app = ${input.app}
-                         AND o.status = 'active'
+                         AND o.status = 'active' AND NOT ${idleExpired('s')}
                          AND s.last_used_at > ${NOW} - ${seconds(input.minIntervalSeconds)}
                     THEN greatest(1, ceil(extract(epoch FROM (s.last_used_at + ${seconds(input.minIntervalSeconds)} - ${NOW}))))::int
                END AS retry_after
@@ -229,8 +257,8 @@ export const sessionRepository = {
     );
     if (row === undefined) return undefined;
     return row.retry_after === null
-      ? { id: row.id }
-      : { id: row.id, retryAfterSeconds: row.retry_after };
+      ? { id: row.id, idle: row.idle }
+      : { id: row.id, idle: row.idle, retryAfterSeconds: row.retry_after };
   },
 
   /** The session whose CURRENT token this is, in any state (live, revoked, expired). */
@@ -258,12 +286,14 @@ export const sessionRepository = {
       refresh_token_hash: string;
       revoked: boolean;
       live: boolean;
+      idle: boolean;
       operator_active: boolean;
     }>(
       await tx.db.execute(sql`
         SELECT s.id, s.operator_id, s.app, s.refresh_token_hash,
                s.revoked_at IS NOT NULL AS revoked,
-               s.expires_at > ${NOW} AS live,
+               (s.expires_at > ${NOW} AND NOT ${idleExpired('s')}) AS live,
+               (s.revoked_at IS NULL AND s.expires_at > ${NOW} AND ${idleExpired('s')}) AS idle,
                o.status = 'active' AS operator_active
         FROM operator_sessions s JOIN operators o ON o.id = s.operator_id
         WHERE s.id = ${id}
@@ -278,6 +308,7 @@ export const sessionRepository = {
           currentHash: row.refresh_token_hash,
           revoked: row.revoked,
           live: row.live,
+          idle: row.idle,
           operatorActive: row.operator_active,
         };
   },
@@ -326,11 +357,67 @@ export const sessionRepository = {
         AND s.refresh_token_hash = ${input.expectedCurrentHash}
         AND s.revoked_at IS NULL
         AND s.expires_at > ${NOW}
+        AND NOT ${idleExpired('s')}
         AND o.id = s.operator_id
         AND o.status = 'active'
       RETURNING ${ROTATED_COLUMNS}`);
     const row = first<RotatedRaw>(result);
     return row === undefined ? undefined : toRotated(row);
+  },
+
+  /**
+   * Ends idle-expired sessions (reason `idle_timeout`): one, those of one operator, or all. One
+   * conditional UPDATE with the idle rule in its WHERE, so a session that another transaction
+   * ended, or whose activity it moved, is skipped. Returns the ids this call ended.
+   */
+  async endIdle(
+    tx: Transaction,
+    scope: { readonly sessionId?: string; readonly operatorId?: string } = {},
+  ): Promise<string[]> {
+    const one = scope.sessionId === undefined ? sql`` : sql`AND s.id = ${scope.sessionId}`;
+    const operator =
+      scope.operatorId === undefined ? sql`` : sql`AND s.operator_id = ${scope.operatorId}`;
+    const rows = rowsOf<{ id: string }>(
+      await tx.db.execute(sql`
+        UPDATE operator_sessions s
+        SET revoked_at = ${NOW}, revoked_reason = 'idle_timeout'
+        WHERE s.revoked_at IS NULL AND s.expires_at > ${NOW} ${one} ${operator}
+          AND ${idleExpired('s')}
+        RETURNING s.id`),
+    );
+    return rows.map((r) => r.id);
+  },
+
+  /** Reading only; undefined when the session is not a live session of the operator. */
+  async idleState(
+    tx: Transaction,
+    input: { readonly sessionId: string; readonly operatorId: string },
+  ): Promise<IdleState | undefined> {
+    return toIdleState(
+      first<IdleRaw>(
+        await tx.db.execute(
+          sql`SELECT ${IDLE_COLUMNS} FROM operator_sessions s WHERE ${ownLive(input)}`,
+        ),
+      ),
+    );
+  },
+
+  /**
+   * The activity signal: one conditional UPDATE that requires a live session, so a late signal
+   * revives none (undefined then).
+   */
+  async recordActivity(
+    tx: Transaction,
+    input: { readonly sessionId: string; readonly operatorId: string },
+  ): Promise<IdleState | undefined> {
+    return toIdleState(
+      first<IdleRaw>(
+        await tx.db.execute(sql`
+          UPDATE operator_sessions s SET last_activity_at = greatest(s.last_activity_at, ${NOW})
+          WHERE ${ownLive(input)}
+          RETURNING ${IDLE_COLUMNS}`),
+      ),
+    );
   },
 
   /**
@@ -348,6 +435,7 @@ export const sessionRepository = {
         UPDATE operator_sessions
         SET revoked_at = ${NOW}, revoked_reason = ${input.reason}
         WHERE id = ${input.id} AND revoked_at IS NULL AND expires_at > ${NOW} ${owner}
+          AND NOT ${idleExpired('operator_sessions')}
         RETURNING operator_id, app`),
     );
     return row === undefined ? undefined : { operatorId: row.operator_id, app: row.app };
@@ -452,6 +540,7 @@ export const sessionRepository = {
                ${iso('absolute_expires_at')} AS absolute_expires_at
         FROM operator_sessions
         WHERE operator_id = ${input.operatorId} AND revoked_at IS NULL AND expires_at > ${NOW} ${after}
+          AND NOT ${idleExpired('operator_sessions')}
         ORDER BY created_at DESC, id DESC
         LIMIT ${input.limit}`),
     );
@@ -492,7 +581,8 @@ export const sessionRepository = {
       await tx.db.execute(sql`
         SELECT id FROM operator_sessions
         WHERE id = ${input.sessionId} AND operator_id = ${input.operatorId}
-          AND revoked_at IS NULL AND expires_at > ${NOW}`),
+          AND revoked_at IS NULL AND expires_at > ${NOW}
+          AND NOT ${idleExpired('operator_sessions')}`),
     );
     if (live === undefined) return undefined;
     await tx.db.execute(sql`SELECT set_config('club.keep_session', ${input.sessionId}, true)`);

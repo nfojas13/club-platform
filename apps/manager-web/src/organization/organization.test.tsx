@@ -494,3 +494,53 @@ describe('conflicts, lost answers and another operator', () => {
     expect(server.sent(key)).toHaveLength(1);
   });
 });
+
+describe('web idle sign-out setting (ADR 0021)', () => {
+  const withIdle = (owner: boolean) => {
+    const server = fakeServer();
+    Object.assign(server.organization, {
+      webIdleSignOutMinutes: 30,
+      callerAccess: { changeWebIdleSignOut: owner },
+    });
+    return server;
+  };
+
+  it('lets an Owner change it, within 5 to 1440 whole minutes', async () => {
+    const server = withIdle(true);
+    const { user } = open(server, '/organization');
+    const minutes = await input(en.webIdleSignOut);
+    expect(await violations()).toEqual([]);
+    for (const [typed, problemText] of [
+      ['4', errors.field.too_small],
+      ['1441', errors.field.too_big],
+      ['1.5', errors.field.invalid_format],
+    ] as const) {
+      await user.clear(minutes);
+      await user.type(minutes, typed);
+      await user.click(await button(en.saveChanges));
+      expect(await screen.findByText(problemText)).toBeTruthy();
+    }
+    expect(server.sent('PATCH /organization')).toEqual([]);
+    await user.clear(minutes);
+    await user.type(minutes, '1440');
+    await user.click(await button(en.saveChanges));
+    expect(await screen.findByText(en.saved)).toBeTruthy();
+    expect(server.sent('PATCH /organization')[0]?.body).toEqual({
+      version: 1,
+      webIdleSignOutMinutes: 1440,
+    });
+  });
+
+  it('shows it read-only to others, and their save does not send it', async () => {
+    const server = withIdle(false);
+    const { user } = open(server, '/organization');
+    const name = await input(common.name);
+    expect(screen.getByText(en.webIdleSignOutOwnerOnly)).toBeTruthy();
+    expect(screen.queryByLabelText(en.webIdleSignOut, { selector: 'input' })).toBeNull();
+    await user.clear(name);
+    await user.type(name, 'New Club');
+    await user.click(await button(en.saveChanges));
+    expect(await screen.findByText(en.saved)).toBeTruthy();
+    expect(server.sent('PATCH /organization')[0]?.body).toEqual({ version: 1, name: 'New Club' });
+  });
+});

@@ -4,7 +4,9 @@ import {
   canEditPermissionSet,
   canGrantSet,
   covers,
+  holdsOwnerOnlyKey,
   isOrganizationLevel,
+  isOwnerOnly,
   type PermissionGrants,
   type PermissionSetCallerAccess,
   type PermissionSetUsage,
@@ -251,6 +253,8 @@ export class PermissionSetsService implements OnModuleInit {
 
     const grants = actor.snapshot.grants;
     if (!canGrantSet(grants, { systemKey: null, keys: wanted }, null)) throw cannotGrant();
+    // A set that has an owner-only key now is changed by an Owner only, also to take the key out.
+    if (!holdsAll(grants, current.filter(isOwnerOnly))) throw cannotGrant();
     const usage: PermissionSetUsage =
       assignments.length === 0
         ? { unused: true }
@@ -263,6 +267,13 @@ export class PermissionSetsService implements OnModuleInit {
       // The added keys passed above, so it is a holder the caller does not cover.
       if (!grants.isOwner && holders.some((h) => h.grants.isOwner)) {
         throw problem(403, 'owner_required', 'Only an owner can do this to an owner.');
+      }
+      if (!grants.isOwner && holders.some((h) => holdsOwnerOnlyKey(h.grants))) {
+        throw problem(
+          403,
+          'owner_required',
+          'Only an owner can do this to an operator who has this set.',
+        );
       }
       if (holders.some((h) => !covers(grants, h.grants))) {
         throw problem(
@@ -281,6 +292,10 @@ export class PermissionSetsService implements OnModuleInit {
     }
     if (!renamed && !keysChanged) return set.id;
     if (renamed && (await repo.setNameTaken(tx, newName, set.id))) throw nameTaken();
+
+    // Giving the idle exemption must not revive a session that is already past its limit: those
+    // end first, under the old values (ADR 0021).
+    if (added.some(isOwnerOnly)) await this.sessions.endIdleSessions(tx);
 
     await repo.updateSet(tx, set.id, newName);
     await repo.removeSetItems(tx, set.id, removed);
