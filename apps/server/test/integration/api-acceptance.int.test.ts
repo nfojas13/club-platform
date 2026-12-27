@@ -471,6 +471,40 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
     };
   },
 
+  getPermissionSet: async () => {
+    const set = await harness.createPermissionSet(['hosts.view']);
+    return {
+      as: await holding('operators.view'),
+      params: { permissionSetId: set },
+      verify: (reply) => expect(reply.json).toMatchObject({ id: set, permissions: ['hosts.view'] }),
+    };
+  },
+
+  listPermissionSetOperators: async () => {
+    const set = await harness.createPermissionSet([]);
+    const holder = await harness.createOperator();
+    await harness.query(
+      `INSERT INTO operator_assignments (id, operator_id, permission_set_id)
+       VALUES (uuidv7(), $1, $2)`,
+      [holder.id, set],
+    );
+    return {
+      as: await holding('operators.view'),
+      params: { permissionSetId: set },
+      verify: (reply) =>
+        expect(itemsOf(reply)).toEqual([
+          {
+            operatorId: holder.id,
+            username: holder.username,
+            displayName: holder.username,
+            status: 'active',
+            allBranches: true,
+            branchIds: [],
+          },
+        ]),
+    };
+  },
+
   createPermissionSet: async () => {
     const name = `Set ${randomUUID().slice(0, 8)}`;
     return {
@@ -521,6 +555,12 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       const [row] = await harness.query('SELECT id, name, currency FROM organization');
       expect(reply.json).toMatchObject(row as Record<string, unknown>);
     },
+  }),
+
+  listTimeZones: async () => ({
+    as: await holding('organization.view'),
+    verify: (reply) =>
+      expect(reply.json?.timeZones).toEqual(expect.arrayContaining(['Asia/Manila', 'UTC'])),
   }),
 
   updateOrganization: async () => {

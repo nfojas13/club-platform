@@ -2,10 +2,7 @@
 // only spare the operator a round trip: the server checks everything again.
 import { z } from 'zod';
 import { LANGUAGES, resolveLanguage, type Language } from './i18n/index.js';
-import { renameOperatorSchema, statusReasonSchema } from './operator-schemas.js';
-
-/** The same rule as for a display name: trimmed, 1 to 100 characters, no control characters. */
-const name = renameOperatorSchema.shape.displayName;
+import { nameSchema as name, statusReasonSchema } from './operator-schemas.js';
 
 export const branchNameSchema = z.object({ name });
 
@@ -47,41 +44,14 @@ export const archiveBranchSchema = z.object({
 });
 
 /**
- * Old names that `Intl` still lists and the server's database may refuse (Debian keeps them in a
- * separate package), with the name in use now.
+ * The server's list (GET /time-zones) with the values that must still show: the stored zone may be
+ * one the server no longer lists.
  */
-const RENAMED_ZONES: Readonly<Record<string, string>> = {
-  'Africa/Asmera': 'Africa/Asmara',
-  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
-  'America/Catamarca': 'America/Argentina/Catamarca',
-  'America/Cordoba': 'America/Argentina/Cordoba',
-  'America/Godthab': 'America/Nuuk',
-  'America/Indianapolis': 'America/Indiana/Indianapolis',
-  'America/Jujuy': 'America/Argentina/Jujuy',
-  'America/Louisville': 'America/Kentucky/Louisville',
-  'America/Mendoza': 'America/Argentina/Mendoza',
-  'Asia/Calcutta': 'Asia/Kolkata',
-  'Asia/Katmandu': 'Asia/Kathmandu',
-  'Asia/Rangoon': 'Asia/Yangon',
-  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
-  'Atlantic/Faeroe': 'Atlantic/Faroe',
-  'Europe/Kiev': 'Europe/Kyiv',
-  'Pacific/Enderbury': 'Pacific/Kanton',
-  'Pacific/Ponape': 'Pacific/Pohnpei',
-  'Pacific/Truk': 'Pacific/Chuuk',
-};
-
-/**
- * The time zones this device knows, always with the current ones. Empty when the device cannot list
- * them: offer a text input then. The server has no list and may still refuse one of these.
- */
-export function timeZoneChoices(...current: readonly string[]): string[] {
-  const intl = Intl as { supportedValuesOf?: (key: 'timeZone') => string[] };
-  const known = intl.supportedValuesOf?.('timeZone') ?? [];
-  if (known.length === 0) return [];
-  const offered = known.map((zone) => RENAMED_ZONES[zone] ?? zone);
-  // `Intl` leaves UTC out of its list.
-  return [...new Set([...offered, 'UTC', ...current])].sort();
+export function timeZoneChoices(
+  listed: readonly string[],
+  ...current: readonly string[]
+): string[] {
+  return [...new Set([...listed, ...current])].sort();
 }
 
 export interface LocaleChoice {

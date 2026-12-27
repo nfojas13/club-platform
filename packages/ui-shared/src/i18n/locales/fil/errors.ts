@@ -3,6 +3,8 @@ import type { errors as english } from '../en/errors.js';
 export const errors: typeof english = {
   unknown: 'Nagkaproblema. Subukan muli.',
   unknownField: 'Pakitingnan ang field na ito.',
+  nameCharacters:
+    'Alisin ang mga hindi nakikita o control na karakter. May ilang emoji na hindi puwede sa pangalan.',
   network: 'Hindi maabot ang server. Suriin ang koneksyon at subukan muli.',
   rateLimitedMinutes:
     'Masyadong maraming subok. Subukan muli pagkalipas ng {{minutes}} min {{seconds}} s.',

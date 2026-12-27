@@ -7,6 +7,7 @@ import {
   covers,
   diffAssignments,
   isOrganizationLevel,
+  type OperatorCallerAccess,
 } from '@club/domain';
 import { ProblemCodes, ProblemException } from '../../common/errors/problem.js';
 import {
@@ -27,6 +28,12 @@ import { PermissionService, type PermissionSnapshot } from '../../auth/permissio
 import { AuditService } from '../audit/index.js';
 import { PasswordHasher, QueueFullError, RateLimitedError, UnlockService } from '../auth/index.js';
 import { SessionService } from '../sessions/index.js';
+import {
+  setView,
+  withOperatorAccess,
+  withSetAccess,
+  type PermissionSetView,
+} from './caller-access.js';
 import { decodeCursor, encodeCursor, idCursor, offsetCursor, sessionCursor } from './cursor.js';
 import { beginManagement, type Actor, type CallerRef } from './management.js';
 import { OPERATOR_AUDIT_ACTIONS } from './operators.audit.js';
@@ -51,6 +58,9 @@ export interface OperatorView {
   readonly assignments: AssignmentView[];
   readonly version: number;
   readonly mustChangeBy?: string;
+  /** Present with `mustChangeBy`; as of this answer. */
+  readonly mustChangeExpired?: boolean;
+  readonly callerAccess?: OperatorCallerAccess;
 }
 
 export interface Page<T> {
@@ -140,12 +150,10 @@ export class OperatorsService implements OnModuleInit {
   // Reads are decided by the permission guard alone (organization scope, `operators.view` or
   // `operators.manage`); they change nothing, so they take no lock.
 
-  async list(query: {
-    cursor?: string;
-    limit?: number;
-    status?: string;
-    q?: string;
-  }): Promise<Page<OperatorView>> {
+  async list(
+    caller: CallerRef,
+    query: { cursor?: string; limit?: number; status?: string; q?: string },
+  ): Promise<Page<OperatorView>> {
     const limit = query.limit ?? DEFAULT_LIMIT;
     const afterId = query.cursor === undefined ? undefined : decodeCursor(query.cursor, idCursor).i;
     return this.read(async (tx) => {
@@ -156,7 +164,7 @@ export class OperatorsService implements OnModuleInit {
         ...(query.q === undefined ? {} : { prefix: query.q }),
       });
       const page = rows.slice(0, limit);
-      const views = await this.views(tx, page);
+      const views = await this.views(tx, caller, page);
       const last = page[page.length - 1];
       return {
         items: views,
@@ -168,11 +176,11 @@ export class OperatorsService implements OnModuleInit {
     });
   }
 
-  async get(id: string): Promise<OperatorView> {
+  async get(caller: CallerRef, id: string): Promise<OperatorView> {
     return this.read(async (tx) => {
       const row = await repo.find(tx, id);
       if (row === undefined) throw problem(404, 'not_found', 'Not found.');
-      return (await this.views(tx, [row]))[0] as OperatorView;
+      return (await this.views(tx, caller, [row]))[0] as OperatorView;
     });
   }
 
@@ -221,7 +229,10 @@ export class OperatorsService implements OnModuleInit {
   }
 
   /** The read-only view of permission sets; the changes are in `PermissionSetsService`. */
-  async listPermissionSets(query: { cursor?: string; limit?: number }) {
+  async listPermissionSets(
+    caller: CallerRef,
+    query: { cursor?: string; limit?: number },
+  ): Promise<Page<PermissionSetView>> {
     const limit = query.limit ?? DEFAULT_LIMIT;
     const afterId = query.cursor === undefined ? undefined : decodeCursor(query.cursor, idCursor).i;
     return this.read(async (tx) => {
@@ -232,13 +243,7 @@ export class OperatorsService implements OnModuleInit {
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
       return {
-        items: page.map((s) => ({
-          id: s.id,
-          name: s.name,
-          ...(s.systemKey === null ? {} : { systemKey: s.systemKey }),
-          permissions: [...(s.systemKey === 'owner' ? PERMISSION_KEYS : s.permissions)],
-          version: s.version,
-        })),
+        items: await withSetAccess(tx, this.permissions, caller.operatorId, page.map(setView)),
         page:
           rows.length > limit && last !== undefined
             ? { nextCursor: encodeCursor({ i: last.id }) }
@@ -280,8 +285,9 @@ export class OperatorsService implements OnModuleInit {
   // ------------------------------------------------------------------ idempotent changes
 
   /**
-   * A create, once per (caller, key). The operator as it was created is stored, so a replay gets
-   * the first response, whatever has happened to the operator since. The temporary password is in
+   * A create, once per (caller, key). The first response is stored, so a replay gets it, whatever
+   * has happened to the operator since; only `callerAccess` and `mustChangeExpired` are computed
+   * again, because they describe the moment of the answer (ADR 0020). The temporary password is in
    * the request, never in the response or in anything stored, and the digest of the request is an
    * HMAC.
    */
@@ -293,10 +299,35 @@ export class OperatorsService implements OnModuleInit {
     const outcome = await this.once(
       caller,
       call,
-      async (tx) => ({ ...(await this.viewOf(tx, await operation(tx))) }) as unknown as JsonValue,
+      async (tx) =>
+        ({
+          ...(await this.viewOf(tx, caller, await operation(tx))),
+        }) as unknown as JsonValue,
       ['username', 'displayName'],
     );
-    return outcome.body as unknown as OperatorView;
+    const stored = outcome.body as unknown as OperatorView;
+    return outcome.replayed ? this.refreshed(caller, stored) : stored;
+  }
+
+  /**
+   * A stored response with what belongs to this moment computed again, from the target's current
+   * assignments. The fields keep their places, so an unchanged replay is byte for byte the same.
+   */
+  private refreshed(caller: CallerRef, stored: OperatorView): Promise<OperatorView> {
+    return this.read(async (tx) => {
+      const current = await this.records(tx, [(await repo.find(tx, stored.id)) as OperatorRow]);
+      const [hinted] = await withOperatorAccess(tx, this.permissions, caller.operatorId, current);
+      return {
+        ...stored,
+        callerAccess: {
+          ...stored.callerAccess,
+          ...(hinted?.callerAccess as OperatorCallerAccess),
+        },
+        ...(stored.mustChangeBy === undefined
+          ? {}
+          : { mustChangeExpired: await repo.deadlinePassed(tx, stored.mustChangeBy) }),
+      };
+    });
   }
 
   /**
@@ -315,7 +346,7 @@ export class OperatorsService implements OnModuleInit {
     const outcome = await this.once(caller, call, async (tx) => ({
       operatorId: await operation(tx),
     }));
-    return this.get((outcome.body as { operatorId: string }).operatorId);
+    return this.get(caller, (outcome.body as { operatorId: string }).operatorId);
   }
 
   /** `operation` once per (caller, key). What it returns is stored, and replayed without running it. */
@@ -498,7 +529,7 @@ export class OperatorsService implements OnModuleInit {
           displayName: { old: target.row.displayName, new: body.displayName },
         });
       }
-      return this.viewOf(tx, target.id);
+      return this.viewOf(tx, caller, target.id);
     });
   }
 
@@ -664,7 +695,7 @@ export class OperatorsService implements OnModuleInit {
           });
         }
       }
-      return this.viewOf(tx, target.id);
+      return this.viewOf(tx, caller, target.id);
     });
   }
 
@@ -746,12 +777,32 @@ export class OperatorsService implements OnModuleInit {
   }
 
   /** The answer to a change is read in the transaction of the change: what was written, nothing later. */
-  private async viewOf(tx: Transaction, id: string): Promise<OperatorView> {
+  private async viewOf(tx: Transaction, caller: CallerRef, id: string): Promise<OperatorView> {
     const row = (await repo.find(tx, id)) as OperatorRow;
-    return (await this.views(tx, [row]))[0] as OperatorView;
+    return (await this.views(tx, caller, [row]))[0] as OperatorView;
   }
 
-  private async views(tx: Transaction, rows: readonly OperatorRow[]): Promise<OperatorView[]> {
+  private async views(
+    tx: Transaction,
+    caller: CallerRef,
+    rows: readonly OperatorRow[],
+  ): Promise<OperatorView[]> {
+    const views = await withOperatorAccess(
+      tx,
+      this.permissions,
+      caller.operatorId,
+      await this.records(tx, rows),
+    );
+    const expired = new Map(rows.map((r) => [r.id, r.mustChangeExpired]));
+    return views.map((view) => ({
+      ...view,
+      ...(view.mustChangeBy === undefined
+        ? {}
+        : { mustChangeExpired: expired.get(view.id) === true }),
+    }));
+  }
+
+  private async records(tx: Transaction, rows: readonly OperatorRow[]): Promise<OperatorView[]> {
     const assignments = await repo.assignmentsOf(
       tx,
       rows.map((r) => r.id),

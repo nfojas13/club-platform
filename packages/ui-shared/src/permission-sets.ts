@@ -2,13 +2,10 @@
 // offering what the server always refuses: the server checks everything again.
 import type { PermissionGrant, PermissionKey } from '@club/contracts';
 import { z } from 'zod';
-import { allBranchesOnly, renameOperatorSchema } from './operator-schemas.js';
+import { allBranchesOnly, nameSchema } from './operator-schemas.js';
 import { can } from './permissions.js';
 
-/** The same rule as for a display name: trimmed, 1 to 100 characters, no control characters. */
-export const permissionSetNameSchema = z.object({
-  name: renameOperatorSchema.shape.displayName,
-});
+export const permissionSetNameSchema = z.object({ name: nameSchema });
 
 /** What the operator asked to change, kept apart from the list they started from. */
 export interface PermissionChanges {
@@ -61,22 +58,4 @@ export function permissionLock(
   if (!holdsForAllBranches(grants, key)) return 'not_held';
   if (singleBranchUse && allBranchesOnly({ permissions: [key] })) return 'single_branch_use';
   return undefined;
-}
-
-export interface SetUser<T> {
-  readonly operator: T;
-  /** One entry per assignment of the set; undefined means all branches. */
-  readonly branchIds: readonly (string | undefined)[];
-}
-
-/** Who has the set, from the assignments of every operator. */
-export function permissionSetUsers<
-  T extends { assignments: readonly { permissionSetId: string; branchId?: string }[] },
->(operators: readonly T[], setId: string): SetUser<T>[] {
-  return operators.flatMap((operator) => {
-    const branchIds = operator.assignments
-      .filter((row) => row.permissionSetId === setId)
-      .map((row) => row.branchId);
-    return branchIds.length === 0 ? [] : [{ operator, branchIds }];
-  });
 }

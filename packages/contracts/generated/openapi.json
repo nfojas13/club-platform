@@ -761,7 +761,7 @@
       "post": {
         "operationId": "createOperator",
         "summary": "Creates an operator without any access.",
-        "description": "A name already in use (without regard to case) answers 409 username_taken. The temporary password follows the password policy and expires (default 72 hours; see mustChangeBy). The response never includes a password.",
+        "description": "A name already in use (without regard to case) answers 409 username_taken. The temporary password follows the password policy and expires (default 72 hours; see mustChangeBy). The response never includes a password. When too many passwords are already waiting to be hashed it answers 429 rate_limited with Retry-After and changes nothing; repeat with the same Idempotency-Key.",
         "x-required-permission": "operators.manage",
         "x-permission-scope": "organization",
         "security": [
@@ -817,6 +817,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -945,7 +948,7 @@
       "post": {
         "operationId": "resetOperatorPassword",
         "summary": "Sets a temporary password and signs the operator out everywhere.",
-        "description": "Sets a temporary password and signs the operator out everywhere. The password is in the request, set by the person who resets it and handed over in person; the server never returns or generates one. It expires (mustChangeBy). Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). An operator cannot reset their own password here (403 cannot_modify_self). Resetting a disabled operator is allowed (it prepares the account for enabling); the account stays disabled. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.",
+        "description": "Sets a temporary password and signs the operator out everywhere. The password is in the request, set by the person who resets it and handed over in person; the server never returns or generates one. It expires (mustChangeBy). Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). An operator cannot reset their own password here (403 cannot_modify_self). Resetting a disabled operator is allowed (it prepares the account for enabling); the account stays disabled. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them. When too many passwords are already waiting to be hashed it answers 429 rate_limited with Retry-After and changes nothing; repeat with the same Idempotency-Key.",
         "x-required-permission": "operators.manage",
         "x-permission-scope": "organization",
         "security": [
@@ -1007,6 +1010,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1580,7 +1586,7 @@
       "patch": {
         "operationId": "updatePermissionSet",
         "summary": "Renames a set or changes its permissions.",
-        "description": "A set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set will have afterwards; renaming it, or adding or removing keys (including emptying it), also needs every permission it holds now, even when nobody is assigned: otherwise 403 cannot_grant_permission. Removing keys also needs the caller to cover every operator who has the set (403 owner_required or target_outranks_caller). Changes apply at once to every operator who has the set.",
+        "description": "A set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set will have afterwards; renaming it, or adding or removing keys (including emptying it), also needs every permission it holds now, even when nobody is assigned: otherwise 403 cannot_grant_permission. Removing keys also needs the caller to cover every operator who has the set (403 owner_required or target_outranks_caller). Changes apply at once to every operator who has the set. With an Idempotency-Key, repeating the same request answers the first response, without doing anything; the same key with a different request answers 422 idempotency_key_reused. Without the header the request runs as before.",
         "x-required-permission": "permission_sets.manage",
         "x-permission-scope": "organization",
         "security": [
@@ -1591,6 +1597,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/PermissionSetId"
+          },
+          {
+            "$ref": "#/components/parameters/OptionalIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -1637,6 +1646,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "default": {
             "$ref": "#/components/responses/Problem"
           }
@@ -1646,7 +1658,7 @@
       "delete": {
         "operationId": "deletePermissionSet",
         "summary": "Deletes a set that nobody uses.",
-        "description": "A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set holds now, else 403 cannot_grant_permission. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned.",
+        "description": "A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set holds now, else 403 cannot_grant_permission. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned. With an Idempotency-Key, repeating the same request answers 204 again, not 404, without doing anything; the same key with a different request answers 422 idempotency_key_reused. Without the header the request runs as before.",
         "x-required-permission": "permission_sets.manage",
         "x-permission-scope": "organization",
         "security": [
@@ -1660,6 +1672,9 @@
           },
           {
             "$ref": "#/components/parameters/VersionQuery"
+          },
+          {
+            "$ref": "#/components/parameters/OptionalIdempotencyKey"
           }
         ],
         "responses": {
@@ -1689,11 +1704,123 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "default": {
             "$ref": "#/components/responses/Problem"
           }
         },
         "x-audit-action": "permission_set.deleted"
+      },
+      "get": {
+        "operationId": "getPermissionSet",
+        "summary": "Returns one permission set.",
+        "description": "A set that does not exist, or was deleted, answers 404.",
+        "x-required-permission": "operators.view",
+        "x-permission-scope": "organization",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PermissionSetId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionSet"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/permission-sets/{permissionSetId}/operators": {
+      "get": {
+        "operationId": "listPermissionSetOperators",
+        "summary": "Lists the operators who have a permission set.",
+        "description": "One entry per operator, disabled operators and assignments of archived branches included: every assignment that keeps the set in use (409 permission_set_in_use). It asks for operators.view, the permission that already shows the assignments of every operator, so it tells nobody anything new. An operator with permission_sets.manage but without operators.view gets 403.",
+        "x-required-permission": "operators.view",
+        "x-permission-scope": "organization",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PermissionSetId"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of operators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionSetOperatorList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/organization": {
@@ -1794,6 +1921,49 @@
         },
         "x-audit-action": "organization.updated",
         "description": "Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively."
+      }
+    },
+    "/time-zones": {
+      "get": {
+        "operationId": "listTimeZones",
+        "summary": "Returns the time zones the server accepts.",
+        "description": "Every name is accepted by PATCH /organization, and no other name is accepted as a change. Old names that have a current one, such as Asia/Calcutta or America/Coral_Harbour, are left out; UTC is listed. The organization may still hold a name that is not listed (set before this list existed): a client keeps showing it.",
+        "x-required-permission": "organization.view",
+        "x-permission-scope": "organization",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The time zones.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeZoneChoices"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/branches": {
@@ -2198,6 +2368,17 @@
           "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
         }
       },
+      "OptionalIdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "description": "As IdempotencyKey, but optional so that older clients keep working. New clients always send it.",
+        "schema": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        }
+      },
       "Cursor": {
         "name": "cursor",
         "in": "query",
@@ -2510,7 +2691,7 @@
         }
       },
       "RateLimited": {
-        "description": "rate_limited. Retry-After is always present. Throttling is per (username, IP), per username and per IP, and must never let a stranger keep a real operator out (ADR 0017).",
+        "description": "rate_limited. Retry-After is always present. On sign-in, refresh and password change it is throttling, per (username, IP), per username and per IP, which must never let a stranger keep a real operator out (ADR 0017). On an operation that sets a temporary password it only means that the password hashing queue is full.",
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/CacheControl"
@@ -3363,8 +3544,8 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 100,
-        "description": "No control or bidirectional-control characters.",
-        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        "description": "A name people read. Refused: control characters; bidirectional controls; every invisible (default ignorable) code point, including zero-width space, U+200C and U+200D joiners, variation selectors, soft hyphen, Hangul fillers and tag characters; line and paragraph separators; interlinear annotation characters; and the blank braille pattern U+2800. So emoji that need U+200D or U+FE0F are refused too (ADR 0020). The server also refuses leading or trailing white space and two white space characters in a row. The same rule applies to the names of operators, permission sets, branches and the organization.",
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$"
       },
       "Password": {
         "type": "string",
@@ -3418,7 +3599,7 @@
       },
       "TimeZoneName": {
         "type": "string",
-        "description": "An IANA time zone from the list the server offers, for example Asia/Manila. The server refuses a name that is not on its list.",
+        "description": "An IANA time zone from the list of GET /time-zones, for example Asia/Manila, spelled exactly as listed. The server refuses a change to a name that is not on its list.",
         "minLength": 1,
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_+/-]+$"
@@ -3447,7 +3628,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           },
           "currency": {
             "type": "string",
@@ -3479,7 +3661,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           },
           "timeZone": {
             "$ref": "#/components/schemas/TimeZoneName"
@@ -3511,7 +3694,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           },
           "status": {
             "$ref": "#/components/schemas/BranchStatus"
@@ -3561,7 +3745,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           }
         },
         "additionalProperties": false
@@ -3580,7 +3765,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           }
         },
         "additionalProperties": false
@@ -3994,6 +4180,14 @@
           "mustChangeBy": {
             "$ref": "#/components/schemas/UtcTimestamp",
             "description": "Present while the password is a temporary one. Default 72 hours after it was set; after that the operator cannot sign in until it is reset (login answers invalid_credentials)."
+          },
+          "mustChangeExpired": {
+            "type": "boolean",
+            "description": "Present together with mustChangeBy. True when the server, by its own clock, no longer accepts the temporary password. Show this and never compare mustChangeBy with the device clock. It is as of this response."
+          },
+          "callerAccess": {
+            "$ref": "#/components/schemas/OperatorCallerAccess",
+            "description": "What the signed-in operator may do to this one, for hiding controls only: the server checks every request again (rule 10). Absent from an older server; then offer the controls and show the refusal."
           }
         }
       },
@@ -4181,7 +4375,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           },
           "systemKey": {
             "type": "string",
@@ -4196,6 +4391,16 @@
           },
           "version": {
             "$ref": "#/components/schemas/EntityVersion"
+          },
+          "callerAccess": {
+            "$ref": "#/components/schemas/PermissionSetCallerAccess",
+            "description": "Where the signed-in operator may give or take away this set, for hiding choices only: the server checks every assignment again (rule 10). Absent from an older server."
+          },
+          "operatorCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How many operators have this set: each operator once, through any assignment (all branches or one branch, archived branches included), disabled operators included. It equals the number of entries of GET /permission-sets/{permissionSetId}/operators over all pages, at the time of the answer. Present only when the caller holds operators.view, the permission of that route; absent otherwise and from an older server, which never means zero."
           }
         }
       },
@@ -4230,7 +4435,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           },
           "permissions": {
             "type": "array",
@@ -4257,7 +4463,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+            "description": "The same rule as DisplayName."
           },
           "permissions": {
             "type": "array",
@@ -4352,6 +4559,136 @@
         "writeOnly": true,
         "minLength": 1,
         "maxLength": 128
+      },
+      "OperatorCallerAccess": {
+        "type": "object",
+        "description": "Decided from the permissions of the caller and the target (ADR 0020). It does not say whether the state of the target allows the action, for example enable on an active operator. Every flag is false without operators.manage.",
+        "required": [
+          "rename",
+          "reset",
+          "changeStatus",
+          "replaceAssignments",
+          "revokeSessions",
+          "unlockLogin"
+        ],
+        "properties": {
+          "rename": {
+            "type": "boolean",
+            "description": "PATCH. Own account, or one the target rule allows."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "Never the own account; otherwise the target rule."
+          },
+          "changeStatus": {
+            "type": "boolean",
+            "description": "Disable and enable. Never the own account; otherwise the target rule."
+          },
+          "replaceAssignments": {
+            "type": "boolean",
+            "description": "Never the own account; otherwise the target rule."
+          },
+          "revokeSessions": {
+            "type": "boolean",
+            "description": "Own account, or one the target rule allows."
+          },
+          "unlockLogin": {
+            "type": "boolean",
+            "description": "Owners only, never the own account."
+          }
+        }
+      },
+      "PermissionSetCallerAccess": {
+        "type": "object",
+        "description": "The grant rule of PUT /operators/{operatorId}/assignments, applied to this set (ADR 0020). It does not depend on the target operator: combine it with OperatorCallerAccess.replaceAssignments. Both empty without operators.manage.",
+        "required": [
+          "grantAllBranches",
+          "grantBranchIds"
+        ],
+        "properties": {
+          "grantAllBranches": {
+            "type": "boolean",
+            "description": "May assign or remove it for all branches. Then every branch is allowed too, unless the set can only be given for all branches."
+          },
+          "grantBranchIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityId"
+            },
+            "description": "The active branches for which the caller may assign or remove it one by one. Empty for the Owner set and for a set with organization-level permissions."
+          }
+        }
+      },
+      "PermissionSetOperator": {
+        "type": "object",
+        "description": "One operator who has the set. Only what GET /operators already shows to the same caller.",
+        "required": [
+          "operatorId",
+          "username",
+          "displayName",
+          "status",
+          "allBranches",
+          "branchIds"
+        ],
+        "properties": {
+          "operatorId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OperatorStatus"
+          },
+          "allBranches": {
+            "type": "boolean",
+            "description": "Has it for all branches."
+          },
+          "branchIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityId"
+            },
+            "description": "The branches for which the operator has it one by one, archived ones included. May be non-empty together with allBranches."
+          }
+        }
+      },
+      "PermissionSetOperatorList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionSetOperator"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "TimeZoneChoices": {
+        "type": "object",
+        "description": "Every time zone name the server accepts, sorted by code point, not paged.",
+        "required": [
+          "timeZones"
+        ],
+        "properties": {
+          "timeZones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeZoneName"
+            }
+          }
+        }
       },
       "KnownEvent": {
         "description": "Every event of this contract version. Narrow it by type.",

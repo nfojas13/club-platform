@@ -11,5 +11,14 @@
     }
   ],
   "version": 2,
-  "mustChangeBy": "2026-12-24T08:00:00Z"
+  "mustChangeBy": "2026-12-30T08:00:00Z",
+  "mustChangeExpired": false,
+  "callerAccess": {
+    "rename": true,
+    "reset": true,
+    "changeStatus": true,
+    "replaceAssignments": true,
+    "revokeSessions": true,
+    "unlockLogin": false
+  }
 }

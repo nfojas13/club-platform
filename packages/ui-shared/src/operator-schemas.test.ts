@@ -8,9 +8,12 @@ import {
   allBranchesOnly,
   assignmentsKey,
   createOperatorSchema,
+  renameOperatorSchema,
   resetPasswordSchema,
   statusReasonSchema,
 } from './operator-schemas.js';
+import { branchNameSchema, createBranchSchema, organizationSchema } from './organization.js';
+import { permissionSetNameSchema } from './permission-sets.js';
 
 describe('operator forms', () => {
   it('trims names and reports one code per field', () => {
@@ -28,11 +31,32 @@ describe('operator forms', () => {
     ).toEqual({
       ok: false,
       errors: {
-        displayName: 'invalid_format',
+        displayName: 'forbidden_characters',
         username: 'invalid_format',
         temporaryPassword: 'too_small',
       },
     });
+  });
+
+  it('refuses invisible characters in every kind of name, and keeps ordinary names', () => {
+    const invisible = [0x200b, 0x200d, 0xfe0f, 0x00ad, 0x3164, 0x2800, 0xe0041].map((code) =>
+      String.fromCodePoint(code),
+    );
+    for (const character of invisible) {
+      const name = `a${character}b`;
+      const refused = { ok: false };
+      expect(validateForm(renameOperatorSchema, { displayName: name })).toEqual({
+        ...refused,
+        errors: { displayName: 'forbidden_characters' },
+      });
+      expect(validateForm(permissionSetNameSchema, { name })).toMatchObject(refused);
+      expect(validateForm(branchNameSchema, { name })).toMatchObject(refused);
+      expect(validateForm(createBranchSchema, { code: 'AB', name })).toMatchObject(refused);
+      expect(validateForm(organizationSchema, { name, timeZone: 'UTC' })).toMatchObject(refused);
+    }
+    for (const name of ['Jo\u00f1a Dela Cruz', 'Juan\u2019s Caf\u00e9 & Games', 'Ana \u{1f600}']) {
+      expect(validateForm(renameOperatorSchema, { displayName: name })).toMatchObject({ ok: true });
+    }
   });
 
   it('refuses a blank reason and a password over 128 characters', () => {

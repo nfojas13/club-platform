@@ -23,7 +23,13 @@ import {
 } from '../shared/parts';
 import { Page } from '../pages/pages';
 import { useTracked } from '../permissionSets/data';
-import { ORGANIZATION_KEY, useNotice, useOrganization, type Organization } from './data';
+import {
+  ORGANIZATION_KEY,
+  useNotice,
+  useOrganization,
+  useTimeZones,
+  type Organization,
+} from './data';
 
 export function OrganizationPage() {
   const { t } = useT();
@@ -108,6 +114,7 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
   const { auth } = useSession();
   const queryClient = useQueryClient();
   const organization = useOrganization();
+  const timeZones = useTimeZones();
   const tracked = useTracked(ORGANIZATION_KEY);
   const problem = useProblemText();
   const fieldMessage = useFieldText();
@@ -131,6 +138,8 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
   const value = (field: Field) => draft?.values[field] ?? saved[field];
   const changed: Values = {};
   for (const field of FIELDS) {
+    // Only what was touched: trimming an untouched stored value must not count as a change.
+    if (draft?.values[field] === undefined) continue;
     const next = field === 'defaultLocale' ? value(field) : value(field).trim();
     if (next !== saved[field]) changed[field] = next;
   }
@@ -145,7 +154,7 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
   }
   if (confirming && (stale || !changed.timeZone)) setConfirming(false);
   const cannotSave = busy || stale || !dirty;
-  const zones = timeZoneChoices(saved.timeZone, value('timeZone'));
+  const zones = timeZoneChoices(timeZones.data?.timeZones ?? [], saved.timeZone, value('timeZone'));
 
   const change = (field: Field, next: string) => {
     if (busy) return;
@@ -175,8 +184,8 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
     if (cannotSave) return;
     setMessage(undefined);
     const checked = validateForm(organizationSchema, {
-      name: value('name'),
-      // A stored zone is not judged again when it is not being changed.
+      // Stored values are not judged again when they are not being changed.
+      name: changed.name ?? 'unchanged',
       timeZone: changed.timeZone ?? 'UTC',
     });
     if (!checked.ok) return refuse(checked.errors);
@@ -212,6 +221,8 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
     if (hasCode(error, 'forbidden')) return report({ text: problem(error), failed: true });
     const fields = serverFields(error);
     if (FIELDS.some((field) => fields[field])) refuse(fields);
+    // The list may be out of date.
+    if (fields.timeZone) void timeZones.refetch();
     setMessage(problem(error));
     if (isForbidden(error)) void organization.refetch();
   }
@@ -249,8 +260,15 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
       ? t('organization:timeZoneRefused')
       : fieldMessage(codes.timeZone);
 
+  // Not before the list of zones has come or failed: a choice of one would look complete.
+  if (timeZones.isPending) return <LoadingState />;
+
   return (
     <>
+      {/* Without the list only the current zone can be chosen; the rest of the form works. */}
+      {timeZones.isError && (
+        <ErrorState error={timeZones.error} onRetry={() => void timeZones.refetch()} />
+      )}
       <form method="post" noValidate onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           ref={ref('name')}
@@ -263,36 +281,21 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
           hint={savedNow('name')}
           error={fieldMessage(codes.name)}
         />
-        {zones.length > 0 ? (
-          <SelectField
-            ref={ref('timeZone')}
-            label={t('organization:timeZone')}
-            aria-disabled={busy}
-            value={value('timeZone')}
-            onChange={(event) => change('timeZone', event.target.value)}
-            hint={savedNow('timeZone')}
-            error={timeZoneError}
-          >
-            {zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </SelectField>
-        ) : (
-          <TextField
-            ref={ref('timeZone')}
-            label={t('organization:timeZone')}
-            autoComplete="off"
-            spellCheck={false}
-            required
-            readOnly={busy}
-            value={value('timeZone')}
-            onChange={(event) => change('timeZone', event.target.value)}
-            hint={savedNow('timeZone')}
-            error={timeZoneError}
-          />
-        )}
+        <SelectField
+          ref={ref('timeZone')}
+          label={t('organization:timeZone')}
+          aria-disabled={busy}
+          value={value('timeZone')}
+          onChange={(event) => change('timeZone', event.target.value)}
+          hint={savedNow('timeZone')}
+          error={timeZoneError}
+        >
+          {zones.map((zone) => (
+            <option key={zone} value={zone}>
+              {zone}
+            </option>
+          ))}
+        </SelectField>
         <SelectField
           ref={ref('defaultLocale')}
           label={t('organization:defaultLanguage')}

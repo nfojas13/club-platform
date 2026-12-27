@@ -18,15 +18,12 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 // Abbreviations are ambiguous: Intl reads PST as Los Angeles, not as Philippine Standard Time.
 const ZONE_NAME = /^(?:UTC|(?!SystemV\/)[A-Z_]+\/[A-Z0-9_+\-/]+)$/i;
 
-function formatterFor(timeZone: string): Intl.DateTimeFormat {
-  // Intl would read `undefined` as the zone of the machine. The pattern must run before the cache
+function createFormatter(timeZone: string): Intl.DateTimeFormat {
+  // Intl would read `undefined` as the zone of the machine. The pattern must run before any cache
   // lookup, because toLowerCase turns some other characters into ASCII letters.
   if (typeof timeZone !== 'string' || !ZONE_NAME.test(timeZone)) throw invalidTimeZone();
-  const key = timeZone.toLowerCase();
-  const cached = formatters.get(key);
-  if (cached) return cached;
   try {
-    const formatter = new Intl.DateTimeFormat('en-US', {
+    return new Intl.DateTimeFormat('en-US', {
       timeZone,
       numberingSystem: 'latn',
       hourCycle: 'h23',
@@ -35,11 +32,21 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
       minute: '2-digit',
       second: '2-digit',
     });
-    formatters.set(key, formatter);
-    return formatter;
   } catch {
     throw invalidTimeZone();
   }
+}
+
+/** The formatter of a zone that is used for conversions, kept for the next one. */
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  const cached =
+    typeof timeZone === 'string' && ZONE_NAME.test(timeZone)
+      ? formatters.get(timeZone.toLowerCase())
+      : undefined;
+  if (cached) return cached;
+  const formatter = createFormatter(timeZone);
+  formatters.set(timeZone.toLowerCase(), formatter);
+  return formatter;
 }
 
 const invalidTimeZone = () => new DomainError('invalid_time_zone', 'expected an IANA zone name');
@@ -50,7 +57,8 @@ const invalidTimeZone = () => new DomainError('invalid_time_zone', 'expected an 
  */
 export function isIanaTimeZone(timeZone: string): boolean {
   try {
-    formatterFor(timeZone);
+    // Not kept: checking a whole list of names would leave a formatter for each in memory.
+    createFormatter(timeZone);
     return true;
   } catch {
     return false;

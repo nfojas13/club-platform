@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Headers,
   HttpCode,
   Inject,
@@ -22,13 +23,32 @@ import {
   updatePermissionSetBody,
   versionQuery,
 } from './permission-sets.validation.js';
-import { OperatorIdPipe as EntityIdPipe } from './validation.js';
+import { OperatorIdPipe as EntityIdPipe, pageQuery } from './validation.js';
 
-/** The changes to `/permission-sets` (P1-18); the list is with the catalogue of P1-17. */
+/** Optional on `PATCH` and `DELETE` so that older clients keep working (ADR 0020). */
+const optionalKey = (header: string | undefined): string | undefined =>
+  header === undefined || header === '' ? undefined : parseIdempotencyKey(header);
+
+/** One permission set and its changes; the list is with the catalogue of P1-17. */
 @Controller('permission-sets')
 @UseInterceptors(NoStoreInterceptor)
 export class PermissionSetsController {
   constructor(@Inject(PermissionSetsService) private readonly service: PermissionSetsService) {}
+
+  @Get(':permissionSetId')
+  @RequirePermission('operators.view', 'organization')
+  get(@Caller() caller: CallerContext, @Param('permissionSetId', EntityIdPipe) id: string) {
+    return this.service.get(callerOf(caller), id);
+  }
+
+  @Get(':permissionSetId/operators')
+  @RequirePermission('operators.view', 'organization')
+  listOperators(
+    @Param('permissionSetId', EntityIdPipe) id: string,
+    @Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>,
+  ) {
+    return this.service.listOperators(id, query);
+  }
 
   @Post()
   @HttpCode(201)
@@ -46,11 +66,12 @@ export class PermissionSetsController {
   @RequirePermission('permission_sets.manage', 'organization')
   update(
     @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('permissionSetId', EntityIdPipe) id: string,
     @Body(new ZodValidationPipe(updatePermissionSetBody))
     body: z.output<typeof updatePermissionSetBody>,
   ) {
-    return this.service.update(callerOf(caller), id, body);
+    return this.service.update(callerOf(caller), optionalKey(idempotencyKey), id, body);
   }
 
   @Delete(':permissionSetId')
@@ -58,9 +79,10 @@ export class PermissionSetsController {
   @RequirePermission('permission_sets.manage', 'organization')
   async delete(
     @Caller() caller: CallerContext,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('permissionSetId', EntityIdPipe) id: string,
     @Query(new ZodValidationPipe(versionQuery)) query: z.output<typeof versionQuery>,
   ) {
-    await this.service.delete(callerOf(caller), id, query.version);
+    await this.service.delete(callerOf(caller), optionalKey(idempotencyKey), id, query.version);
   }
 }

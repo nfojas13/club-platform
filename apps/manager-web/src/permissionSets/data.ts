@@ -8,10 +8,40 @@ import {
   outcomeUnknown,
   SETS_KEY,
   useSession,
-  type Operator,
+  type PermissionSet,
 } from '../shared/data';
 
 export type PermissionDefinition = components['schemas']['PermissionDefinition'];
+export type SetOperator = components['schemas']['PermissionSetOperator'];
+
+/** Under the key of the list, so what drops the list drops this too. */
+export const setKey = (id: string) => [...SETS_KEY, 'set', id];
+
+export function usePermissionSet(id: string) {
+  const { auth } = useSession();
+  return useQuery({
+    queryKey: setKey(id),
+    queryFn: (): Promise<PermissionSet> =>
+      auth.client.request('get', '/permission-sets/{permissionSetId}', {
+        path: { permissionSetId: id },
+      }),
+  });
+}
+
+/** Under the key of the operator list, so a change on the operator screens drops it too. */
+export function useSetOperators(id: string) {
+  const { auth } = useSession();
+  return useQuery({
+    queryKey: [...OPERATORS_KEY, 'list', 'set-users', id],
+    queryFn: () =>
+      allPages<SetOperator>((query) =>
+        auth.client.request('get', '/permission-sets/{permissionSetId}/operators', {
+          path: { permissionSetId: id },
+          query,
+        }),
+      ),
+  });
+}
 
 export function useMayManage() {
   const { me } = useSession();
@@ -58,19 +88,6 @@ export function useCatalogue() {
       allPages<PermissionDefinition>((query) =>
         auth.client.request('get', '/permissions', { query }),
       ),
-  });
-}
-
-/**
- * Every operator: the API has no list of who uses a set. It is under the key of the operator list,
- * so a change made on the operator screens drops it too.
- */
-export function useAllOperators() {
-  const { auth } = useSession();
-  return useQuery({
-    queryKey: [...OPERATORS_KEY, 'list', 'everyone'],
-    queryFn: () =>
-      allPages<Operator>((query) => auth.client.request('get', '/operators', { query })),
   });
 }
 

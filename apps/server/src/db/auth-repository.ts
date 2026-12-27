@@ -23,6 +23,8 @@ export interface OperatorRow {
   readonly status: string;
   readonly mustChangePassword: boolean;
   readonly mustChangeBy: Date | null;
+  /** The temporary password's deadline has passed, judged by the database clock (ADR 0020). */
+  readonly temporaryPasswordExpired: boolean;
   readonly authVersion: number;
 }
 
@@ -34,6 +36,7 @@ const operatorColumns = {
   status: operators.status,
   mustChangePassword: operators.mustChangePassword,
   mustChangeBy: operators.mustChangeBy,
+  temporaryPasswordExpired: sql<boolean>`coalesce(${operators.mustChangeBy} <= statement_timestamp(), false)`,
   authVersion: operators.authVersion,
 };
 

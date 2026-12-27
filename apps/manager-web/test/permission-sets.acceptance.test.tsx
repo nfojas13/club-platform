@@ -76,10 +76,16 @@ class FakeServer {
   branches: Branch[];
   me: { id: string; username: string; permissions: Grant[] };
   pageSize = 200;
+  /** False: the server gives no operatorCount. */
+  counts = true;
   signedIn = true;
   #tokens = 0;
   #session = 's1';
   #idempotent = new Map<string, { body: string; id: string }>();
+  /** Stored first answers of PATCH and DELETE by their key (ADR 0020). */
+  #stored = new Map<string, { request: string; answer: Answer }>();
+  /** One entry for each change the server really made: what it would audit. */
+  effects: string[] = [];
   #rules: { line: string; times: number; run: (apply: () => Answer) => Promise<Answer> }[] = [];
 
   constructor(permissions: Grant[] = everything) {
@@ -273,7 +279,17 @@ class FakeServer {
       );
     }
     if (line === 'GET /permission-sets') {
-      return need('operators.view') ?? this.#page(this.sets, query);
+      const sets = this.sets.map((set) => ({
+        ...set,
+        ...(this.counts
+          ? {
+              operatorCount: this.operators.filter((o) =>
+                o.assignments.some((a) => a.permissionSetId === set.id),
+              ).length,
+            }
+          : {}),
+      }));
+      return need('operators.view') ?? this.#page(sets, query);
     }
     if (line === 'GET /operators') {
       const status = query.get('status');
@@ -286,6 +302,23 @@ class FakeServer {
       );
     }
     if (line === 'GET /branches') return this.#page(this.branches, query);
+    const read = /^\/permission-sets\/([^/]+)(\/operators)?$/.exec(path);
+    if (read && method === 'GET') {
+      const denied = need('operators.view');
+      if (denied) return denied;
+      const found = this.sets.find((s) => s.id === read[1]);
+      if (!found) return problem(404, 'not_found');
+      if (!read[2]) return { status: 200, body: found };
+      const users = this.operators.flatMap((o) => {
+        const rows = o.assignments.filter((a) => a.permissionSetId === found.id);
+        if (rows.length === 0) return [];
+        const { id: operatorId, username, displayName, status } = o;
+        const allBranches = rows.some((a) => a.branchId === undefined);
+        const branchIds = rows.flatMap((a) => a.branchId ?? []);
+        return [{ operatorId, username, displayName, status, allBranches, branchIds }];
+      });
+      return this.#page(users, query);
+    }
     if (line === 'POST /permission-sets') {
       const denied = need('permission_sets.manage');
       if (denied) return denied;
@@ -313,7 +346,23 @@ class FakeServer {
     if (!match) return problem(404, 'not_found');
     const denied = need('permission_sets.manage');
     if (denied) return denied;
-    const target = this.sets.find((s) => s.id === match[1]);
+    // A repeat is answered before the record is looked at: it may have changed or gone by then.
+    const key = call.headers['Idempotency-Key'];
+    const request = `${line}?${query.toString()} ${JSON.stringify(body)}`;
+    const seen = key ? this.#stored.get(key) : undefined;
+    if (seen) {
+      return seen.request === request ? seen.answer : problem(422, 'idempotency_key_reused');
+    }
+    const answer = this.#write(call, match[1]!);
+    if (answer.status < 300) {
+      this.effects.push(line);
+      if (key) this.#stored.set(key, { request, answer: structuredClone(answer) });
+    }
+    return answer;
+  }
+
+  #write({ method, query, body }: Call, id: string): Answer {
+    const target = this.sets.find((s) => s.id === id);
     if (!target) return problem(404, 'not_found');
     if (target.systemKey !== undefined) return problem(409, 'system_permission_set_locked');
     const version = method === 'DELETE' ? Number(query.get('version')) : Number(body!.version);
@@ -396,6 +445,9 @@ const at = (id: string) => `/permission-sets/${id}`;
 const PATCH = `PATCH /permission-sets/${CASHIER}`;
 const DELETE = `DELETE /permission-sets/${HELPER}`;
 const POST = 'POST /permission-sets';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const keys = (server: FakeServer, line: string) =>
+  server.sent(line).map((c) => c.headers['Idempotency-Key']);
 
 async function expectAccessible() {
   const result = await axe.run(document.documentElement, {
@@ -553,10 +605,10 @@ describe('P1-27 sets show who uses them', () => {
 
   it('does not claim a set is unused when the operators could not be loaded', async () => {
     const server = new FakeServer();
-    server.fail('GET /operators', problem(500, 'internal_error'));
+    server.counts = false;
+    server.fail(`GET /permission-sets/${HELPER}/operators`, problem(500, 'internal_error'));
     open(server, '/permission-sets');
     await link(/Cashier/);
-    await text(sets.usageUnknown);
     expect(page()).not.toContain(sets.unused);
     cleanup();
     open(server, at(HELPER));
@@ -809,18 +861,86 @@ describe('P1-27 edit and confirm', () => {
     expect(server.sent(PATCH)).toHaveLength(1);
   });
 
-  it('a lost answer to a save does not claim success or failure, and is not resent', async () => {
+  // P1-37: a save now carries a key, so api-client may send it again: three attempts in all.
+  async function tickAndSave() {
     const server = new FakeServer();
-    server.drop(PATCH, { times: 1 });
     const app = open(server, at(CASHIER));
     await app.user.click(await box('sales.discount'));
-    await save(app.user);
-    await confirm(app.user);
-    await text(en.operators.outcomeUnknown);
+    return {
+      server,
+      app,
+      send: async () => {
+        await save(app.user);
+        await confirm(app.user);
+      },
+    };
+  }
+  const WANTED = ['branches.view', 'sales.create', 'sales.discount'];
+
+  it.each([false, true])(
+    'rule-11 one lost answer to a save (saved: %s) is resent with the same key and saves once',
+    async (apply) => {
+      const { server, send } = await tickAndSave();
+      server.drop(PATCH, { apply, times: 1 });
+      await send();
+      await text(sets.saved);
+      await tick(1500);
+      expect(server.sent(PATCH)).toHaveLength(2);
+      const used = keys(server, PATCH);
+      expect(used[0]).toMatch(UUID);
+      expect(used[1]).toBe(used[0]);
+      expect(server.sent(PATCH)[1]!.body).toEqual(server.sent(PATCH)[0]!.body);
+      expect(server.effects).toEqual([PATCH]);
+      expect(server.set(CASHIER)).toMatchObject({ version: 2, permissions: WANTED });
+      expect(page()).not.toContain(en.operators.retrySafe);
+    },
+  );
+
+  it('rule-11 a save that is never answered stops after three tries, claims nothing, and a second press repeats the key', async () => {
+    const { server, send } = await tickAndSave();
+    server.drop(PATCH, { times: 3 });
+    await send();
+    await text(en.operators.retrySafe);
+    await tick(1500);
+    expect(server.sent(PATCH)).toHaveLength(3);
     expect(page()).not.toContain(sets.saved);
-    expect(server.sent(PATCH)).toHaveLength(1);
+    expect(server.effects).toEqual([]);
     expect(((await box('sales.discount')) as HTMLInputElement).checked).toBe(true);
-  });
+    await send();
+    await text(sets.saved);
+    const used = keys(server, PATCH);
+    expect(used).toHaveLength(4);
+    expect(new Set(used).size).toBe(1);
+    expect(server.effects).toEqual([PATCH]);
+  }, 15_000);
+
+  it('rule-11 a save that was made but never answered changes the set once and claims nothing', async () => {
+    const { server, send } = await tickAndSave();
+    server.drop(PATCH, { apply: true, times: 3 });
+    await send();
+    await text(en.operators.retrySafe);
+    await tick(1500);
+    expect(server.sent(PATCH)).toHaveLength(3);
+    expect(new Set(keys(server, PATCH)).size).toBe(1);
+    expect(server.effects).toEqual([PATCH]);
+    expect(server.set(CASHIER)).toMatchObject({ version: 2, permissions: WANTED });
+    expect(page()).not.toContain(sets.saved);
+    expect(((await box('sales.discount')) as HTMLInputElement).checked).toBe(true);
+  }, 15_000);
+
+  it('another edit after a lost answer gets a new key', async () => {
+    const { server, app, send } = await tickAndSave();
+    server.drop(PATCH, { times: 3 });
+    await send();
+    await text(en.operators.retrySafe);
+    await app.user.click(await box('payments.take'));
+    await send();
+    await text(sets.saved);
+    const used = keys(server, PATCH);
+    expect(used).toHaveLength(4);
+    expect(used[3]).not.toBe(used[0]);
+    expect(server.effects).toEqual([PATCH]);
+  }, 15_000);
 
   it('a taken name is said at the field and the edits stay', async () => {
     const server = new FakeServer();
@@ -966,7 +1086,7 @@ describe('P1-27 a 409 keeps the typing, and a reload never undoes another admin'
 
   it('a failed reload keeps the edit and still blocks saving', async () => {
     const { server, app, input } = await refusedSave();
-    server.drop('GET /permission-sets');
+    server.drop(`GET /permission-sets/${CASHIER}`);
     await app.user.click(await button(en.common.reload));
     await text(en.errors.network);
     expect(input.value).toBe('Cashier night');
@@ -1051,19 +1171,66 @@ describe('P1-27 delete', () => {
     expect(server.sent(DELETE).at(-1)!.query.get('version')).toBe('2');
   });
 
+  // P1-37: a delete now carries a key, so api-client may send it again: three attempts in all.
+  async function confirmDelete() {
+    const server = new FakeServer();
+    const app = open(server, at(HELPER));
+    await app.user.click(await button(en.common.delete));
+    return {
+      server,
+      app,
+      send: async () =>
+        app.user.click((await dialog()).getByRole('button', { name: en.common.delete })),
+    };
+  }
+
   it.each([false, true])(
-    'a lost answer (deleted: %s) claims nothing and does not send again by itself',
+    'rule-11 one lost answer to a delete (deleted: %s) is resent with the same key and deletes once',
     async (apply) => {
-      const server = new FakeServer();
+      const { server, app, send } = await confirmDelete();
       server.drop(DELETE, { apply, times: 1 });
-      const app = open(server, at(HELPER));
-      await app.user.click(await button(en.common.delete));
-      await app.user.click((await dialog()).getByRole('button', { name: en.common.delete }));
-      await text(apply ? sets.gone : en.operators.outcomeUnknown);
-      expect(page()).not.toContain(sets.deleted);
-      expect(server.sent(DELETE)).toHaveLength(1);
+      await send();
+      await text(sets.deleted);
+      await tick(1500);
+      expect(server.sent(DELETE)).toHaveLength(2);
+      const used = keys(server, DELETE);
+      expect(used[0]).toMatch(UUID);
+      expect(used[1]).toBe(used[0]);
+      expect(server.sent(DELETE).map((c) => c.query.get('version'))).toEqual(['1', '1']);
+      expect(server.effects).toEqual([DELETE]);
+      expect(server.set(HELPER)).toBeUndefined();
+      expect(app.router.state.location.pathname).toBe('/permission-sets');
     },
   );
+
+  it('rule-11 a delete that is never answered stops after three tries, claims nothing, and a second press repeats the key', async () => {
+    const { server, send } = await confirmDelete();
+    server.drop(DELETE, { times: 3 });
+    await send();
+    await text(en.operators.retrySafe);
+    await tick(1500);
+    expect(server.sent(DELETE)).toHaveLength(3);
+    expect(page()).not.toContain(sets.deleted);
+    expect(server.effects).toEqual([]);
+    await send();
+    await text(sets.deleted);
+    const used = keys(server, DELETE);
+    expect(used).toHaveLength(4);
+    expect(new Set(used).size).toBe(1);
+    expect(server.effects).toEqual([DELETE]);
+  }, 15_000);
+
+  it('rule-11 a delete that was made but never answered deletes once and says the set is gone', async () => {
+    const { server, send } = await confirmDelete();
+    server.drop(DELETE, { apply: true, times: 3 });
+    await send();
+    await text(sets.gone);
+    await tick(1500);
+    expect(server.sent(DELETE)).toHaveLength(3);
+    expect(new Set(keys(server, DELETE)).size).toBe(1);
+    expect(server.effects).toEqual([DELETE]);
+    expect(page()).not.toContain(sets.deleted);
+  }, 15_000);
 });
 
 // ---------------------------------------------------------------- permissions and 403
@@ -1266,5 +1433,105 @@ describe('P1-27 accessibility', () => {
     act(() => first.focus());
     await app.user.keyboard(' ');
     expect((first as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------- P1-37
+
+describe('P1-37 the set screen reads one set and its users', () => {
+  it('asks only for this set and its users, never for every operator or set', async () => {
+    const server = new FakeServer();
+    open(server, at(CASHIER));
+    await (await usedBy()).findByRole('link', { name: /Ben/ });
+    await tick();
+    expect(server.sent(`GET /permission-sets/${CASHIER}`).length).toBeGreaterThan(0);
+    expect(server.sent(`GET /permission-sets/${CASHIER}/operators`).length).toBeGreaterThan(0);
+    expect(server.sent('GET /operators')).toEqual([]);
+    expect(server.sent('GET /permission-sets')).toEqual([]);
+  });
+
+  it('a save and a delete from the set screen never load every operator', async () => {
+    const server = new FakeServer();
+    const app = open(server, at(HELPER));
+    await app.user.click(await box('sales.discount'));
+    await save(app.user);
+    await confirm(app.user);
+    await text(sets.saved);
+    expect(server.sent('GET /operators')).toEqual([]);
+  });
+
+  it('follows every page of users', async () => {
+    const server = new FakeServer();
+    server.pageSize = 1;
+    server.operators.push(
+      server.make(uuid(3), 'cora', 'Cora', [{ permissionSetId: CASHIER }]),
+      server.make(uuid(4), 'dan', 'Dan', [{ permissionSetId: CASHIER, branchId: CEB }]),
+    );
+    open(server, at(CASHIER));
+    const region = await usedBy();
+    await region.findByRole('link', { name: /Dan/ });
+    expect(region.getAllByRole('link')).toHaveLength(3);
+    const asked = server.sent(`GET /permission-sets/${CASHIER}/operators`);
+    expect(asked.map((c) => c.query.get('cursor'))).toEqual([null, '1', '2']);
+  });
+
+  it('a set that disappears while open is said to be gone, with nothing left to press', async () => {
+    const server = new FakeServer();
+    open(server, at(HELPER));
+    await box('sales.discount');
+    server.sets = server.sets.filter((other) => other.id !== HELPER);
+    await focusWindow();
+    await text(sets.gone);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    noButton(en.common.delete);
+    noButton(sets.save);
+  });
+});
+
+describe('P1-37 names without invisible characters on the set screens', () => {
+  const refused: [string, string][] = [
+    ['a zero-width space', 'Night\u200bstaff'],
+    ['an emoji with a joiner', 'Night \u{1F468}\u200d\u{1F469}'],
+    ['an emoji with a variation selector', 'Night \u2764\ufe0f'],
+  ];
+  const strings = (language: Language) => resources[language];
+
+  describe.each(['en', 'fil'] as const)('%s', (language) => {
+    it.each(refused)('rule-10 refuses %s on create and sends nothing', async (_what, name) => {
+      localStorage.setItem('club.language', language);
+      const server = new FakeServer();
+      const app = open(server, '/permission-sets/new');
+      const field = await nameField<HTMLInputElement>(strings(language).permissionSets.name);
+      await app.user.click(field);
+      await app.user.paste(name);
+      await app.user.click(await button(strings(language).common.create));
+      await text(strings(language).errors.nameCharacters);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(server.writes()).toEqual([]);
+    });
+
+    it.each(refused)('rule-10 refuses %s on rename and sends nothing', async (_what, name) => {
+      localStorage.setItem('club.language', language);
+      const server = new FakeServer();
+      const app = open(server, at(CASHIER));
+      const field = await nameField<HTMLInputElement>(strings(language).permissionSets.name);
+      await app.user.clear(field);
+      await app.user.paste(name);
+      await app.user.click(await button(strings(language).permissionSets.save));
+      await text(strings(language).errors.nameCharacters);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(server.writes()).toEqual([]);
+    });
+  });
+
+  it('accepts an ordinary Filipino name and an emoji without a joiner', async () => {
+    const server = new FakeServer();
+    const app = open(server, '/permission-sets/new');
+    await app.user.click(await nameField());
+    await app.user.paste('Pe\u00f1a \u{1F600}');
+    await app.user.click(await button(en.common.create));
+    await heading('Pe\u00f1a \u{1F600}');
+    expect(server.sent(POST)[0]!.body!.name).toBe('Pe\u00f1a \u{1F600}');
   });
 });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assignmentKey, diffAssignments, isOrganizationLevel } from './operator-access.js';
+import {
+  assignmentKey,
+  diffAssignments,
+  isOrganizationLevel,
+  operatorCallerAccess,
+  permissionSetCallerAccess,
+} from './operator-access.js';
 import { buildGrants, canGrantSet, covers, hasPermission } from './permissions.js';
 
 // The first block holds the assertions of the tests that P1-17 wrote for its own copy of the
@@ -111,5 +117,74 @@ describe('diffAssignments', () => {
     expect(diff.removed.map((r) => r.id)).toEqual(['1']);
     expect(diff.kept.map((r) => r.id)).toEqual(['2']);
     expect(assignmentKey('s1', null)).toBe('s1@all');
+  });
+});
+
+describe('caller access hints (ADR 0020)', () => {
+  const keys = new Set(['operators.manage', 'hosts.view', 'organization.view']);
+  const of = (...rows: ReturnType<typeof grant>[]) => buildGrants(keys, rows);
+  const owner = buildGrants(keys, [{ keys: [], branchId: null, systemKey: 'owner' }]);
+  const manager = of(grant(['operators.manage']), grant(['hosts.view'], B1));
+  const ids = { callerId: 'a', targetId: 'b' };
+  const self = { callerId: 'a', targetId: 'A' };
+  const none = {
+    rename: false,
+    reset: false,
+    changeStatus: false,
+    replaceAssignments: false,
+    revokeSessions: false,
+    unlockLogin: false,
+  };
+
+  it('is all false without operators.manage for all branches, even on the own account', () => {
+    for (const caller of [undefined, of(grant(['operators.manage'], B1))]) {
+      expect(operatorCallerAccess(caller, of(), ids)).toEqual(none);
+      expect(operatorCallerAccess(caller, of(), self)).toEqual(none);
+    }
+  });
+
+  it('allows everything but unlocking on a covered operator, nothing on one not covered', () => {
+    expect(operatorCallerAccess(manager, of(grant(['hosts.view'], B1)), ids)).toEqual({
+      rename: true,
+      reset: true,
+      changeStatus: true,
+      replaceAssignments: true,
+      revokeSessions: true,
+      unlockLogin: false,
+    });
+    expect(operatorCallerAccess(manager, of(grant(['hosts.view'], B2)), ids)).toEqual(none);
+    expect(operatorCallerAccess(manager, owner, ids)).toEqual(none);
+  });
+
+  it('allows only rename and ending sessions on the own account', () => {
+    expect(operatorCallerAccess(owner, owner, self)).toEqual({
+      ...none,
+      rename: true,
+      revokeSessions: true,
+    });
+    expect(operatorCallerAccess(owner, owner, ids).unlockLogin).toBe(true);
+  });
+
+  it('lists the branches a set can be given in', () => {
+    const set = { systemKey: null, keys: ['hosts.view'] };
+    expect(permissionSetCallerAccess(manager, set, [B1, B2])).toEqual({
+      grantAllBranches: false,
+      grantBranchIds: [B1],
+    });
+    const orgSet = { systemKey: null, keys: ['operators.manage'] };
+    expect(permissionSetCallerAccess(manager, orgSet, [B1])).toEqual({
+      grantAllBranches: true,
+      grantBranchIds: [],
+    });
+    const ownerSet = { systemKey: 'owner', keys: [] };
+    expect(permissionSetCallerAccess(owner, ownerSet, [B1])).toEqual({
+      grantAllBranches: true,
+      grantBranchIds: [],
+    });
+    expect(permissionSetCallerAccess(manager, ownerSet, [B1]).grantAllBranches).toBe(false);
+    expect(permissionSetCallerAccess(undefined, set, [B1])).toEqual({
+      grantAllBranches: false,
+      grantBranchIds: [],
+    });
   });
 });

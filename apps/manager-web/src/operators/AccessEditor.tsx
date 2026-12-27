@@ -19,6 +19,7 @@ import {
   useCommand,
   usePermissionSets,
   useSession,
+  type PermissionSet,
 } from '../shared/data';
 import type { RecordProps } from './OperatorDetail';
 import { StaleNotice, useProblemText } from '../shared/parts';
@@ -30,6 +31,16 @@ const choice = ({ permissionSetId, branchId }: AssignmentChoice): AssignmentChoi
   permissionSetId,
   ...(branchId === undefined ? {} : { branchId }),
 });
+
+/**
+ * Whether the server would let this operator give or take away the set there; no branch means all
+ * branches. It only hides choices, and hides nothing where the server does not say.
+ */
+function mayGrant(set: PermissionSet | undefined, branchId?: string): boolean {
+  const access = set?.callerAccess;
+  if (!access || access.grantAllBranches) return true;
+  return branchId !== undefined && access.grantBranchIds.includes(branchId);
+}
 
 /** Stands for "nothing chosen yet"; the empty value is "All branches". */
 const NO_BRANCH = 'choose';
@@ -67,7 +78,8 @@ export function AccessEditor({ operator, reload, accept, report }: RecordProps) 
     (buttons[Math.min(focusRow.index, buttons.length - 1)] ?? setSelect.current)?.focus();
   }, [focusRow]);
 
-  const editable = canManage && operator.id !== me.id;
+  const editable =
+    canManage && operator.id !== me.id && (operator.callerAccess?.replaceAssignments ?? true);
   const saved = operator.assignments.map(choice);
   const savedKey = assignmentsKey(saved);
   const savedKeys = new Set(saved.map(assignmentKey));
@@ -107,9 +119,28 @@ export function AccessEditor({ operator, reload, accept, report }: RecordProps) 
       : t('operators:archivedBranch', { name: branch.name });
   };
 
-  const chosen = allSets.find((set) => set.id === setId);
+  // Sets that may be given for all branches or for at least one.
+  const offeredSets = allSets.filter(
+    ({ callerAccess }) =>
+      !callerAccess || callerAccess.grantAllBranches || callerAccess.grantBranchIds.length > 0,
+  );
+  const chosen = offeredSets.find((set) => set.id === setId);
   const wholeOnly = chosen !== undefined && allBranchesOnly(chosen);
-  const branchChoice = wholeOnly && branchId !== '' ? NO_BRANCH : branchId;
+  const offeredBranches = wholeOnly
+    ? []
+    : selectableBranches(allBranches).filter((branch) => mayGrant(chosen, branch.id));
+  const offersAll = mayGrant(chosen);
+  const unavailable =
+    branchId === ''
+      ? !offersAll
+      : branchId !== NO_BRANCH && !offeredBranches.some((branch) => branch.id === branchId);
+  const branchChoice = unavailable ? NO_BRANCH : branchId;
+  const mayRemove = (row: AssignmentChoice) =>
+    !savedKeys.has(assignmentKey(row)) ||
+    mayGrant(
+      allSets.find((set) => set.id === row.permissionSetId),
+      row.branchId,
+    );
   const candidate =
     chosen === undefined || branchChoice === NO_BRANCH
       ? undefined
@@ -159,7 +190,12 @@ export function AccessEditor({ operator, reload, accept, report }: RecordProps) 
     }
     const { error } = outcome;
     if (hasCode(error, 'stale_version')) return setRefused(true);
-    if (isForbidden(error)) return report({ text: problem(error), failed: true });
+    if (isForbidden(error)) {
+      report({ text: problem(error), failed: true });
+      // What may be given has changed.
+      void sets.refetch();
+      return void reload();
+    }
     if (hasCode(error, 'validation_failed')) {
       void sets.refetch();
       void branches.refetch();
@@ -195,7 +231,7 @@ export function AccessEditor({ operator, reload, accept, report }: RecordProps) 
             <span className="min-w-0 break-words">
               <strong>{setName(row)}</strong> · {branchName(row)}
             </span>
-            {removable && (
+            {removable && mayRemove(row) && (
               <Button
                 variant="outline"
                 aria-disabled={busy}
@@ -239,7 +275,7 @@ export function AccessEditor({ operator, reload, accept, report }: RecordProps) 
           onChange={(event) => setSetId(event.target.value)}
         >
           <option value="">-</option>
-          {allSets.map((set) => (
+          {offeredSets.map((set) => (
             <option key={set.id} value={set.id}>
               {set.name}
             </option>
@@ -251,13 +287,12 @@ export function AccessEditor({ operator, reload, accept, report }: RecordProps) 
           onChange={(event) => setBranchId(event.target.value)}
         >
           <option value={NO_BRANCH}>{t('operators:chooseBranch')}</option>
-          <option value="">{t('operators:allBranches')}</option>
-          {!wholeOnly &&
-            selectableBranches(allBranches).map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name}
-              </option>
-            ))}
+          {offersAll && <option value="">{t('operators:allBranches')}</option>}
+          {offeredBranches.map((branch) => (
+            <option key={branch.id} value={branch.id}>
+              {branch.name}
+            </option>
+          ))}
         </SelectField>
         <Button
           variant="outline"

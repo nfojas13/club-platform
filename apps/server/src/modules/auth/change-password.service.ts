@@ -13,7 +13,7 @@ import {
 } from '../../db/index.js';
 import { AUDIT_PORT, type AuditPort } from './audit-port.js';
 import type { AuthConfig } from './auth.config.js';
-import { AUTH_CLOCK, AUTH_CONFIG, type AuthClock } from './auth.tokens.js';
+import { AUTH_CONFIG } from './auth.tokens.js';
 import { RateLimitedError, forbidden, unauthenticated } from './auth-errors.js';
 import { identifierHash, normalizeIp } from './identifiers.js';
 import { PasswordHasher } from './password-hasher.js';
@@ -40,7 +40,7 @@ export interface ChangePasswordInput {
   readonly currentPassword: string;
   readonly newPassword: string;
   readonly ip: string | undefined;
-  /** The guard's verdict by the database clock. The service also checks its own clock. */
+  /** The guard's verdict by the database clock. The service reads the deadline again. */
   readonly temporaryPasswordExpired: boolean;
 }
 
@@ -61,7 +61,6 @@ export class ChangePasswordService {
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
     @Inject(SessionService) private readonly sessions: SessionService,
-    @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
@@ -83,11 +82,8 @@ export class ChangePasswordService {
     ) {
       throw unauthenticated();
     }
-    const now = this.clock();
-    if (
-      input.temporaryPasswordExpired ||
-      (operator.mustChangeBy !== null && operator.mustChangeBy.getTime() <= now.getTime())
-    ) {
+    // Both by the database clock: the guard a moment ago, and the row just read.
+    if (input.temporaryPasswordExpired || operator.temporaryPasswordExpired) {
       const ending = { sessionId: input.sessionId, reason: 'temporary_password_expired' };
       const ended = await this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
         this.sessions.endSession(tx, ending),

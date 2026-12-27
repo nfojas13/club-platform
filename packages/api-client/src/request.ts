@@ -26,11 +26,17 @@ type ParametersOf<O> = O extends { parameters: infer T } ? T : never;
 
 type PathOption<O> = ParametersOf<O> extends { path: infer T } ? { path: T } : { path?: never };
 type QueryOption<O> = ParametersOf<O> extends { query?: infer T } ? { query?: T } : object;
+/** The headers of an operation whose headers are all optional, or never. */
+type OptionalHeaders<O> = ParametersOf<O> extends { header?: infer H } ? NonNullable<H> : never;
 type KeyOption<O> =
   ParametersOf<O> extends { header: { 'Idempotency-Key': ParameterIdempotencyKey } }
     ? /** Make it when the form opens and keep it until there is a final answer. */
       { idempotencyKey: string }
-    : { idempotencyKey?: never };
+    : 'Idempotency-Key' extends keyof OptionalHeaders<O>
+      ? [OptionalHeaders<O>] extends [never]
+        ? { idempotencyKey?: never }
+        : { idempotencyKey?: string }
+      : { idempotencyKey?: never };
 type BodyOption<O> = O extends { requestBody: { content: { 'application/json': infer T } } }
   ? { body: T }
   : { body?: never };

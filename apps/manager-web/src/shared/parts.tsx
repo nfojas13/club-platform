@@ -166,6 +166,8 @@ export function ActionDialog<T = Operator>({
     if (!repeatable && outcomeUnknown(error)) void reload();
     if (isForbidden(error)) {
       report({ text, failed: true });
+      // What may be done has changed: the record says so.
+      void reload();
       return onClose();
     }
     if (

@@ -457,6 +457,24 @@ Follow-ups from the server items (2026-12-27):
 - After an unlock, the capped `operator.login_failed` audit entries do not restart until the window passes
 - With a `DB_POOL_MAX` below 4 the gateway reserve of 3 connections is not met
 
+Acceptance criteria for the open contract items (contract done 2026-12-27, ADR 0020):
+
+- Time zones: `GET /time-zones` returns `UTC`, `Asia/Manila` and `Asia/Kolkata` and neither `Asia/Calcutta` nor `America/Coral_Harbour`; every listed name is accepted by `PATCH /organization`; a change to a string that is not zone-shaped (for example `+08:00` or a trailing space) is 400 `invalid_format`, and to any other unlisted name 400 `invalid_value`; a stored unlisted zone does not block other changes; without `organization.view` it is 403; the form uses this list and still shows the current value
+- Caller access: `callerAccess` is on every `Operator` and `PermissionSet` the server returns; for each flag and branch, true means the matching request is not refused with 403 and false means it is; all false or empty without `operators.manage`; the screens hide what is false, and still work when the field is absent
+- Names: operator create and rename, permission set, branch and organization names with any character of `NAME_FORBIDDEN_CLASS` are 400 `validation_failed`, never a 5xx; `ui-shared` refuses the same with a translated message, using the exported class; `create-owner` refuses them too; a `deviceLabel` with a C0, DEL, C1 or bidirectional control character is refused 400 by the pattern of `LoginRequest` and `MobileLoginRequest`, while other forbidden characters are cleaned from it and the sign-in works
+- Expiry: an `Operator` with `mustChangeBy` also has `mustChangeExpired`, true exactly when the server refuses the temporary password; sign-in and password change judge the expiry by the database clock (being fixed by the backend, 2026-12-27); the web app never compares `mustChangeBy` with the device clock
+- Set users: `GET /permission-sets/{id}/operators` pages every operator with the set exactly once, disabled ones and archived branches included; 403 without `operators.view`, 404 for an unknown set; the set screen no longer loads every operator
+- Set count (added 2026-12-27): for a caller with `operators.view`, every `PermissionSet` answered has `operatorCount`, 0 for an unused set, counting an operator once however many assignments they have, disabled operators and archived branches included, and equal to the entries of `GET /permission-sets/{id}/operators` over all pages; without `operators.view` the field is absent, also on create, edit and a replay whose stored answer had it; a page of sets takes no query per set; the list screen shows the count from this field, shows none when it is absent, and no longer loads any operator
+- One set and keys: `GET /permission-sets/{id}` returns the set, 404 once deleted; `PATCH` and `DELETE` repeated with the same key change and audit once and answer the first response (204 for a repeated delete); keys are scoped by caller, method and resource, so the same key on another set is a new request and never answers with the first set's response; the same key on the same set with a different body or version is 422; without a key they behave as before; the web app sends a key
+- Hashing queue: with the queue full, `POST /operators` and `reset-password` answer 429 `rate_limited` with `Retry-After`, change nothing, and the same key works afterwards
+- Tests: `access-matrix` and `api-acceptance` cover the three new operations (test-engineer)
+
+Follow-ups from the contract items (2026-12-27):
+
+- The static list of old time zone names needs refreshing when tzdata renames a zone
+- Names still accept U+13430 to U+1343F and the Unicode noncharacters
+- A replayed create judges `mustChangeExpired` from the stored deadline
+
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
 - [ ] Required before the web app is used in a real club: an unattended signed-in web app does not stay signed in

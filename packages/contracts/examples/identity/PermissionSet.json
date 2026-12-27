@@ -8,5 +8,10 @@
     "sales.create",
     "payments.take"
   ],
-  "version": 1
+  "version": 1,
+  "callerAccess": {
+    "grantAllBranches": false,
+    "grantBranchIds": ["0192f0c1-7b2a-7c3d-8e4f-5a6b7c8d9e01"]
+  },
+  "operatorCount": 1
 }

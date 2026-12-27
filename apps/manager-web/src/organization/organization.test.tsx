@@ -38,6 +38,8 @@ const problem = (status: number, code: string, errorList?: object[]): Answer => 
   },
 });
 
+const ZONES = ['Asia/Kolkata', 'Asia/Manila', 'Asia/Tokyo', 'UTC'];
+
 function fakeServer(permissions: Grant[] = everything) {
   const server = {
     organization: {
@@ -97,6 +99,7 @@ function fakeServer(permissions: Grant[] = everything) {
     }
     if (key === 'GET /auth/me') return { status: 200, body: profile() };
     if (key === 'GET /organization') return { status: 200, body: server.organization };
+    if (key === 'GET /time-zones') return { status: 200, body: { timeZones: ZONES } };
     if (key === 'PATCH /organization') {
       server.organization = {
         ...server.organization,
@@ -187,6 +190,25 @@ describe('organization', () => {
     expect(server.sent('PATCH /organization')[0]?.body).toEqual({ version: 1, name: 'New Club' });
   });
 
+  it.each([0x200d, 0xfeff])(
+    'does not send or judge a stored name with U+%s when something else is saved',
+    async (code) => {
+      const server = fakeServer();
+      server.organization.name = `Club${String.fromCodePoint(code)}`;
+      const { user } = open(server, '/organization');
+      const select = await zone();
+      expect((await button(en.saveChanges)).getAttribute('aria-disabled')).toBe('true');
+      await user.selectOptions(select, 'Asia/Tokyo');
+      await user.click(await button(en.saveChanges));
+      await user.click(await button(common.confirm));
+      expect(await screen.findByText(en.saved)).toBeTruthy();
+      expect(server.sent('PATCH /organization')[0]?.body).toEqual({
+        version: 1,
+        timeZone: 'Asia/Tokyo',
+      });
+    },
+  );
+
   it('confirms a time zone change before sending it', async () => {
     const server = fakeServer();
     const { user } = open(server, '/organization');
@@ -216,16 +238,33 @@ describe('organization', () => {
     expect((await zone()).getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('offers a text input when the browser cannot list time zones', async () => {
-    const intl = Intl as unknown as { supportedValuesOf?: unknown };
-    const original = intl.supportedValuesOf;
-    intl.supportedValuesOf = undefined;
-    try {
-      open(fakeServer(), '/organization');
-      expect(((await input(en.timeZone)) as HTMLInputElement).value).toBe('Asia/Manila');
-    } finally {
-      intl.supportedValuesOf = original;
-    }
+  it('offers the zones of the server, not those of the browser', async () => {
+    open(fakeServer(), '/organization');
+    const select = await zone();
+    await waitFor(() => expect(select.querySelectorAll('option')).toHaveLength(4));
+    expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(ZONES);
+  });
+
+  it('keeps a stored zone that the server does not list', async () => {
+    const server = fakeServer();
+    server.organization.timeZone = 'Asia/Calcutta';
+    open(server, '/organization');
+    const select = (await zone()) as HTMLSelectElement;
+    await waitFor(() => expect(select.querySelectorAll('option')).toHaveLength(5));
+    expect(select.value).toBe('Asia/Calcutta');
+  });
+
+  it('keeps the current zone when the list cannot be loaded, and can ask again', async () => {
+    const server = fakeServer();
+    server.answers.set('GET /time-zones', [problem(429, 'rate_limited')]);
+    const { user } = open(server, '/organization');
+    const retry = await button(common.retry);
+    const select = (await zone()) as HTMLSelectElement;
+    expect(select.value).toBe('Asia/Manila');
+    expect(select.querySelectorAll('option')).toHaveLength(1);
+    await user.click(retry);
+    await waitFor(() => expect(select.querySelectorAll('option')).toHaveLength(4));
+    expect(server.sent('PATCH /organization')).toEqual([]);
   });
 
   it('keeps the typing after a 409 and does not put back what someone else changed', async () => {

@@ -61,3 +61,14 @@ export const SOCKET_CLOSE = {
   timeout: 4408,
   rateLimited: 4429,
 } as const;
+
+/**
+ * The characters no name may hold (schema DisplayName, ADR 0020), as the inside of a character
+ * class. The server and the forms use this, so the rule is written once; a test keeps it equal to
+ * the schema's pattern.
+ */
+export const NAME_FORBIDDEN_CLASS = String.raw`\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}`;
+/** Matches a name that holds a forbidden character. */
+// The class lists combining marks and joiners on purpose: they are what it refuses.
+// eslint-disable-next-line no-misleading-character-class
+export const NAME_FORBIDDEN_CHARACTERS = new RegExp(`[${NAME_FORBIDDEN_CLASS}]`, 'u');

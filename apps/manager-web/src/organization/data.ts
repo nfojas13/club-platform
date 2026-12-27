@@ -18,6 +18,15 @@ export function useOrganization() {
   });
 }
 
+/** The zones the server accepts as a change. */
+export function useTimeZones() {
+  const { auth } = useSession();
+  return useQuery({
+    queryKey: ['timeZones'],
+    queryFn: () => auth.client.request('get', '/time-zones'),
+  });
+}
+
 export function useBranchList() {
   const { auth } = useSession();
   return useQuery({ queryKey: BRANCHES_KEY, queryFn: () => listBranches(auth) });

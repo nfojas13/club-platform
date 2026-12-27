@@ -64,6 +64,12 @@ export const organizationRepository = {
     return res.rows.length > 0;
   },
 
+  /** Every name PostgreSQL knows, as it spells it. */
+  async timeZoneNames(tx: Transaction): Promise<string[]> {
+    const res = await tx.db.execute<{ name: string }>(sql`SELECT name FROM pg_timezone_names`);
+    return res.rows.map((r) => r.name);
+  },
+
   async findBranch(tx: Transaction, id: string): Promise<BranchRecord | undefined> {
     const res = await tx.db.execute<BranchRecord>(
       sql`SELECT ${BRANCH_COLUMNS} FROM branches WHERE id = ${id}::uuid`,

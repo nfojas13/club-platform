@@ -28,6 +28,7 @@ vi.mock('../../db/operator-admin-repository.js', () => ({
     deleteAssignments: vi.fn(),
     insertAssignments: vi.fn(),
     touchForAssignments: vi.fn(),
+    setsByIds: vi.fn(() => Promise.resolve([])),
   },
 }));
 vi.mock('../../db/management-lock.js', () => ({
@@ -48,6 +49,7 @@ const operator = (id: string, patch: Partial<OperatorRow> = {}): OperatorRow => 
   status: 'active',
   mustChangePassword: false,
   mustChangeBy: null,
+  mustChangeExpired: false,
   version: 3,
   ...patch,
 });

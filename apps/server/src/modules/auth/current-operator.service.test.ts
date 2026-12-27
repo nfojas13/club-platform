@@ -30,6 +30,7 @@ const row = {
   status: 'active',
   mustChangePassword: true,
   mustChangeBy: null,
+  temporaryPasswordExpired: false,
   authVersion: 3,
 };
 const data = {

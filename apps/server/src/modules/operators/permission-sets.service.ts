@@ -6,6 +6,7 @@ import {
   covers,
   isOrganizationLevel,
   type PermissionGrants,
+  type PermissionSetCallerAccess,
   type PermissionSetUsage,
 } from '@club/domain';
 import { PermissionService } from '../../auth/permissions/index.js';
@@ -17,6 +18,7 @@ import {
   IdempotencyHasher,
   IdempotencyService,
   idempotencyScope,
+  type JsonValue,
   type Transaction,
 } from '../../db/index.js';
 import {
@@ -25,17 +27,14 @@ import {
 } from '../../db/operator-admin-repository.js';
 import { AuditService } from '../audit/index.js';
 import { SessionService } from '../sessions/index.js';
+import { setView, withSetAccess, type PermissionSetView } from './caller-access.js';
+import { decodeCursor, encodeCursor, idCursor } from './cursor.js';
 import { beginManagement, type Actor, type CallerRef } from './management.js';
 import { translateError } from './operators.service.js';
 import { PERMISSION_SET_AUDIT_ACTIONS } from './permission-sets.audit.js';
+import { DEFAULT_LIMIT } from './validation.js';
 
-export interface PermissionSetView {
-  readonly id: string;
-  readonly name: string;
-  readonly systemKey?: string;
-  readonly permissions: string[];
-  readonly version: number;
-}
+export type { PermissionSetView };
 
 const MANAGE: PermissionKey = 'permission_sets.manage';
 const CATALOGUE: ReadonlySet<string> = new Set(PERMISSION_KEYS);
@@ -51,6 +50,7 @@ const inUse = (): ProblemException =>
   problem(409, 'permission_set_in_use', 'The permission set is assigned to an operator.');
 const cannotGrant = (): ProblemException =>
   problem(403, 'cannot_grant_permission', 'You cannot grant a permission you do not hold.');
+const notFound = (): ProblemException => problem(404, ProblemCodes.notFound, 'Not found.');
 const invalidField = (pointer: string): ProblemException =>
   new ProblemException(400, ProblemCodes.validationFailed, 'One or more fields are not valid.', [
     { pointer, code: 'invalid_value' },
@@ -87,6 +87,22 @@ interface Change {
   readonly sessionsRevokedCount?: number;
 }
 
+interface IdempotentRequest {
+  readonly key: string;
+  readonly method: 'POST' | 'PATCH' | 'DELETE';
+  /** The set of the path; a create has none. */
+  readonly id?: string;
+  readonly body?: unknown;
+  readonly query?: unknown;
+  readonly status: number;
+}
+
+interface UpdateBody {
+  readonly version: number;
+  readonly name?: string | undefined;
+  readonly permissions?: readonly PermissionKey[] | undefined;
+}
+
 interface Holder {
   readonly id: string;
   readonly grants: PermissionGrants;
@@ -113,31 +129,48 @@ export class PermissionSetsService implements OnModuleInit {
     this.audit.registry.register(...PERMISSION_SET_AUDIT_ACTIONS);
   }
 
+  // ------------------------------------------------------------------ reading
+  // Decided by the permission guard alone (`operators.view`); they change nothing and take no lock.
+
+  get(caller: CallerRef, id: string): Promise<PermissionSetView> {
+    return this.read((tx) => this.answer(tx, caller, id));
+  }
+
+  /** Everyone who has the set, so that the screen need not load every operator. */
+  listOperators(id: string, query: { cursor?: string; limit?: number }) {
+    const limit = query.limit ?? DEFAULT_LIMIT;
+    const afterId = query.cursor === undefined ? undefined : decodeCursor(query.cursor, idCursor).i;
+    return this.read(async (tx) => {
+      if ((await repo.findSet(tx, id)) === undefined) throw notFound();
+      const rows = await repo.holdersOfSet(tx, id, {
+        limit: limit + 1,
+        ...(afterId === undefined ? {} : { afterId }),
+      });
+      const items = rows.slice(0, limit);
+      const last = items[items.length - 1];
+      return {
+        items,
+        page:
+          rows.length > limit && last !== undefined
+            ? { nextCursor: encodeCursor({ i: last.operatorId }) }
+            : {},
+      };
+    });
+  }
+
+  // ------------------------------------------------------------------ changes
+
   /**
-   * Once per (caller, key). The set as it was created is stored, so a replay gets the first
-   * response, also when the set has been changed or deleted since.
+   * Once per (caller, key). The first response is stored, so a replay gets it, also when the set
+   * has been changed or deleted since; only `callerAccess` is computed again (ADR 0020).
    */
   async create(
     caller: CallerRef,
     key: string,
     body: { name: string; permissions: readonly PermissionKey[] },
   ): Promise<PermissionSetView> {
-    const scope = idempotencyScope({
-      actor: { type: 'operator', id: caller.operatorId },
-      method: 'POST',
-      routeTemplate: '/api/v1/permission-sets',
-    });
-    const requestHash = this.requestHasher.hash({ scope, body });
-    try {
-      const outcome = await this.idempotency.run({ scope, key, requestHash }, async (tx) => ({
-        status: 201,
-        body: { ...(await this.viewOf(tx, await this.createIn(tx, caller, body))) },
-        userText: ['name'],
-      }));
-      return outcome.body as unknown as PermissionSetView;
-    } catch (err) {
-      throw translateSetError(err);
-    }
+    const call = { key, method: 'POST' as const, body, status: 201 };
+    return this.onceAnswer(caller, call, (tx) => this.createIn(tx, caller, body));
   }
 
   private async createIn(
@@ -170,126 +203,151 @@ export class PermissionSetsService implements OnModuleInit {
    */
   async update(
     caller: CallerRef,
+    key: string | undefined,
     id: string,
-    body: {
-      version: number;
-      name?: string | undefined;
-      permissions?: readonly PermissionKey[] | undefined;
-    },
+    body: UpdateBody,
   ): Promise<PermissionSetView> {
-    return this.write(async (tx) => {
-      const actor = await beginManagement(tx, this.permissions, caller, MANAGE);
-      const set = await this.editable(tx, id, body.version);
+    if (key === undefined) {
+      return this.write(async (tx) =>
+        this.answer(tx, caller, await this.updateIn(tx, caller, id, body)),
+      );
+    }
+    const call = { key, method: 'PATCH' as const, id, body, status: 200 };
+    return this.onceAnswer(caller, call, (tx) => this.updateIn(tx, caller, id, body));
+  }
 
-      // A key that left the catalogue grants nothing: it is neither required of the caller nor kept
-      // when the list is replaced.
-      const current = set.permissions.filter((k) => CATALOGUE.has(k));
-      const wanted: readonly string[] = body.permissions ?? current;
-      const added = wanted.filter((k) => !current.includes(k)).sort();
-      const removed =
-        body.permissions === undefined
-          ? []
-          : set.permissions.filter((k) => !wanted.includes(k)).sort();
-      const newName = body.name ?? set.name;
-      const renamed = newName !== set.name;
-      const keysChanged = added.length > 0 || removed.length > 0;
+  private async updateIn(
+    tx: Transaction,
+    caller: CallerRef,
+    id: string,
+    body: UpdateBody,
+  ): Promise<string> {
+    const actor = await beginManagement(tx, this.permissions, caller, MANAGE);
+    const set = await this.editable(tx, id, body.version);
 
-      // The holders' rows are locked before the set row is taken FOR UPDATE (see `lockManagement`
-      // for why holding it FOR SHARE already is safe). The list cannot change meanwhile:
-      // assignments are only written under the management lock.
-      const assignments = keysChanged ? await repo.assignmentsOfSet(tx, set.id) : [];
-      const holders: Holder[] = [];
-      for (const operatorId of new Set(assignments.map((a) => a.operatorId))) {
-        const target = await this.permissions.loadTargetGrantsIn(tx, operatorId);
-        holders.push({ id: target.operatorId, grants: target.grants });
+    // A key that left the catalogue grants nothing: it is neither required of the caller nor kept
+    // when the list is replaced.
+    const current = set.permissions.filter((k) => CATALOGUE.has(k));
+    const wanted: readonly string[] = body.permissions ?? current;
+    const added = wanted.filter((k) => !current.includes(k)).sort();
+    const removed =
+      body.permissions === undefined
+        ? []
+        : set.permissions.filter((k) => !wanted.includes(k)).sort();
+    const newName = body.name ?? set.name;
+    const renamed = newName !== set.name;
+    const keysChanged = added.length > 0 || removed.length > 0;
+
+    // The holders' rows are locked before the set row is taken FOR UPDATE (see `lockManagement`
+    // for why holding it FOR SHARE already is safe). The list cannot change meanwhile:
+    // assignments are only written under the management lock.
+    const assignments = keysChanged ? await repo.assignmentsOfSet(tx, set.id) : [];
+    const holders: Holder[] = [];
+    for (const operatorId of new Set(assignments.map((a) => a.operatorId))) {
+      const target = await this.permissions.loadTargetGrantsIn(tx, operatorId);
+      holders.push({ id: target.operatorId, grants: target.grants });
+    }
+    await repo.lockSetForUpdate(tx, set.id);
+
+    const grants = actor.snapshot.grants;
+    if (!canGrantSet(grants, { systemKey: null, keys: wanted }, null)) throw cannotGrant();
+    const usage: PermissionSetUsage =
+      assignments.length === 0
+        ? { unused: true }
+        : {
+            unused: false,
+            assignedScopes: assignments.map((a) => a.branchId),
+            assignees: holders.map((h) => h.grants),
+          };
+    if (!canEditPermissionSet(grants, { addedKeys: added, removedKeys: removed }, usage)) {
+      // The added keys passed above, so it is a holder the caller does not cover.
+      if (!grants.isOwner && holders.some((h) => h.grants.isOwner)) {
+        throw problem(403, 'owner_required', 'Only an owner can do this to an owner.');
       }
-      await repo.lockSetForUpdate(tx, set.id);
-
-      const grants = actor.snapshot.grants;
-      if (!canGrantSet(grants, { systemKey: null, keys: wanted }, null)) throw cannotGrant();
-      const usage: PermissionSetUsage =
-        assignments.length === 0
-          ? { unused: true }
-          : {
-              unused: false,
-              assignedScopes: assignments.map((a) => a.branchId),
-              assignees: holders.map((h) => h.grants),
-            };
-      if (!canEditPermissionSet(grants, { addedKeys: added, removedKeys: removed }, usage)) {
-        // The added keys passed above, so it is a holder the caller does not cover.
-        if (!grants.isOwner && holders.some((h) => h.grants.isOwner)) {
-          throw problem(403, 'owner_required', 'Only an owner can do this to an owner.');
-        }
-        if (holders.some((h) => !covers(grants, h.grants))) {
-          throw problem(
-            403,
-            'target_outranks_caller',
-            'An operator who has this set holds permissions that you do not.',
-          );
-        }
-        throw cannotGrant();
+      if (holders.some((h) => !covers(grants, h.grants))) {
+        throw problem(
+          403,
+          'target_outranks_caller',
+          'An operator who has this set holds permissions that you do not.',
+        );
       }
-      // Changing a set, used or not, also needs what it holds now: otherwise a weaker caller could
-      // empty or rename a stronger set that nobody is assigned to.
-      if ((renamed || keysChanged) && !holdsAll(grants, current)) throw cannotGrant();
-      if (assignments.some((a) => a.branchId !== null) && added.some(isOrganizationLevel)) {
-        throw invalidField('/permissions');
-      }
-      if (!renamed && !keysChanged) return this.viewOf(tx, set.id);
-      if (renamed && (await repo.setNameTaken(tx, newName, set.id))) throw nameTaken();
+      throw cannotGrant();
+    }
+    // Changing a set, used or not, also needs what it holds now: otherwise a weaker caller could
+    // empty or rename a stronger set that nobody is assigned to.
+    if ((renamed || keysChanged) && !holdsAll(grants, current)) throw cannotGrant();
+    if (assignments.some((a) => a.branchId !== null) && added.some(isOrganizationLevel)) {
+      throw invalidField('/permissions');
+    }
+    if (!renamed && !keysChanged) return set.id;
+    if (renamed && (await repo.setNameTaken(tx, newName, set.id))) throw nameTaken();
 
-      await repo.updateSet(tx, set.id, newName);
-      await repo.removeSetItems(tx, set.id, removed);
-      await repo.addSetItems(tx, set.id, added);
+    await repo.updateSet(tx, set.id, newName);
+    await repo.removeSetItems(tx, set.id, removed);
+    await repo.addSetItems(tx, set.id, added);
 
-      let sessionsRevoked = 0;
-      for (const holder of holders) {
-        await repo.bumpAuthVersion(tx, holder.id);
-        if (!removed.includes('mobile.use')) continue;
-        const after = await this.permissions.loadIn(tx, holder.id);
-        if (after?.holdsAnywhere('mobile.use') === true) continue;
-        const ended = await this.sessions.revokeAllOfOperator(tx, {
-          operatorId: holder.id,
-          reason: 'permission_revoked',
-          app: 'manager_mobile',
-        });
-        sessionsRevoked += ended.length;
-      }
-
-      await this.record(tx, actor, 'permission_set.updated', set.id, {
-        ...(renamed ? { name: { old: set.name, new: newName } } : {}),
-        added,
-        removed,
-        ...(keysChanged
-          ? { holderCount: holders.length, sessionsRevokedCount: sessionsRevoked }
-          : {}),
+    let sessionsRevoked = 0;
+    for (const holder of holders) {
+      await repo.bumpAuthVersion(tx, holder.id);
+      if (!removed.includes('mobile.use')) continue;
+      const after = await this.permissions.loadIn(tx, holder.id);
+      if (after?.holdsAnywhere('mobile.use') === true) continue;
+      const ended = await this.sessions.revokeAllOfOperator(tx, {
+        operatorId: holder.id,
+        reason: 'permission_revoked',
+        app: 'manager_mobile',
       });
-      return this.viewOf(tx, set.id);
+      sessionsRevoked += ended.length;
+    }
+
+    await this.record(tx, actor, 'permission_set.updated', set.id, {
+      ...(renamed ? { name: { old: set.name, new: newName } } : {}),
+      added,
+      removed,
+      ...(keysChanged
+        ? { holderCount: holders.length, sessionsRevokedCount: sessionsRevoked }
+        : {}),
     });
+    return set.id;
   }
 
   /** Only a set that nobody is assigned to (archived branches and disabled operators count). */
-  async delete(caller: CallerRef, id: string, version: number): Promise<void> {
-    await this.write(async (tx) => {
-      const actor = await beginManagement(tx, this.permissions, caller, MANAGE);
-      const set = await this.editable(tx, id, version);
-      await repo.lockSetForUpdate(tx, set.id);
-      if ((await repo.assignmentsOfSet(tx, set.id)).length > 0) throw inUse();
-      const held = set.permissions.filter((k) => CATALOGUE.has(k));
-      if (!holdsAll(actor.snapshot.grants, held)) throw cannotGrant();
-      await repo.deleteSet(tx, set.id);
-      await this.record(tx, actor, 'permission_set.deleted', set.id, {
-        name: { old: set.name },
-        added: [],
-        removed: set.permissions,
-      });
+  async delete(
+    caller: CallerRef,
+    key: string | undefined,
+    id: string,
+    version: number,
+  ): Promise<void> {
+    const operation = (tx: Transaction) => this.deleteIn(tx, caller, id, version);
+    if (key === undefined) return this.write(operation);
+    const call = { key, method: 'DELETE' as const, id, query: { version }, status: 204 };
+    await this.idempotent(caller, call, operation);
+  }
+
+  private async deleteIn(
+    tx: Transaction,
+    caller: CallerRef,
+    id: string,
+    version: number,
+  ): Promise<void> {
+    const actor = await beginManagement(tx, this.permissions, caller, MANAGE);
+    const set = await this.editable(tx, id, version);
+    await repo.lockSetForUpdate(tx, set.id);
+    if ((await repo.assignmentsOfSet(tx, set.id)).length > 0) throw inUse();
+    const held = set.permissions.filter((k) => CATALOGUE.has(k));
+    if (!holdsAll(actor.snapshot.grants, held)) throw cannotGrant();
+    await repo.deleteSet(tx, set.id);
+    await this.record(tx, actor, 'permission_set.deleted', set.id, {
+      name: { old: set.name },
+      added: [],
+      removed: set.permissions,
     });
   }
 
   /** The set exists, is not a system set and has the version the caller read. */
   private async editable(tx: Transaction, id: string, version: number): Promise<SetRow> {
     const set = await repo.findSet(tx, id);
-    if (set === undefined) throw problem(404, ProblemCodes.notFound, 'Not found.');
+    if (set === undefined) throw notFound();
     if (set.systemKey !== null) {
       throw problem(
         409,
@@ -350,16 +408,104 @@ export class PermissionSetsService implements OnModuleInit {
     }
   }
 
+  /** The set as stored in the database. */
   private async viewOf(tx: Transaction, id: string): Promise<PermissionSetView> {
     const set = await repo.findSet(tx, id);
-    if (set === undefined) throw problem(404, ProblemCodes.notFound, 'Not found.');
-    return {
-      id: set.id,
-      name: set.name,
-      ...(set.systemKey === null ? {} : { systemKey: set.systemKey }),
-      permissions: [...set.permissions],
-      version: set.version,
-    };
+    if (set === undefined) throw notFound();
+    return setView(set);
+  }
+
+  private async answer(tx: Transaction, caller: CallerRef, id: string): Promise<PermissionSetView> {
+    const view = await this.viewOf(tx, id);
+    const [answer] = await withSetAccess(tx, this.permissions, caller.operatorId, [view]);
+    return answer as PermissionSetView;
+  }
+
+  /**
+   * A change that answers with the set, stored once. `callerAccess` is computed again on a replay.
+   * `operatorCount` is never stored: each answer gets the one its caller may see at that moment.
+   */
+  private async onceAnswer(
+    caller: CallerRef,
+    call: IdempotentRequest,
+    operation: (tx: Transaction) => Promise<string>,
+  ): Promise<PermissionSetView> {
+    let operatorCount: number | undefined;
+    const outcome = await this.idempotent(caller, call, async (tx) => {
+      const { operatorCount: count, ...record } = await this.answer(
+        tx,
+        caller,
+        await operation(tx),
+      );
+      operatorCount = count;
+      return record;
+    });
+    let stored = outcome.body as unknown as PermissionSetView;
+    if (outcome.replayed) {
+      // Judged by the set as it is now; a deleted one by what it was. Fields keep their places.
+      const hinted = await this.read(async (tx) => {
+        const row = await repo.findSet(tx, stored.id);
+        const current = row === undefined ? stored : setView(row);
+        const [answer] = await withSetAccess(tx, this.permissions, caller.operatorId, [current]);
+        return answer as PermissionSetView;
+      });
+      operatorCount = hinted.operatorCount;
+      stored = {
+        ...stored,
+        callerAccess: {
+          ...stored.callerAccess,
+          ...(hinted.callerAccess as PermissionSetCallerAccess),
+        },
+      };
+    }
+    return operatorCount === undefined ? stored : { ...stored, operatorCount };
+  }
+
+  /**
+   * `operation` once per (caller, key). Its result (nothing for a delete) is stored with the status
+   * and replayed without running it again. The scope holds the method and the set, and the digest
+   * the body or the query, so the key of one request cannot answer another.
+   */
+  private async idempotent(
+    caller: CallerRef,
+    call: IdempotentRequest,
+    operation: (tx: Transaction) => Promise<PermissionSetView | void>,
+  ) {
+    const scope = idempotencyScope({
+      actor: { type: 'operator', id: caller.operatorId },
+      method: call.method,
+      routeTemplate:
+        call.id === undefined
+          ? '/api/v1/permission-sets'
+          : '/api/v1/permission-sets/:permissionSetId',
+      ...(call.id === undefined ? {} : { params: { permissionSetId: call.id } }),
+    });
+    const requestHash = this.requestHasher.hash({ scope, body: call.body, query: call.query });
+    try {
+      return await this.idempotency.run({ scope, key: call.key, requestHash }, async (tx) => {
+        const result = await operation(tx);
+        return result === undefined
+          ? { status: call.status }
+          : {
+              status: call.status,
+              body: { ...result } as unknown as JsonValue,
+              userText: ['name'],
+            };
+      });
+    } catch (err) {
+      throw translateSetError(err);
+    }
+  }
+
+  private async read<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    try {
+      return await this.database.withTransaction(
+        { isolation: 'read committed', readOnly: true },
+        work,
+      );
+    } catch (err) {
+      throw translateSetError(err);
+    }
   }
 
   private async write<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {

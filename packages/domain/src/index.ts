@@ -23,6 +23,7 @@ export {
   outboxRetryDelayMs,
   type OutboxRetryPolicy,
 } from './outbox-retry.js';
+export { isListableTimeZone, listedTimeZones } from './time-zones.js';
 export { isIanaTimeZone, toLocalTime, type IsoWeekday, type LocalTime } from './time.js';
 
 export {
@@ -30,6 +31,10 @@ export {
   assignmentKey,
   diffAssignments,
   isOrganizationLevel,
+  operatorCallerAccess,
+  permissionSetCallerAccess,
+  type OperatorCallerAccess,
+  type PermissionSetCallerAccess,
 } from './operator-access.js';
 
 // Still imported by the apps/server placeholder; remove both together.

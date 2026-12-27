@@ -12,7 +12,12 @@ import {
   looksSecret,
 } from '../scripts/operations.ts';
 import { loadContract, type JsonObject } from '../scripts/sources.ts';
-import { EVENT_TYPES, PERMISSION_KEYS } from '../src/index.ts';
+import {
+  EVENT_TYPES,
+  NAME_FORBIDDEN_CHARACTERS,
+  NAME_FORBIDDEN_CLASS,
+  PERMISSION_KEYS,
+} from '../src/index.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const { document } = loadContract(ROOT);
@@ -55,6 +60,9 @@ const PHASE_1: [string, string][] = [
   ['POST /permission-sets', 'permission_sets.manage'],
   ['PATCH /permission-sets/{permissionSetId}', 'permission_sets.manage'],
   ['DELETE /permission-sets/{permissionSetId}', 'permission_sets.manage'],
+  ['GET /permission-sets/{permissionSetId}', 'operators.view'],
+  ['GET /permission-sets/{permissionSetId}/operators', 'operators.view'],
+  ['GET /time-zones', 'organization.view'],
   ['GET /organization', 'organization.view'],
   ['PATCH /organization', 'organization.manage'],
   ['GET /branches', 'branches.view'],
@@ -682,6 +690,7 @@ describe('hardening from the P1-05 reviews', () => {
       'GET /operators',
       'GET /operators/{operatorId}/sessions',
       'GET /permission-sets',
+      'GET /permission-sets/{permissionSetId}/operators',
       'GET /permissions',
     ]);
     for (const { key, operation } of lists) {
@@ -952,5 +961,76 @@ describe('the secrets walker follows every construct', () => {
     expect(
       free({ type: 'object', properties: { a: { type: 'array', items: { type: 'object' } } } }),
     ).toEqual(['Out.a[]']);
+  });
+});
+
+describe('P1-37 additions', () => {
+  const schemas = document.components.schemas as Record<string, JsonObject>;
+  const pattern = (schemas.DisplayName as { pattern: string }).pattern;
+
+  it('writes the name rule once: the schema pattern is the exported class', () => {
+    expect(pattern).toBe(`^[^${NAME_FORBIDDEN_CLASS}]+$`);
+  });
+
+  it('refuses every default ignorable code point and the other invisible ones', () => {
+    const ignorable = /\p{Default_Ignorable_Code_Point}/u;
+    const missed: number[] = [];
+    for (let code = 0; code <= 0x10ffff; code++) {
+      const char = String.fromCodePoint(code);
+      if (ignorable.test(char) && !NAME_FORBIDDEN_CHARACTERS.test(char)) missed.push(code);
+    }
+    expect(missed).toEqual([]);
+    for (const char of ['\u200c', '\u200d', '\ufe0f', '\u2028', '\u2800']) {
+      expect(new RegExp(pattern, 'u').test(`a${char}b`)).toBe(false);
+    }
+  });
+
+  it.each(["Maria D'Souza", 'Jos\u00e9 Pe\u00f1a', '\u{1f3ae} Kiko', 'Jose\u0301'])(
+    'accepts %s',
+    (name) => {
+      expect(new RegExp(pattern, 'u').test(name)).toBe(true);
+    },
+  );
+
+  it.each(['POST /operators', 'POST /operators/{operatorId}/reset-password'])(
+    '%s declares the 429 of a full hashing queue',
+    (key) => {
+      expect((find(key)?.responses as JsonObject)['429']).toEqual({
+        $ref: '#/components/responses/RateLimited',
+      });
+    },
+  );
+
+  it.each([
+    'PATCH /permission-sets/{permissionSetId}',
+    'DELETE /permission-sets/{permissionSetId}',
+  ])('%s takes an optional Idempotency-Key', (key) => {
+    expect(JSON.stringify(find(key)?.parameters)).toContain('/OptionalIdempotencyKey');
+    expect((find(key)?.responses as JsonObject)['422']).toBeDefined();
+  });
+
+  it('keeps the new response fields optional for older servers', () => {
+    const required = (name: string) => (schemas[name] as { required: string[] }).required;
+    expect(required('Operator')).not.toContain('callerAccess');
+    expect(required('Operator')).not.toContain('mustChangeExpired');
+    expect(required('PermissionSet')).not.toContain('callerAccess');
+  });
+});
+
+describe('PermissionSet.operatorCount (P1-37)', () => {
+  const set = (document.components.schemas as Record<string, JsonObject>).PermissionSet as {
+    required: string[];
+    properties: Record<string, { type: string; minimum: number; description: string }>;
+  };
+
+  it('is an optional count that is never negative', () => {
+    expect(set.required).not.toContain('operatorCount');
+    expect(set.properties.operatorCount).toMatchObject({ type: 'integer', minimum: 0 });
+  });
+
+  it('says who may see it: the permission of the route that names the operators', () => {
+    const route = find('GET /permission-sets/{permissionSetId}/operators');
+    expect(route?.['x-required-permission']).toBe('operators.view');
+    expect(set.properties.operatorCount?.description).toContain('holds operators.view');
   });
 });
