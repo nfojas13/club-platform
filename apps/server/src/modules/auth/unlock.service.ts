@@ -3,12 +3,30 @@ import type { Logger } from 'pino';
 import { ProblemCodes, ProblemException, notFound } from '../../common/errors/problem.js';
 import { LOGGER } from '../../common/tokens.js';
 import { UNLOCK_IP, authRepository } from '../../db/auth-repository.js';
+import type { Secret } from '../../common/secret.js';
 import type { Transaction } from '../../db/index.js';
 import { AUDIT_PORT, type AuditPort } from './audit-port.js';
 import type { AuthConfig } from './auth.config.js';
 import { AUTH_CONFIG } from './auth.tokens.js';
 import { forbidden } from './auth-errors.js';
 import { identifierHash, normalizeUsername } from './identifiers.js';
+
+/**
+ * RESTRICTED: forgets the failed logins of one name, for every address, by writing the marker row
+ * of an unlock. It checks nobody and audits nothing: the caller (`UnlockService`, or the owner
+ * recovery command of `src/setup`) does both, in the same transaction.
+ */
+export async function clearLoginThrottleIn(
+  tx: Transaction,
+  identifierKey: Secret,
+  username: string,
+): Promise<void> {
+  await authRepository.recordAttempt(tx, {
+    identifierHash: identifierHash(identifierKey, 'login', normalizeUsername(username)),
+    ip: UNLOCK_IP,
+    succeeded: true,
+  });
+}
 
 /**
  * Lets an owner end the login throttle of one operator at once, for every address. The unlock is a
@@ -57,15 +75,7 @@ export class UnlockService {
     if (target === undefined) throw notFound();
     // Canonical row ids. A stolen owner session must not clear its own owner's counters.
     if (target.id === actor.id) throw forbidden('cannot_modify_self');
-    await authRepository.recordAttempt(tx, {
-      identifierHash: identifierHash(
-        this.config.identifierKey,
-        'login',
-        normalizeUsername(target.username),
-      ),
-      ip: UNLOCK_IP,
-      succeeded: true,
-    });
+    await clearLoginThrottleIn(tx, this.config.identifierKey, target.username);
     await this.audit.record(tx, {
       action: 'operator.login_unlocked',
       entity: { type: 'operator', id: target.id },

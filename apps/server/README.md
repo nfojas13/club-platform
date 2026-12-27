@@ -203,6 +203,42 @@ pnpm db:seed           # development only: demo branches, permission-set presets
   it again adds only what was never made: it does not rename back, reset a password or bring back a deleted set
   (markers `demo_seed.*` in `settings`). A lost demo password is reset by the owner in the manager app.
 
+### Recovering an owner account (P1-35)
+
+For a club whose owner lost their password, is locked out or was disabled, and no other owner can help. Run it at
+the server machine, in the repository root, in an interactive terminal (PowerShell or Windows Terminal):
+
+```bash
+pnpm db:recover-owner
+```
+
+It asks for:
+
+1. the user name of an existing owner (the command creates nobody and gives nobody any permission);
+2. the organization name, exact (capitals and spaces included); it can be pasted;
+3. a new temporary password, twice, not shown (the same password policy as everywhere else);
+4. `yes`, after a summary.
+
+Then, in one transaction under the management lock: the account is enabled if it was disabled, the password becomes
+the temporary one (it must be changed at the next sign-in, within 72 hours), every session ends and access tokens
+stop working, the sign-in lock of that user name is lifted, and the audit log gets `operator.enabled` (if it was
+disabled), `operator.password_reset` and `operator.login_unlocked`, by the system, with a reason that starts
+`owner-recovery: command run on the server` and names the operating system user and host that ran it (a hint
+only, not proof). A session that was already idle-expired ends as `idle_timeout`, as in a password reset. No password is stored in clear, logged or audited. Then sign in to the
+manager app with the temporary password and choose a new one. If anything is refused, nothing is changed.
+
+- It connects like the other commands (`DATABASE_URL`, the application role, never `.env.admin`), refuses a
+  database that is not fully migrated, and takes no arguments. It needs the same `.env` as the API: with another
+  `AUTH_IDENTIFIER_HMAC_KEY` the sign-in lock would stay.
+- If sign-in is still refused afterwards, wait 15 minutes and check that the `.env` used matches the server's.
+- After a suspected break-in, review the list of operators (accounts, permissions) and the audit log, and do not
+  reuse the old password.
+- Anyone who can run it can take over an owner account. Protect access to the server machine and to `.env`.
+- It does not lift limits that are not about this account: an address with very many failed sign-ins is still
+  refused until its window passes (15 minutes by default), and so is the change-password limit after several wrong
+  current passwords in the last 15 minutes.
+- It does not notify anyone. Check the audit log for recoveries you did not make.
+
 ### Roles
 
 | Role                   | Used by                   | May                                                                                                                                                                                                       |

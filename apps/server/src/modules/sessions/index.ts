@@ -5,6 +5,7 @@ export {
   type NewFamily,
   type RefreshOutcome,
 } from './session.service.js';
+export { endIdleSessionsIn } from './end-idle-sessions.js';
 export { generateRefreshToken, hashRefreshToken } from './refresh-token.js';
 export {
   REFRESH_COOKIE_NAME,

@@ -1,9 +1,11 @@
 import { ConfigError } from '../common/config/config.js';
 import { redactString } from '../common/logging/redact.js';
 import { DatabaseStartupError } from '../db/index.js';
+import { loadAuthConfig } from '../modules/auth/index.js';
 import { openSetupContext, SetupRefusedError, type Env, type SetupContext } from './context.js';
 import { askAndCreateOwner } from './create-owner.js';
 import { createPrompter, type Prompter } from './prompter.js';
+import { askAndRecoverOwner } from './recover-owner.js';
 import { assertSeedAllowed, confirmSeedTarget, seedDemo } from './seed.js';
 
 export interface CommandIo {
@@ -80,6 +82,25 @@ export function createOwnerCommand(
     await withContext(env, (context) =>
       withPrompter(io, (prompter) => askAndCreateOwner(context, prompter, say)),
     );
+  });
+}
+
+export function recoverOwnerCommand(
+  args: readonly string[],
+  env: Env,
+  io: CommandIo,
+): Promise<number> {
+  return run('recover-owner', io, async () => {
+    refuseArguments(args);
+    requireTerminal(io);
+    const say = (line: string) => io.output.write(`${line}\n`);
+    await withContext(env, async (context) => {
+      // The key of the API: with another one the sign-in lock would not be found, and stay.
+      const identifierKey = loadAuthConfig(env).identifierKey;
+      await withPrompter(io, (prompter) =>
+        askAndRecoverOwner(context, identifierKey, prompter, say),
+      );
+    });
   });
 }
 

@@ -4,11 +4,17 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { PERMISSION_KEYS } from '@club/contracts';
 import { isOrganizationLevel } from '@club/domain';
-import { createOwnerCommand, seedCommand, type CommandIo } from './commands.js';
+import {
+  createOwnerCommand,
+  recoverOwnerCommand,
+  seedCommand,
+  type CommandIo,
+} from './commands.js';
 import { SetupRefusedError } from './context.js';
 import { fieldProblem, passwordProblem } from './first-owner.js';
 import { PERMISSION_SET_PRESETS } from './presets.js';
 import { createPrompter } from './prompter.js';
+import { RECOVERY_REASON, recoveryReason } from './recover-owner.js';
 import { assertSeedAllowed, databaseTarget } from './seed.js';
 
 function io(tty: boolean) {
@@ -88,6 +94,47 @@ describe('create-owner refuses unsafe ways to be run', () => {
     const t = io(true);
     expect(await createOwnerCommand([], {}, t.io)).toBe(1);
     expect(t.errors()).toContain('DATABASE_URL: is required');
+  });
+});
+
+describe('recover-owner refuses unsafe ways to be run', () => {
+  it('takes no argument, and does not repeat it', async () => {
+    const t = io(true);
+    expect(await recoverOwnerCommand(['--password=hunter2hunter2'], {}, t.io)).toBe(1);
+    expect(t.errors()).toContain('takes no arguments');
+    expect(t.errors()).not.toContain('hunter2');
+  });
+
+  it.each([
+    ['input', false, true],
+    ['output', true, false],
+  ])('refuses when the %s is redirected, before the database', async (_name, inTty, outTty) => {
+    const t = io(true);
+    Object.assign(t.input, { isTTY: inTty });
+    Object.assign(t.io.output, { isTTY: outTty });
+    expect(await recoverOwnerCommand([], {}, t.io)).toBe(1);
+    expect(t.errors()).toContain('interactive terminal');
+    expect(t.errors()).not.toContain('DATABASE_URL');
+  });
+
+  it('names a missing setting without a stack or a value', async () => {
+    const t = io(true);
+    expect(await recoverOwnerCommand([], {}, t.io)).toBe(1);
+    expect(t.errors()).toContain('DATABASE_URL: is required');
+  });
+});
+
+describe('the audit reason of a recovery', () => {
+  it('names the OS user and host, plain and short', () => {
+    expect(recoveryReason('Ana Cruz', 'CLUB-PC')).toBe(
+      `${RECOVERY_REASON} (OS user Ana Cruz, host CLUB-PC; a hint only)`,
+    );
+    expect(recoveryReason('a\nb=c', 'x')).toContain('OS user a?b?c,');
+    expect(recoveryReason('u'.repeat(600), 'h'.repeat(600)).length).toBeLessThan(500);
+  });
+
+  it('drops them when the audit log would refuse the text', () => {
+    expect(recoveryReason('owner', 'a1'.repeat(20))).toBe(RECOVERY_REASON);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   type SessionApp,
 } from '../../db/session-repository.js';
 import { generateRefreshToken, hashRefreshToken, isRefreshTokenShape } from './refresh-token.js';
+import { endIdleSessionsIn } from './end-idle-sessions.js';
 import { decideRetiredToken } from './refresh-policy.js';
 import { decodeSessionCursor, encodeSessionCursor } from './session-cursor.js';
 import {
@@ -417,15 +418,7 @@ export class SessionService {
     tx: Transaction,
     scope: { readonly sessionId?: string; readonly operatorId?: string } = {},
   ): Promise<void> {
-    for (const id of await sessionRepository.endIdle(tx, scope)) {
-      await this.audit.record(tx, {
-        action: 'operator_session.revoked',
-        entity: { type: 'operator_session', id },
-        actor: { type: 'system' },
-        app: 'server',
-        reason: 'idle_timeout',
-      });
-    }
+    await endIdleSessionsIn(tx, this.audit, scope);
   }
 
   /**
