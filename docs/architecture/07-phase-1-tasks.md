@@ -433,14 +433,21 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Depends on: P1-15, P1-17 |
 - [ ] The server says which operators the caller may manage and which permission sets they may grant, so the web app can hide the rest (contract first)
 - [ ] Display names refuse zero-width and other invisible characters (contract, server and `ui-shared` together)
 - [ ] The server says when a temporary password has expired, instead of the web app judging it by the device clock
-- [ ] Outside sign-in, a 429 is not worded as too many failed attempts (web-builder)
+- [x] Outside sign-in, a 429 is not worded as too many failed attempts (web-builder)
 - [ ] The API says who uses a permission set, so the web app does not load every operator to find out (contract first)
 - [ ] One permission set can be read by its id, and editing and deleting one accept an idempotency key (contract first)
-- [ ] Code shared by the operator and permission set screens moves out of the operators folder (web-builder)
+- [x] Code shared by the operator and permission set screens moves out of the operators folder (web-builder)
 - [ ] A database query that never answers cannot use up the server's connections (client-side query timeout or TCP keepalive on the pool; the gateway's held reads stay below the pool size)
 - [ ] After an unlock, a login attack that resumes raises a new throttle audit entry and warning, not one only after the window passes
 - [ ] `POST /operators` and `reset-password` declare the 429 `rate_limited` answer they give when the password hashing queue is full (contract)
-- [ ] The web app drops its own copy of the operator error messages that now have shared strings (web-builder)
+- [x] The web app drops its own copy of the operator error messages that now have shared strings (web-builder)
+
+Follow-ups from the web items (2026-12-27):
+
+- When "Reload" after a conflict is rate-limited, the web app says it cannot reach the server; say that it is rate-limited (web-builder)
+- Failed page loads show the rate-limit message without the wait time (web-builder)
+- `useTracked` is shared with the organization screens but still lives in `permissionSets/data.ts` (web-builder)
+- A native speaker checks the Filipino rate-limit wait messages
 
 #### P1-38 Web idle sign-out
 Owner: lead-architect, backend-builder, web-builder | Rules: none | High-risk: yes | Depends on: P1-25 | Status: approved
