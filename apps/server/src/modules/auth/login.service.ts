@@ -54,6 +54,8 @@ type Cause = 'wrong_password' | 'disabled' | 'temporary_password_expired' | 'mob
 interface PendingAudit {
   readonly entry: AuditEntry;
   readonly capped: boolean;
+  /** The username band trip: written and warned about once per window and unlock. */
+  readonly bandTrip?: { readonly unlock: string | undefined };
 }
 interface FailureAudits {
   readonly operatorId: string;
@@ -162,7 +164,7 @@ export class LoginService {
         // transaction of their own: a failed audit record poisons its transaction (P1-11), and
         // that must never undo a strike.
         await authRepository.recordAttempt(tx, { identifierHash: idHash, ip, succeeded: false });
-        const audits = await this.auditFailure(tx, input, operator, failure, stats);
+        const audits = await this.auditFailure(tx, input, idHash, operator, failure, stats);
         return { kind: 'failed', cause: failure, ...(audits === undefined ? {} : { audits }) };
       },
     );
@@ -193,6 +195,7 @@ export class LoginService {
   private async auditFailure(
     tx: Transaction,
     input: LoginInput,
+    idHash: string,
     operator: OperatorRow | undefined,
     cause: Cause,
     stats: { pairFailures: number; userFailures: number },
@@ -200,25 +203,22 @@ export class LoginService {
     const count = stats.pairFailures + 1;
     const t = this.config.throttle;
     // The band trips when this failure reaches the limit. For a known operator the trip is recorded
-    // once per window (looked up, so a concurrent failure or a skipped count cannot repeat it); for an
-    // unknown name only the crossing itself is logged.
-    let bandTripped = false;
+    // once per window, and again after an unlock. It is looked up here, so that a skipped count
+    // cannot repeat it, and again under the lock of `writeFailureAudits`, where parallel failures
+    // are told apart. For an unknown name only the crossing itself is logged.
+    let bandTrip: PendingAudit['bandTrip'];
     if (stats.userFailures + 1 >= t.userMaxFailures) {
-      bandTripped =
-        operator === undefined
-          ? stats.userFailures + 1 === t.userMaxFailures
-          : (await authRepository.countAuditRows(
-              tx,
-              'operator.login_throttle_user_band_tripped',
-              operator.id,
-              t.userWindowSeconds,
-            )) === 0;
-      if (bandTripped) {
-        // The alert hook for a distributed attack on one name (ADR 0017, H2).
-        this.logger.warn(
-          { event: 'login_throttle_user_band_tripped', operatorId: operator?.id ?? null },
-          'per-username login band tripped',
+      if (operator === undefined) {
+        if (stats.userFailures + 1 === t.userMaxFailures) this.warnBandTripped(null);
+      } else {
+        const unlock = await authRepository.lastUnlock(tx, idHash, t.userWindowSeconds);
+        const recorded = await authRepository.bandTripRecorded(
+          tx,
+          operator.id,
+          t.userWindowSeconds,
+          unlock,
         );
+        if (!recorded) bandTrip = { unlock };
       }
     }
     if (operator === undefined) return undefined;
@@ -260,16 +260,26 @@ export class LoginService {
         capped: false,
       });
     }
-    if (bandTripped) {
+    if (bandTrip !== undefined) {
       entries.push({
         entry: this.failureEntry(operator, 'operator.login_throttle_user_band_tripped', input.app, {
           attemptCount: { new: stats.userFailures + 1 },
           app: { new: input.app },
+          ...(bandTrip.unlock === undefined ? {} : { afterUnlockAt: { new: bandTrip.unlock } }),
         }),
         capped: false,
+        bandTrip,
       });
     }
     return entries.length === 0 ? undefined : { operatorId: operator.id, entries };
+  }
+
+  /** The alert hook for a distributed attack on one name (ADR 0017, H2). */
+  private warnBandTripped(operatorId: string | null): void {
+    this.logger.warn(
+      { event: 'login_throttle_user_band_tripped', operatorId },
+      'per-username login band tripped',
+    );
   }
 
   private failureEntry(
@@ -296,10 +306,29 @@ export class LoginService {
    * for parallel failures from different addresses.
    */
   private async writeFailureAudits(audits: FailureAudits): Promise<void> {
+    // The warning must come even when the audit cannot be written, and only once.
+    let bandTripOpen = audits.entries.some((pending) => pending.bandTrip !== undefined);
+    const warn = () => {
+      if (bandTripOpen) this.warnBandTripped(audits.operatorId);
+      bandTripOpen = false;
+    };
     try {
       await this.database.withTransaction({ isolation: 'read committed' }, async (tx) => {
         await authRepository.lockKey(tx, `login-audit:${audits.operatorId}`);
-        for (const { entry, capped } of audits.entries) {
+        for (const { entry, capped, bandTrip } of audits.entries) {
+          if (bandTrip !== undefined) {
+            const recorded = await authRepository.bandTripRecorded(
+              tx,
+              audits.operatorId,
+              this.config.throttle.userWindowSeconds,
+              bandTrip.unlock,
+            );
+            if (recorded) {
+              bandTripOpen = false;
+              continue;
+            }
+            warn();
+          }
           if (capped) {
             const audited = await authRepository.countAuditRows(
               tx,
@@ -313,6 +342,7 @@ export class LoginService {
         }
       });
     } catch {
+      warn();
       this.logger.error({ event: 'audit_failed' }, 'a failed login could not be audited');
     }
   }

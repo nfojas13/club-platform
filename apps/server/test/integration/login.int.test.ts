@@ -1173,6 +1173,35 @@ describe('floods (H3, M1)', () => {
     ).toHaveLength(1);
     await stop(small);
   });
+
+  it('signals an attack that resumes after an unlock again, once', async () => {
+    const small = await startApp({ AUTH_LOGIN_USER_MAX_FAILURES: '3' });
+    const who = await seedOperator(nextName('resumed'));
+    const attack = async () => {
+      for (let i = 0; i < 5; i++) {
+        await via(small, who.username, 'wrong password!', freshIp()).catch(() => undefined);
+      }
+    };
+    const trips = () =>
+      auditCount(`action = 'operator.login_throttle_user_band_tripped' AND entity_id = $1`, [
+        who.id,
+      ]);
+    const warnings = () =>
+      small.capture.lines.filter((l) => l.event === 'login_throttle_user_band_tripped').length;
+    await attack();
+    expect([await trips(), warnings()]).toEqual([1, 1]);
+    await small.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+      small.unlocks.unlockLoginIn(tx, {
+        actorOperatorId: ownerId,
+        targetOperatorId: who.id,
+        reason: 'x',
+        app: 'manager_web',
+      }),
+    );
+    await attack();
+    expect([await trips(), warnings()]).toEqual([2, 2]);
+    await stop(small);
+  });
 });
 
 describe('failure counting survives a failing audit (M4)', () => {

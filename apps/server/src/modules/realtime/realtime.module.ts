@@ -23,8 +23,11 @@ import { AccessTokenService, AUTH_CLOCK, type AuthClock } from '../auth/index.js
 import { normalizeOrigin } from '../sessions/index.js';
 import { clientAddressOf } from './client-address.js';
 import { ManagerGateway, type SocketLimits } from './gateway.js';
+import { gatewayReadWaits } from './read-waits.js';
 
 const OPTIONS = Symbol('REALTIME_OPTIONS');
+/** Connections of the pool that the gateway's reads always leave free for everything else. */
+const POOL_RESERVE = 3;
 
 /** Puts the manager socket on the API's HTTP server, and closes it before the server stops. */
 @Injectable()
@@ -43,6 +46,10 @@ export class RealtimeLifecycle implements OnApplicationBootstrap, OnModuleDestro
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    // A read that the gateway gave up on still holds its connection until the query ends.
+    const { poolMax, connectionTimeoutMs } = this.config.database;
+    const held = this.database.connectionShare(Math.max(1, poolMax - POOL_RESERVE));
+    const wait = gatewayReadWaits(connectionTimeoutMs);
     const gateway = new ManagerGateway({
       allowedOrigins: this.options.allowedOrigins,
       ...(this.options.limits === undefined ? {} : { limits: this.options.limits }),
@@ -52,10 +59,10 @@ export class RealtimeLifecycle implements OnApplicationBootstrap, OnModuleDestro
       ),
       verifyToken: (token, now) => this.tokens.verify(token, now),
       clock: this.clock,
-      loadFor: (principal) => this.permissions.loadFor(principal),
-      existingBranches: (ids) => existingBranches(this.database, ids),
+      loadFor: (principal) => held(wait.access, () => this.permissions.loadFor(principal)),
+      existingBranches: (ids) => held(wait.access, () => existingBranches(this.database, ids)),
       revocationReason: (sessionId, operatorId) =>
-        sessionRevocationReason(this.database, sessionId, operatorId),
+        held(wait.reason, () => sessionRevocationReason(this.database, sessionId, operatorId)),
       ping: () => this.database.ping(),
       createListener: (handlers) =>
         new RealtimeListener(() => listenClient(this.config), handlers, this.logger),

@@ -17,6 +17,7 @@ import {
   idempotencyScope,
   type JsonValue,
   type Transaction,
+  type UserTextField,
 } from '../../db/index.js';
 import {
   operatorAdminRepository as repo,
@@ -279,11 +280,32 @@ export class OperatorsService implements OnModuleInit {
   // ------------------------------------------------------------------ idempotent changes
 
   /**
+   * A create, once per (caller, key). The operator as it was created is stored, so a replay gets
+   * the first response, whatever has happened to the operator since. The temporary password is in
+   * the request, never in the response or in anything stored, and the digest of the request is an
+   * HMAC.
+   */
+  async idempotentCreate(
+    caller: CallerRef,
+    call: IdempotentCall,
+    operation: (tx: Transaction) => Promise<string>,
+  ): Promise<OperatorView> {
+    const outcome = await this.once(
+      caller,
+      call,
+      async (tx) => ({ ...(await this.viewOf(tx, await operation(tx))) }) as unknown as JsonValue,
+      ['username', 'displayName'],
+    );
+    return outcome.body as unknown as OperatorView;
+  }
+
+  /**
    * Runs `operation` once per (caller, key): the key, the route and the digest of the request are
    * kept (with the idempotency lock taken first). The stored response is `{ operatorId }` and the
-   * status only: the temporary password is in the request, never in anything stored, and the digest
-   * is an HMAC. The answer to the client, on the first call and on a replay alike, is the operator
-   * as it is now, so a replay never hands out a stale `version`.
+   * status only: a temporary password is in the request, never in anything stored. The answer to
+   * the client, on the first call and on a replay alike, is the operator as it is now, so a replay
+   * never hands out a stale `version`. For changes to an existing operator; a create uses
+   * `idempotentCreate`.
    */
   async idempotent(
     caller: CallerRef,
@@ -301,6 +323,7 @@ export class OperatorsService implements OnModuleInit {
     caller: CallerRef,
     call: IdempotentCall,
     operation: (tx: Transaction) => Promise<JsonValue | undefined>,
+    userText: readonly UserTextField[] = [],
   ) {
     const scope = idempotencyScope({
       actor: { type: 'operator', id: caller.operatorId },
@@ -313,6 +336,7 @@ export class OperatorsService implements OnModuleInit {
       return await this.idempotency.run({ scope, key: call.key, requestHash }, async (tx) => ({
         status: call.status,
         body: await operation(tx),
+        userText,
       }));
     } catch (err) {
       throw translateError(err);

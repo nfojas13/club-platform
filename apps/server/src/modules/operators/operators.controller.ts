@@ -87,7 +87,7 @@ export class OperatorsController {
     const key = parseIdempotencyKey(idempotencyKey);
     const ref = callerOf(caller);
     const passwordHash = await this.service.hashTemporaryPassword(body.temporaryPassword);
-    return this.service.idempotent(
+    return this.service.idempotentCreate(
       ref,
       { key, method: 'POST', routeTemplate: BASE, body, status: 201 },
       (tx) => this.service.createIn(tx, ref, { ...body, passwordHash }),

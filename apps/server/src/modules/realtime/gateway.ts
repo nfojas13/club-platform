@@ -42,10 +42,10 @@ const READ_CONCURRENCY = 5;
  * A read that is slow gives up its place among the `READ_CONCURRENCY`, so that hung reads do not
  * hold the others back; this bounds how many are then waited for at once. It does not bound the
  * queries: a read given up after `loadMs` is not cancelled, keeps its pool connection and is no
- * longer counted.
+ * longer counted. The connections are bounded where the reads are wired (`realtime.module.ts`).
  */
 const MAX_READS_OUTSTANDING = 25;
-const REASON_TIMEOUT_MS = 500;
+export const REASON_TIMEOUT_MS = 500;
 /** How long a peer has to answer a close before the connection is destroyed. */
 const CLOSE_TIMEOUT_MS = 1_000;
 

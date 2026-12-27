@@ -1,7 +1,8 @@
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { captureLogger, FAKE_SECRET } from '../../test/helpers.js';
-import { Database, type PoolLike } from './database.js';
+import { ConnectionShareBusyError } from './connection-share.js';
+import { Database, queryableOf, type PoolLike } from './database.js';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { DatabaseQueryError, TransactionAbortedError, TransactionConflictError } from './errors.js';
 
@@ -364,5 +365,138 @@ describe('withTransaction and Drizzle errors', () => {
     });
     expect(result).toBe('ok');
     expect(runs).toBe(2);
+  });
+});
+
+describe('a share of the pool', () => {
+  const tx = { isolation: 'read committed' } as const;
+
+  it('holds no more connections than its size, fails a waiter in time and frees on the end', async () => {
+    const { pool, clients } = fakePool();
+    const { db } = database(pool);
+    const held = db.connectionShare(1);
+    let end = () => {};
+    const first = held(20, () =>
+      db.withTransaction(tx, () => new Promise<void>((resolve) => (end = resolve))),
+    );
+    await vi.waitFor(() => expect(clients).toHaveLength(1));
+    await expect(held(20, () => db.withTransaction(tx, () => Promise.resolve()))).rejects.toThrow(
+      ConnectionShareBusyError,
+    );
+    // Work outside the share is not held back.
+    await db.withTransaction(tx, () => Promise.resolve());
+    expect(clients).toHaveLength(2);
+    const waiter = held(5_000, () => db.withTransaction(tx, () => Promise.resolve('served')));
+    end();
+    await first;
+    expect(await waiter).toBe('served');
+    expect(await held(20, () => db.withTransaction(tx, () => Promise.resolve('free')))).toBe(
+      'free',
+    );
+  });
+
+  it('frees its place when the transaction fails', async () => {
+    const { pool } = fakePool();
+    const { db } = database(pool);
+    const held = db.connectionShare(1);
+    const failing = () => Promise.reject(new Error('no'));
+    await expect(held(20, () => db.withTransaction(tx, failing))).rejects.toThrow('no');
+    await held(20, () => db.withTransaction(tx, () => Promise.resolve()));
+  });
+
+  it('gives each waiter its own time', async () => {
+    vi.useFakeTimers();
+    try {
+      const { pool } = fakePool();
+      const { db } = database(pool);
+      const held = db.connectionShare(1);
+      void held(10_000, () => db.withTransaction(tx, () => new Promise(() => undefined)));
+      const failed: number[] = [];
+      for (const waitMs of [500, 2_500]) {
+        held(waitMs, () => db.withTransaction(tx, () => Promise.resolve())).catch(() =>
+          failed.push(waitMs),
+        );
+      }
+      await vi.advanceTimersByTimeAsync(500);
+      expect(failed).toEqual([500]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(failed).toEqual([500, 2_500]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a statement that is never answered', () => {
+  const unanswered = () => {
+    throw new Error('Query read timeout');
+  };
+  const run = (
+    script: (text: string) => unknown,
+    work: (tx: Parameters<Parameters<Database['withTransaction']>[1]>[0]) => Promise<unknown>,
+  ) => {
+    const fake = fakePool(script);
+    const made = database(fake.pool);
+    return {
+      ...fake,
+      ...made,
+      done: made.db.withTransaction({ isolation: 'read committed' }, work),
+    };
+  };
+  const select = (tx: { db: { execute: (query: string) => PromiseLike<unknown> } }) =>
+    Promise.resolve(tx.db.execute('SELECT 1'));
+
+  it('closes the connection without a ROLLBACK behind it, and does not retry', async () => {
+    const t = run(
+      (text) => (JSON.stringify(text).includes('SELECT 1') ? unanswered() : undefined),
+      select,
+    );
+    await expect(t.done).rejects.toBeInstanceOf(DatabaseQueryError);
+    expect(t.statements).toHaveLength(2);
+    expect(t.clients).toHaveLength(1);
+    expect(t.clients[0]?.release).toHaveBeenCalledWith(expect.any(Error));
+    expect(t.capture.text).toContain('database_query_unanswered');
+  });
+
+  it('is never committed, even when the work catches the error', async () => {
+    const t = run(
+      (text) => (JSON.stringify(text).includes('SELECT 1') ? unanswered() : undefined),
+      (tx) => select(tx).catch(() => 'carried on'),
+    );
+    await expect(t.done).rejects.toThrow('Query read timeout');
+    expect(t.statements).not.toContain('COMMIT');
+    expect(t.clients[0]?.release).toHaveBeenCalledWith(expect.any(Error));
+  });
+
+  it('refuses further statements on that connection without sending them', async () => {
+    let second: unknown;
+    const t = run(
+      (text) => (JSON.stringify(text).includes('SELECT 1') ? unanswered() : undefined),
+      async (tx) => {
+        await select(tx).catch(() => undefined);
+        second = await select(tx).catch((err: unknown) => err);
+      },
+    );
+    await expect(t.done).rejects.toThrow('Query read timeout');
+    expect(second).toBeInstanceOf(Error);
+    expect(t.statements).toHaveLength(2);
+  });
+
+  it('is logged for a plain query on the pool too', async () => {
+    const { pool } = fakePool();
+    const { db, capture } = database(pool);
+    pool.query.mockImplementationOnce(() => Promise.reject(new Error('Query read timeout')));
+    await expect(queryableOf(db).query('SELECT 1')).rejects.toThrow('Query read timeout');
+    expect(capture.text).toContain('database_query_unanswered');
+  });
+
+  it('closes the connection when the COMMIT is the one not answered', async () => {
+    const t = run(
+      (text) => (text === 'COMMIT' ? unanswered() : undefined),
+      () => Promise.resolve(),
+    );
+    await expect(t.done).rejects.toThrow('Query read timeout');
+    expect(t.statements.at(-1)).toBe('COMMIT');
+    expect(t.clients[0]?.release).toHaveBeenCalledWith(expect.any(Error));
   });
 });

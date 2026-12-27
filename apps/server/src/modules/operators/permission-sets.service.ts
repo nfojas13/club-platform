@@ -114,8 +114,8 @@ export class PermissionSetsService implements OnModuleInit {
   }
 
   /**
-   * Once per (caller, key). The stored response is the id only; the answer, on the first call and
-   * on a replay alike, is the set as it is now (404 when it was deleted since).
+   * Once per (caller, key). The set as it was created is stored, so a replay gets the first
+   * response, also when the set has been changed or deleted since.
    */
   async create(
     caller: CallerRef,
@@ -128,19 +128,16 @@ export class PermissionSetsService implements OnModuleInit {
       routeTemplate: '/api/v1/permission-sets',
     });
     const requestHash = this.requestHasher.hash({ scope, body });
-    let id: string;
     try {
       const outcome = await this.idempotency.run({ scope, key, requestHash }, async (tx) => ({
         status: 201,
-        body: { permissionSetId: await this.createIn(tx, caller, body) },
+        body: { ...(await this.viewOf(tx, await this.createIn(tx, caller, body))) },
+        userText: ['name'],
       }));
-      id = (outcome.body as { permissionSetId: string }).permissionSetId;
+      return outcome.body as unknown as PermissionSetView;
     } catch (err) {
       throw translateSetError(err);
     }
-    return this.database.withTransaction({ isolation: 'read committed', readOnly: true }, (tx) =>
-      this.viewOf(tx, id),
-    );
   }
 
   private async createIn(
