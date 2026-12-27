@@ -17,7 +17,6 @@ export const organization: typeof english = {
   archiveConfirm:
     'I-archive ang {{name}}? Mananatili ang access na ibinigay para sa branch na ito pero wala na itong pahihintulutan. Maaaring ma-sign out sa mobile app ang mga operator. Hindi na ito mababawi mula sa app.',
   reasonHint: 'Itinatala sa audit log.',
-  alreadyArchived: 'Naka-archive na ang branch na ito.',
   branchGone: 'Hindi available ang branch na ito.',
   saveName: 'I-save ang pangalan',
   saveChanges: 'I-save ang mga pagbabago',

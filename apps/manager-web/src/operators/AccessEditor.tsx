@@ -19,9 +19,9 @@ import {
   useCommand,
   usePermissionSets,
   useSession,
-} from './data';
+} from '../shared/data';
 import type { RecordProps } from './OperatorDetail';
-import { StaleNotice, useProblemText } from './parts';
+import { StaleNotice, useProblemText } from '../shared/parts';
 
 /** The server takes at most this many. */
 const MAX_ASSIGNMENTS = 100;

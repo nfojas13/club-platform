@@ -344,7 +344,7 @@ describe('branches', () => {
     const dialog = await screen.findByRole('dialog');
     server.branches[0] = { ...server.branches[0]!, status: 'archived', version: 2 };
     await user.click(within(dialog).getByRole('button', { name: en.archive }));
-    expect(await within(dialog).findByText(en.alreadyArchived)).toBeTruthy();
+    expect(await within(dialog).findByText(errors.problem.branch_already_archived)).toBeTruthy();
   });
 
   it('lets a branch manager rename only their branch, not add or archive', async () => {
@@ -420,7 +420,7 @@ describe('conflicts, lost answers and another operator', () => {
     server.branches[0] = { ...server.branches[0]!, status: 'archived', version: 2 };
     await user.click(within(dialog).getByRole('button', { name: en.archive }));
     await within(dialog).findByText(operators.retrySafe, {}, { timeout: 5000 });
-    expect(within(dialog).queryByText(en.alreadyArchived)).toBeNull();
+    expect(within(dialog).queryByText(errors.problem.branch_already_archived)).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: en.archive }));
     expect(await screen.findByText(en.branchArchived)).toBeTruthy();
     const keys = server.sent('POST /branches/mnl/archive').map((c) => c.headers['Idempotency-Key']);

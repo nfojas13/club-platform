@@ -1,4 +1,4 @@
-// Server data and commands of the operator screens.
+// Server data and commands shared by the operator, permission set and organization screens.
 import { ApiError, NetworkError, SignedOutError } from '@club/api-client';
 import { can, type components } from '@club/ui-shared';
 import { useQuery } from '@tanstack/react-query';
@@ -128,15 +128,6 @@ export const hasCode = (error: unknown, code: string) =>
 
 export const isForbidden = (error: unknown) => error instanceof ApiError && error.status === 403;
 
-/** Codes the server sends for these routes that have no shared string. */
-const OWN_CODES = {
-  operator_already_disabled: 'operators:alreadyDisabled',
-  operator_not_disabled: 'operators:notDisabled',
-  operation_in_progress: 'operators:busy',
-  idempotency_request_in_progress: 'operators:busy',
-  branch_already_archived: 'organization:alreadyArchived',
-} as const;
-
 /** The server may have made the change although no good answer came back. */
 export const outcomeUnknown = (error: unknown) =>
   error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
@@ -150,16 +141,6 @@ export function problemText(
 ): string {
   if (outcomeUnknown(error)) {
     return t(repeatable ? 'operators:retrySafe' : 'operators:outcomeUnknown');
-  }
-  if (error instanceof ApiError) {
-    if (error.status === 429) {
-      const seconds = error.retryAfterSeconds;
-      return seconds === undefined
-        ? t('operators:tooMany')
-        : t('operators:tooManySeconds', { seconds });
-    }
-    const code = error.code as string;
-    if (Object.hasOwn(OWN_CODES, code)) return t(OWN_CODES[code as keyof typeof OWN_CODES]);
   }
   return failureText(error);
 }

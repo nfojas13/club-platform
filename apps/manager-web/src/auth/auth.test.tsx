@@ -652,7 +652,7 @@ describe('forced password change', () => {
     await view.user.keyboard('{Enter}{Enter}');
     expect(server.count('POST /auth/change-password')).toBe(1);
     act(() => release());
-    await waitFor(() => expect(alerts()).toContain(en.lockedOut));
+    await waitFor(() => expect(alerts()).toContain(enErrors.problem.rate_limited));
     expect(document.activeElement).toBe(button);
   });
 
@@ -681,7 +681,12 @@ describe('forced password change', () => {
     [
       'too many attempts',
       { ...problem(429, 'rate_limited'), headers: { 'Retry-After': '45' } },
-      'Try again in 45 s.',
+      'Too many attempts. Try again in 45 s.',
+    ],
+    [
+      'a long wait',
+      { ...problem(429, 'rate_limited'), headers: { 'Retry-After': '90' } },
+      'Too many attempts. Try again in 1 min 30 s.',
     ],
   ])('explains %s', async (_name, answer, text) => {
     const server = serverWith(forced);

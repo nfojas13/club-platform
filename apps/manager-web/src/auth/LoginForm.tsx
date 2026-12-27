@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../components/ui/button';
 import { Checkbox, FormError, TextField } from '../components/ui/form';
 import { useT } from '../i18n';
-import { failureText, fieldText } from './messages';
+import { fieldText, signInFailureText } from './messages';
 import type { AuthStore } from './store';
 
 export function LoginForm({ auth }: { auth: AuthStore }) {
@@ -56,7 +56,7 @@ export function LoginForm({ auth }: { auth: AuthStore }) {
     >
       <FormError>
         {failure
-          ? failureText(t, failure.error)
+          ? signInFailureText(t, failure.error)
           : Object.keys(errors).length > 0 && t('errors:problem.validation_failed')}
       </FormError>
       <TextField

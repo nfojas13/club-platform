@@ -65,11 +65,6 @@ export const operators: typeof english = {
     'Walang sagot mula sa server, kaya maaaring nagawa o hindi ang pagbabago. Tingnan muna ang record bago sumubok muli.',
   retrySafe:
     'Walang sagot mula sa server. Pindutin muli ang button: hindi ito magagawa nang dalawang beses.',
-  tooMany: 'Masyadong maraming request. Maghintay muna bago sumubok muli.',
-  tooManySeconds: 'Masyadong maraming request. Subukan muli pagkalipas ng {{seconds}} s.',
-  alreadyDisabled: 'Naka-disable na ang operator na ito.',
-  notDisabled: 'Hindi naka-disable ang operator na ito.',
-  busy: 'May ibang pagbabagong isinasagawa. Subukan muli maya-maya.',
   chooseBranch: 'Pumili ng branch',
   addConfirm: 'Ibigay ang access na ito kay {{name}}?',
   adding: 'Idaragdag:',

@@ -7,8 +7,8 @@ import { Button } from '../components/ui/button';
 import { Checkbox, FormError, TextField } from '../components/ui/form';
 import { useT } from '../i18n';
 import { Page } from '../pages/pages';
-import { detailKey, OPERATORS_KEY, serverFields, useCommand, useSession } from './data';
-import { useFieldText, useProblemText } from './parts';
+import { detailKey, OPERATORS_KEY, serverFields, useCommand, useSession } from '../shared/data';
+import { useFieldText, useProblemText } from '../shared/parts';
 
 const FIELDS = ['displayName', 'username', 'temporaryPassword'] as const;
 
