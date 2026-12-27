@@ -58,11 +58,6 @@ export const operators = {
   outcomeUnknown:
     'No answer from the server, so the change may or may not have been made. Check the record before you try again.',
   retrySafe: 'No answer from the server. Press the button again: it will not be done twice.',
-  tooMany: 'Too many requests. Wait a while, then try again.',
-  tooManySeconds: 'Too many requests. Try again in {{seconds}} s.',
-  alreadyDisabled: 'This operator is already disabled.',
-  notDisabled: 'This operator is not disabled.',
-  busy: 'Another change is in progress. Try again shortly.',
   chooseBranch: 'Choose a branch',
   addConfirm: 'Give this access to {{name}}?',
   adding: 'To be added:',

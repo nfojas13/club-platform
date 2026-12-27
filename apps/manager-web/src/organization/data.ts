@@ -3,8 +3,8 @@
 import { can, type components } from '@club/ui-shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { BRANCHES_KEY, listBranches, useSession } from '../operators/data';
-import type { Notice, Report } from '../operators/parts';
+import { BRANCHES_KEY, listBranches, useSession } from '../shared/data';
+import type { Notice, Report } from '../shared/parts';
 
 export type Organization = components['schemas']['Organization'];
 

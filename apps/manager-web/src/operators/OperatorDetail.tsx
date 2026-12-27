@@ -23,7 +23,7 @@ import {
   useCommand,
   useSession,
   type Operator,
-} from './data';
+} from '../shared/data';
 import {
   ActionDialog,
   NoticeRegion,
@@ -34,7 +34,7 @@ import {
   useTime,
   type Notice,
   type Report,
-} from './parts';
+} from '../shared/parts';
 
 export interface RecordProps {
   operator: Operator;
@@ -197,7 +197,11 @@ function Sections({ operator, reload, accept, report }: RecordProps) {
           blocked={
             operator.status === action.status
               ? undefined
-              : t(disabling ? 'operators:alreadyDisabled' : 'operators:notDisabled')
+              : t(
+                  disabling
+                    ? 'errors:problem.operator_already_disabled'
+                    : 'errors:problem.operator_not_disabled',
+                )
           }
           send={(reason, version, idempotencyKey) =>
             auth.client.request(

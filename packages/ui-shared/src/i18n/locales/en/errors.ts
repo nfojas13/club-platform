@@ -4,6 +4,8 @@ export const errors = {
   unknown: 'Something went wrong. Try again.',
   unknownField: 'Check this field.',
   network: 'Cannot reach the server. Check the connection and try again.',
+  rateLimitedMinutes: 'Too many attempts. Try again in {{minutes}} min {{seconds}} s.',
+  rateLimitedSeconds: 'Too many attempts. Try again in {{seconds}} s.',
   problem: {
     validation_failed: 'Check the highlighted fields.',
     unauthenticated: 'Sign in to continue.',

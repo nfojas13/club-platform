@@ -31,7 +31,7 @@ import {
   useSession,
   type Operator,
   type PermissionSet,
-} from '../operators/data';
+} from '../shared/data';
 import {
   ActionDialog,
   NoticeRegion,
@@ -41,7 +41,7 @@ import {
   useProblemText,
   type Notice,
   type Report,
-} from '../operators/parts';
+} from '../shared/parts';
 import { Page } from '../pages/pages';
 import {
   useAllOperators,

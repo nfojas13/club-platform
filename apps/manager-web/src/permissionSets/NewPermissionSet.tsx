@@ -19,8 +19,8 @@ import {
   usePermissionSets,
   useSession,
   type PermissionSet,
-} from '../operators/data';
-import { useFieldText, useProblemText } from '../operators/parts';
+} from '../shared/data';
+import { useFieldText, useProblemText } from '../shared/parts';
 import { Page } from '../pages/pages';
 import { useCatalogue, useMayManage, useTracked, type PermissionDefinition } from './data';
 import { KeyList, PermissionChecklist } from './parts';

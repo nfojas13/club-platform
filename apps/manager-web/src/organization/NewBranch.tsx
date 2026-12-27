@@ -13,8 +13,8 @@ import {
   useSession,
   type Branch,
   BRANCHES_KEY,
-} from '../operators/data';
-import { useFieldText, useProblemText } from '../operators/parts';
+} from '../shared/data';
+import { useFieldText, useProblemText } from '../shared/parts';
 import { Page } from '../pages/pages';
 import { useTracked } from '../permissionSets/data';
 import { useMayManageBranches } from './data';

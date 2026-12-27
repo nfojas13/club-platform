@@ -15,7 +15,6 @@ export const organization = {
   archiveConfirm:
     'Archive {{name}}? Access given for this branch is kept but no longer allows anything. Operators may be signed out of the mobile app. This cannot be undone from the app.',
   reasonHint: 'Saved in the audit log.',
-  alreadyArchived: 'This branch is already archived.',
   branchGone: 'This branch is not available.',
   saveName: 'Save name',
   saveChanges: 'Save changes',

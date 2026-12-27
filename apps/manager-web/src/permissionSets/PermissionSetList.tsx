@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { EmptyState, ErrorState, LoadingState } from '../components/states';
 import { useT } from '../i18n';
-import { usePermissionSets } from '../operators/data';
+import { usePermissionSets } from '../shared/data';
 import { Page } from '../pages/pages';
 import { useAllOperators, useMayManage } from './data';
 

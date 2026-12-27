@@ -15,7 +15,7 @@ import {
   useSession,
   type Branch,
   BRANCHES_KEY,
-} from '../operators/data';
+} from '../shared/data';
 import {
   ActionDialog,
   NoticeRegion,
@@ -23,7 +23,7 @@ import {
   useFieldText,
   useProblemText,
   type Report,
-} from '../operators/parts';
+} from '../shared/parts';
 import { Page } from '../pages/pages';
 import { useTracked } from '../permissionSets/data';
 import { useBranchList, useMayManageBranches, useNotice } from './data';
@@ -154,7 +154,9 @@ function Archive({
           : answer.data?.find((other) => other.id === branch.id)?.version;
       }}
       blocked={
-        branch.status === 'archived' && !unanswered ? t('organization:alreadyArchived') : undefined
+        branch.status === 'archived' && !unanswered
+          ? t('errors:problem.branch_already_archived')
+          : undefined
       }
       send={async (reason, version, idempotencyKey) => {
         try {

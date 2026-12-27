@@ -1,4 +1,4 @@
-// Server data of the permission set screens. Commands and error texts are those of the operators.
+// Server data of the permission set screens. Commands and error texts are in ../shared.
 import { can, areaMessageKey, permissionMessageKey, type components } from '@club/ui-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '../i18n';
@@ -9,7 +9,7 @@ import {
   SETS_KEY,
   useSession,
   type Operator,
-} from '../operators/data';
+} from '../shared/data';
 
 export type PermissionDefinition = components['schemas']['PermissionDefinition'];
 

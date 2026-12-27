@@ -13,14 +13,14 @@ import { FormError, TextField } from '../components/ui/form';
 import { Modal } from '../components/ui/modal';
 import { SelectField } from '../components/ui/select-field';
 import { useT } from '../i18n';
-import { hasCode, isForbidden, serverFields, useCommand, useSession } from '../operators/data';
+import { hasCode, isForbidden, serverFields, useCommand, useSession } from '../shared/data';
 import {
   NoticeRegion,
   StaleNotice,
   useFieldText,
   useProblemText,
   type Report,
-} from '../operators/parts';
+} from '../shared/parts';
 import { Page } from '../pages/pages';
 import { useTracked } from '../permissionSets/data';
 import { ORGANIZATION_KEY, useNotice, useOrganization, type Organization } from './data';

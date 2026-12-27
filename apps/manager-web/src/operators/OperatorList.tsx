@@ -7,7 +7,7 @@ import { TextField } from '../components/ui/form';
 import { SelectField } from '../components/ui/select-field';
 import { useT } from '../i18n';
 import { Page } from '../pages/pages';
-import { OPERATORS_KEY, useSession, type Operator } from './data';
+import { OPERATORS_KEY, useSession, type Operator } from '../shared/data';
 
 export function OperatorList() {
   const { t } = useT();
