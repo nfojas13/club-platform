@@ -133,3 +133,18 @@ describe('loadConfig', () => {
     });
   });
 });
+
+describe('admin credentials in production', () => {
+  it.each([
+    'POSTGRES_SUPERUSER',
+    'POSTGRES_SUPERUSER_PASSWORD',
+    'MIGRATION_DATABASE_URL',
+    'MIGRATOR_DB_PASSWORD',
+  ])('refuses to start with %s, and never prints its value', (name) => {
+    const error = failureOf({ ...validEnv, NODE_ENV: 'production', [name]: FAKE_SECRET });
+    expect(error.problems).toContain(
+      `${name}: must not be set for the API or the worker in production`,
+    );
+    expect(error.message).not.toContain(FAKE_SECRET);
+  });
+});

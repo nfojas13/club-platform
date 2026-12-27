@@ -65,14 +65,25 @@ function serviceWorker() {
       return target[name];
     },
   });
+  const onMessage: ((event: { data: unknown }) => void)[] = [];
+  let skipped = 0;
   const sandbox: Record<string, unknown> = {
     define: (_dependencies: string[], factory: (w: unknown) => void) => factory(workbox),
-    addEventListener: () => {},
-    skipWaiting: () => {},
+    addEventListener: (type: string, listener: (event: { data: unknown }) => void) => {
+      if (type === 'message') onMessage.push(listener);
+    },
+    skipWaiting: () => (skipped += 1),
   };
   sandbox.self = sandbox;
   runInContext(read('sw.js'), createContext(sandbox));
-  return { precached, routes, used: [...used].sort(), NavigationRoute };
+  return {
+    precached,
+    routes,
+    used: [...used].sort(),
+    NavigationRoute,
+    message: (data: unknown) => onMessage.forEach((listener) => listener({ data })),
+    skipped: () => skipped,
+  };
 }
 
 describe('service worker', () => {
@@ -90,6 +101,13 @@ describe('service worker', () => {
     expect(routes[0]).toBeInstanceOf(NavigationRoute);
     expect(precached).toContain('index.html');
     expect(precached.filter((url) => /^\/?(api|ws)\b/.test(url))).toEqual([]);
+  });
+
+  it('takes over only when the app asks it to', () => {
+    const worker = serviceWorker();
+    expect(worker.skipped()).toBe(0);
+    worker.message({ type: 'SKIP_WAITING' });
+    expect(worker.skipped()).toBe(1);
   });
 
   it('never answers a server address with the app', () => {

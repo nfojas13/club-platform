@@ -12,6 +12,7 @@ import { OperatorProvider, type OperatorState } from '../operator/context';
 import { PreferencesProvider } from '../preferences/context';
 import { preferredLanguage } from '../preferences/language';
 import { readPreference } from '../preferences/storage';
+import { UpdateNotice } from '../update/UpdateNotice';
 
 /** How often the profile is asked for while the app is on screen. */
 export const PROFILE_CHECK_MS = 60_000;
@@ -97,6 +98,8 @@ function Frame({
             <QueryClientProvider key={generation} client={queryClient ?? ownQueryClient}>
               <RouterProvider router={router} />
             </QueryClientProvider>
+            {/* Also on the sign-in screen: a tab left open is usually signed out. */}
+            <UpdateNotice />
           </AuthProvider>
         </PreferencesProvider>
       </OperatorProvider>

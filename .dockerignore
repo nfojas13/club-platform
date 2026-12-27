@@ -1,0 +1,35 @@
+# The build context of infra/production/Dockerfile. Everything is left out unless listed here.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/server
+!apps/manager-web
+!packages
+!tools/tsconfig
+!infra/production/Caddyfile
+
+# Never in an image, wherever they are.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/*.p8
+**/*.jks
+**/*.keystore
+**/*.log
+
+# Built or installed inside the image.
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+packages/*/bin
+packages/*/obj
+packages/**/bin
+packages/**/obj

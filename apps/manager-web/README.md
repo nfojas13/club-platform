@@ -52,3 +52,5 @@ demo in English and Filipino, on a desktop and on a 360 px wide phone. It is not
 - Text comes from `useT()`; strings live in `packages/ui-shared`, in English and Filipino.
 - Browser storage holds only theme, language and branch (`src/preferences/storage.ts`). Never tokens.
 - The service worker caches the built files only. Do not add `runtimeCaching`.
+- A new version is only offered (`src/update/`); the app never reloads by itself. There are no lazily
+  loaded chunks: adding some would let an old tab ask for files a newer version has removed.

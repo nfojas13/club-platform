@@ -28,4 +28,6 @@ export const shell = {
   noPermissionTitle: 'No access',
   errorTitle: 'Something went wrong',
   offlineTitle: 'No connection',
+  updateReady: 'A new version is ready. Save your work first, then reload.',
+  updateReloading: 'Reloading…',
 };

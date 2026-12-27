@@ -165,6 +165,8 @@ export const ADMIN_VARIABLES = [
   'POSTGRES_SUPERUSER',
   'POSTGRES_SUPERUSER_PASSWORD',
   'MIGRATION_DATABASE_URL',
+  // The migration password on its own, as the production env file names it (infra/production).
+  'MIGRATOR_DB_PASSWORD',
 ] as const;
 
 export class ConfigError extends Error {
