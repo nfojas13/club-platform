@@ -325,6 +325,7 @@ describe('restore and revocation', () => {
     expect(server.calls.map((call) => call.key)).toEqual([
       'POST /auth/refresh',
       'GET /auth/me',
+      'GET /auth/activity',
       'GET /branches',
     ]);
   });
@@ -509,6 +510,7 @@ describe('nothing of one operator reaches the next', () => {
       'POST /auth/refresh',
       'POST /auth/logout',
       'POST /auth/login',
+      'GET /auth/activity',
     ]);
   });
 });

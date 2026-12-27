@@ -1,6 +1,10 @@
 import type { organization as english } from '../en/organization.js';
 
 export const organization: typeof english = {
+  webIdleSignOut: 'Pag-sign out ng web kapag walang gumagamit (minuto)',
+  webIdleSignOutHint:
+    'Magsa-sign out ang Manager web app pagkalipas ng ganitong dami ng minuto na walang keyboard o pointer input. 5 hanggang 1440. Hindi apektado ang mobile app.',
+  webIdleSignOutOwnerOnly: 'Owner lang ang makapagbabago nito.',
   title: 'Organisasyon',
   currency: 'Currency',
   currencyFixed: 'Itinatakda ang currency sa pag-setup ng club at hindi na mapapalitan.',

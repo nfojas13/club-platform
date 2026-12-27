@@ -111,7 +111,7 @@ export interface paths {
         put?: never;
         /**
          * Gets a new access token on the web, using the refresh cookie.
-         * @description Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. Max-Age of the new cookie is min(idle expiry, absolute expiry). The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.
+         * @description Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. The session's expiry is min(idle expiry, absolute expiry); the new cookie is a session cookie without Max-Age. A web session past its idle sign-out limit is ended (reason idle_timeout) and answers 401 refresh_token_invalid. A refresh is never activity. The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.
          */
         post: operations["refreshOperatorSession"];
         delete?: never;
@@ -197,6 +197,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reads the idle sign-out state of the calling session.
+         * @description Reading is not activity: this changes nothing. The web app calls it to learn its limit and before it warns or signs out, because another tab may have been used meanwhile. A session that is already past its limit answers 401 unauthenticated, as on every operation.
+         */
+        get: operations["getIdleSignOut"];
+        put?: never;
+        /**
+         * Says that a person used the keyboard or pointer.
+         * @description The only request, besides signing in, that counts as activity (ADR 0021). The web app sends it after real keyboard or pointer input, at most once a minute, and never for timers, background checks or socket messages. It sets the last activity of the calling session to the database time, in one conditional update: a session already past its limit is not revived and answers 401 unauthenticated. No body and no Idempotency-Key: repeating it is harmless. Not audited, by exception: it would be a row per person per minute. A mobile session gets 200 with applies false.
+         */
+        post: operations["recordOperatorActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/change-password": {
         parameters: {
             query?: never;
@@ -226,7 +250,7 @@ export interface paths {
         };
         /**
          * Lists the active sessions of the signed-in operator.
-         * @description The id of a session is the id of its family and does not change when the refresh token rotates.
+         * @description The id of a session is the id of its family and does not change when the refresh token rotates. Web sessions past their idle sign-out limit are not listed.
          */
         get: operations["listOwnSessions"];
         put?: never;
@@ -388,7 +412,7 @@ export interface paths {
         };
         /**
          * Lists the active sessions of an operator.
-         * @description The target rule does not apply to reading.
+         * @description The target rule does not apply to reading. Web sessions past their idle sign-out limit are not listed.
          */
         get: operations["listOperatorSessions"];
         put?: never;
@@ -525,7 +549,7 @@ export interface paths {
         head?: never;
         /**
          * Changes the name, time zone or default language.
-         * @description Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively.
+         * @description Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively. Changing webIdleSignOutMinutes is for Owners only (403 owner_required). It applies to live web sessions at once, by their real last activity: sessions already past the old limit are ended first, so a higher limit revives none, and a lower one ends every session idle longer than it.
          */
         patch: operations["updateOrganization"];
         trace?: never;
@@ -761,7 +785,7 @@ export interface components {
         /** @description Sent only to the manager socket of the revoked session, which the server then closes. */
         OperatorSessionRevokedData: {
             sessionId: components["schemas"]["EntityId"];
-            /** @description signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string. */
+            /** @description signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed) or idle_timeout (web idle sign-out, ADR 0021). An open string. */
             reason: string;
         };
         /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
@@ -921,10 +945,10 @@ export interface components {
             data: components["schemas"]["BranchUpdatedData"];
         };
         /**
-         * @description Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.
+         * @description Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know. operators.idle_signout_exempt is owner-only (OWNER_ONLY_PERMISSION_KEYS, ADR 0021): the Owner set does not include it, and only an Owner may give it or take it away.
          * @enum {string}
          */
-        PermissionKey: "organization.view" | "organization.manage" | "branches.view" | "branches.manage" | "settings.manage" | "audit.view" | "mobile.use" | "operators.view" | "operators.manage" | "permission_sets.manage" | "hosts.view" | "hosts.manage" | "hosts.control" | "hosts.screenshot" | "hosts.remote_access" | "devices.manage" | "sessions.manage" | "customers.view" | "customers.manage" | "customers.merge" | "customers.privacy" | "pricing.view" | "pricing.manage" | "catalog.view" | "catalog.manage" | "inventory.view" | "inventory.manage" | "sales.create" | "sales.discount" | "sales.on_account" | "invoices.void" | "orders.manage" | "payments.view" | "payments.take" | "payments.refund" | "payments.manual_ewallet" | "payments.resolve_exceptions" | "deposits.topup" | "deposits.withdraw" | "payment_providers.manage" | "reconciliation.view" | "shifts.operate" | "shifts.view_expected_cash" | "shifts.manage" | "marketing.manage" | "loyalty.adjust" | "reservations.manage" | "gamification.view" | "gamification.manage" | "xp.adjust" | "rewards.approve" | "tournaments.view" | "tournaments.manage" | "tournaments.operate" | "tournaments.resolve_disputes" | "tournaments.override" | "apps.manage" | "licenses.manage" | "reports.view" | "reports.financial" | "reports.export" | "backups.manage" | "plugins.manage";
+        PermissionKey: "organization.view" | "organization.manage" | "branches.view" | "branches.manage" | "settings.manage" | "audit.view" | "mobile.use" | "operators.view" | "operators.manage" | "permission_sets.manage" | "operators.idle_signout_exempt" | "hosts.view" | "hosts.manage" | "hosts.control" | "hosts.screenshot" | "hosts.remote_access" | "devices.manage" | "sessions.manage" | "customers.view" | "customers.manage" | "customers.merge" | "customers.privacy" | "pricing.view" | "pricing.manage" | "catalog.view" | "catalog.manage" | "inventory.view" | "inventory.manage" | "sales.create" | "sales.discount" | "sales.on_account" | "invoices.void" | "orders.manage" | "payments.view" | "payments.take" | "payments.refund" | "payments.manual_ewallet" | "payments.resolve_exceptions" | "deposits.topup" | "deposits.withdraw" | "payment_providers.manage" | "reconciliation.view" | "shifts.operate" | "shifts.view_expected_cash" | "shifts.manage" | "marketing.manage" | "loyalty.adjust" | "reservations.manage" | "gamification.view" | "gamification.manage" | "xp.adjust" | "rewards.approve" | "tournaments.view" | "tournaments.manage" | "tournaments.operate" | "tournaments.resolve_disputes" | "tournaments.override" | "apps.manage" | "licenses.manage" | "reports.view" | "reports.financial" | "reports.export" | "backups.manage" | "plugins.manage";
         /** @description A permission key in a response. An open string; every value is a PermissionKey of the server version. */
         PermissionName: string;
         /** @description Unique without regard to case. Letters, digits, dot, underscore and hyphen. */
@@ -962,6 +986,13 @@ export interface components {
             timeZone: components["schemas"]["TimeZoneName"];
             defaultLocale: components["schemas"]["LocaleName"];
             version: components["schemas"]["EntityVersion"];
+            /**
+             * Format: int32
+             * @description Minutes without keyboard or pointer input after which the Manager web app signs out (ADR 0021). Default 30. The mobile app is not affected. Absent from an older server.
+             */
+            webIdleSignOutMinutes?: number;
+            /** @description For hiding controls only: the server checks every request again (rule 10). Absent from an older server. */
+            callerAccess?: components["schemas"]["OrganizationCallerAccess"];
         };
         /** @description Send only the fields to change. The currency cannot be changed. */
         UpdateOrganizationRequest: {
@@ -970,6 +1001,11 @@ export interface components {
             name?: string;
             timeZone?: components["schemas"]["TimeZoneName"];
             defaultLocale?: components["schemas"]["LocaleName"];
+            /**
+             * Format: int32
+             * @description Only an Owner may send this field: from anyone else it is 403 owner_required and nothing changes, even when the value is the current one. Send it only when it was edited.
+             */
+            webIdleSignOutMinutes?: number;
         };
         /** @description A club location. */
         Branch: {
@@ -1086,8 +1122,9 @@ export interface components {
             app: string;
             deviceLabel?: string;
             createdAt: components["schemas"]["UtcTimestamp"];
+            /** @description The last refresh. It is not the activity time of idle sign-out, which no response shows. */
             lastUsedAt?: components["schemas"]["UtcTimestamp"];
-            /** @description When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt). */
+            /** @description When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt). A web session can end sooner through idle sign-out; a session past that limit is not listed. */
             expiresAt: components["schemas"]["UtcTimestamp"];
             /** @description True for the session that made this request. Only in GET /auth/sessions. */
             current?: boolean;
@@ -1167,8 +1204,12 @@ export interface components {
             key: components["schemas"]["PermissionName"];
             /** @description The part of the key before the dot. */
             area: string;
+            /** @description True for a key that the Owner set does not include and that only an Owner may give or take away. Absent means false. */
+            ownerOnly?: boolean;
+            /** @description Present only with ownerOnly: true when the signed-in operator may put this key into a set (they are an Owner), although they may not hold it. For hiding controls only. */
+            callerMayGrant?: boolean;
         };
-        /** @description Every permission key the server knows, paged like any list (63 keys, default page 50). */
+        /** @description Every permission key the server knows, paged like any list (64 keys, default page 50). */
         PermissionCatalogue: {
             items: components["schemas"]["PermissionDefinition"][];
             page: components["schemas"]["PageInfo"];
@@ -1273,6 +1314,26 @@ export interface components {
         /** @description Every time zone name the server accepts, sorted by code point, not paged. */
         TimeZoneChoices: {
             timeZones: components["schemas"]["TimeZoneName"][];
+        };
+        /** @description What the signed-in operator may change beyond organization.manage. */
+        OrganizationCallerAccess: {
+            /** @description True for an Owner. */
+            changeWebIdleSignOut: boolean;
+        };
+        /** @description Where the calling session stands with idle sign-out (ADR 0021). */
+        IdleSignOut: {
+            /** @description False for an exempt account and for a mobile session: the server never ends this session for being idle. */
+            applies: boolean;
+            /**
+             * Format: int32
+             * @description The organization's limit, webIdleSignOutMinutes times 60.
+             */
+            timeoutSeconds: number;
+            /**
+             * Format: int32
+             * @description Present only when applies is true. Whole seconds, rounded down, until the server ends the session if no further activity arrives, by the database clock: last activity + timeoutSeconds + 60 seconds of allowance for the once-a-minute signal. Count down from this and never from a time of day.
+             */
+            remainingSeconds?: number;
         };
         /** @description Every event of this contract version. Narrow it by type. */
         KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"] | components["schemas"]["ConnectionAuthenticatedEvent"] | components["schemas"]["SubscriptionUpdatedEvent"] | components["schemas"]["ConnectionHeartbeatEvent"] | components["schemas"]["ConnectionErrorEvent"] | components["schemas"]["BranchUpdatedEvent"];
@@ -1381,7 +1442,7 @@ export interface components {
         Limit: number;
         /** @description Must be club-web. Browsers do not add it to a cross-site form post, and a script from another site needs CORS permission to send it. */
         CsrfHeader: "club-web";
-        /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid. */
+        /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid. */
         RefreshCookie: string;
         /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
         VersionQuery: components["schemas"]["EntityVersion"];
@@ -1511,6 +1572,8 @@ export type PermissionSetCallerAccess = components['schemas']['PermissionSetCall
 export type PermissionSetOperator = components['schemas']['PermissionSetOperator'];
 export type PermissionSetOperatorList = components['schemas']['PermissionSetOperatorList'];
 export type TimeZoneChoices = components['schemas']['TimeZoneChoices'];
+export type OrganizationCallerAccess = components['schemas']['OrganizationCallerAccess'];
+export type IdleSignOut = components['schemas']['IdleSignOut'];
 export type KnownEvent = components['schemas']['KnownEvent'];
 export type ResponseProblem = components['responses']['Problem'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
@@ -1667,7 +1730,7 @@ export interface operations {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControl"];
                     Pragma: components["headers"]["Pragma"];
-                    /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. */
+                    /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -1691,7 +1754,7 @@ export interface operations {
             };
             path?: never;
             cookie: {
-                /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid. */
+                /** @description The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid. */
                 "__Secure-club_refresh": components["parameters"]["RefreshCookie"];
             };
         };
@@ -1702,7 +1765,7 @@ export interface operations {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControl"];
                     Pragma: components["headers"]["Pragma"];
-                    /** @description The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. */
+                    /** @description The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -1855,6 +1918,57 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIdleSignOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the calling session stands. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdleSignOut"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    recordOperatorActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the calling session stands. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdleSignOut"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Problem"];
         };
     };

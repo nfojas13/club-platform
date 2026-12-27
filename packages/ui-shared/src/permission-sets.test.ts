@@ -50,3 +50,18 @@ describe('permission changes', () => {
     });
   });
 });
+
+describe('owner-only keys (ADR 0021)', () => {
+  const key = 'operators.idle_signout_exempt';
+  const held = [{ permission: key, allBranches: true }] as const;
+
+  it('go by what the server says the caller may give, not by what they hold', () => {
+    const info = { ownerOnly: true, callerMayGrant: true };
+    expect(permissionLock([], key, false, info)).toBeUndefined();
+    expect(permissionLock([], key, true, info)).toBe('single_branch_use');
+    expect(permissionLock(held, key, false, { ownerOnly: true, callerMayGrant: false })).toBe(
+      'owner_only',
+    );
+    expect(permissionLock(held, key, false, { ownerOnly: true })).toBe('owner_only');
+  });
+});

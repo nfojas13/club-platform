@@ -46,7 +46,25 @@ export function holdsForAllBranches(
   return can(grants, key as PermissionKey, 'organization');
 }
 
-export type PermissionLock = 'not_held' | 'single_branch_use';
+export type PermissionLock = 'not_held' | 'owner_only' | 'single_branch_use';
+
+/** What the catalogue (GET /permissions) says about a key that only an Owner gives (ADR 0021). */
+export interface OwnerOnlyInfo {
+  readonly ownerOnly?: boolean;
+  readonly callerMayGrant?: boolean;
+}
+
+/**
+ * Whether this operator may have this permission in a set they save. An owner-only key goes by the
+ * server's `callerMayGrant`, as an Owner gives it without holding it.
+ */
+export function mayPutInSet(
+  grants: readonly PermissionGrant[],
+  key: string,
+  info?: OwnerOnlyInfo,
+): key is PermissionKey {
+  return info?.ownerOnly ? info.callerMayGrant === true : holdsForAllBranches(grants, key);
+}
 
 /** Why the server would refuse to add this permission to a set. */
 export function permissionLock(
@@ -54,8 +72,9 @@ export function permissionLock(
   key: string,
   /** Someone has the set for one branch only. */
   singleBranchUse: boolean,
+  info?: OwnerOnlyInfo,
 ): PermissionLock | undefined {
-  if (!holdsForAllBranches(grants, key)) return 'not_held';
+  if (!mayPutInSet(grants, key, info)) return info?.ownerOnly ? 'owner_only' : 'not_held';
   if (singleBranchUse && allBranchesOnly({ permissions: [key] })) return 'single_branch_use';
   return undefined;
 }

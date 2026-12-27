@@ -12,6 +12,7 @@ export const organization = pgTable(
     timeZone: text('time_zone').notNull().default('Asia/Manila'),
     defaultLocale: text('default_locale').notNull().default('en'),
     version: integer('version').notNull().default(1),
+    webIdleSignOutMinutes: integer('web_idle_sign_out_minutes').notNull().default(30),
   },
   (t) => [
     check('organization_name_check', cleanText(t.name, 100)),
@@ -27,6 +28,10 @@ export const organization = pgTable(
       matches(t.defaultLocale, '^[a-z]{2,3}(-[A-Z]{2})?$'),
     ),
     check('organization_version_check', sql`${t.version} >= 1`),
+    check(
+      'organization_web_idle_sign_out_check',
+      sql`${t.webIdleSignOutMinutes} BETWEEN 5 AND 1440`,
+    ),
     // One row: a unique index on a constant.
     uniqueIndex('organization_single_row').on(sql`(true)`),
   ],

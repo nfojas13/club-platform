@@ -414,7 +414,7 @@ namespace Club.Contracts
         public required System.Guid SessionId { get; init; }
 
         /// <summary>
-        /// signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string.
+        /// signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed) or idle_timeout (web idle sign-out, ADR 0021). An open string.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("reason")]
         public required string Reason { get; init; }
@@ -566,7 +566,7 @@ namespace Club.Contracts
     }
 
     /// <summary>
-    /// Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.
+    /// Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know. operators.idle_signout_exempt is owner-only (OWNER_ONLY_PERMISSION_KEYS, ADR 0021): the Owner set does not include it, and only an Owner may give it or take it away.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum PermissionKey
@@ -612,217 +612,221 @@ namespace Club.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"permission_sets.manage")]
         Permission_sets_manage = 9,
 
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operators.idle_signout_exempt")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operators.idle_signout_exempt")]
+        Operators_idle_signout_exempt = 10,
+
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"hosts.view")]
-        Hosts_view = 10,
+        Hosts_view = 11,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"hosts.manage")]
-        Hosts_manage = 11,
+        Hosts_manage = 12,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.control")]
         [System.Runtime.Serialization.EnumMember(Value = @"hosts.control")]
-        Hosts_control = 12,
+        Hosts_control = 13,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.screenshot")]
         [System.Runtime.Serialization.EnumMember(Value = @"hosts.screenshot")]
-        Hosts_screenshot = 13,
+        Hosts_screenshot = 14,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"hosts.remote_access")]
         [System.Runtime.Serialization.EnumMember(Value = @"hosts.remote_access")]
-        Hosts_remote_access = 14,
+        Hosts_remote_access = 15,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"devices.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"devices.manage")]
-        Devices_manage = 15,
+        Devices_manage = 16,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sessions.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"sessions.manage")]
-        Sessions_manage = 16,
+        Sessions_manage = 17,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"customers.view")]
-        Customers_view = 17,
+        Customers_view = 18,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"customers.manage")]
-        Customers_manage = 18,
+        Customers_manage = 19,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.merge")]
         [System.Runtime.Serialization.EnumMember(Value = @"customers.merge")]
-        Customers_merge = 19,
+        Customers_merge = 20,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"customers.privacy")]
         [System.Runtime.Serialization.EnumMember(Value = @"customers.privacy")]
-        Customers_privacy = 20,
+        Customers_privacy = 21,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pricing.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"pricing.view")]
-        Pricing_view = 21,
+        Pricing_view = 22,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pricing.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"pricing.manage")]
-        Pricing_manage = 22,
+        Pricing_manage = 23,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"catalog.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"catalog.view")]
-        Catalog_view = 23,
+        Catalog_view = 24,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"catalog.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"catalog.manage")]
-        Catalog_manage = 24,
+        Catalog_manage = 25,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"inventory.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"inventory.view")]
-        Inventory_view = 25,
+        Inventory_view = 26,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"inventory.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"inventory.manage")]
-        Inventory_manage = 26,
+        Inventory_manage = 27,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sales.create")]
         [System.Runtime.Serialization.EnumMember(Value = @"sales.create")]
-        Sales_create = 27,
+        Sales_create = 28,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sales.discount")]
         [System.Runtime.Serialization.EnumMember(Value = @"sales.discount")]
-        Sales_discount = 28,
+        Sales_discount = 29,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sales.on_account")]
         [System.Runtime.Serialization.EnumMember(Value = @"sales.on_account")]
-        Sales_on_account = 29,
+        Sales_on_account = 30,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invoices.void")]
         [System.Runtime.Serialization.EnumMember(Value = @"invoices.void")]
-        Invoices_void = 30,
+        Invoices_void = 31,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"orders.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"orders.manage")]
-        Orders_manage = 31,
+        Orders_manage = 32,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"payments.view")]
-        Payments_view = 32,
+        Payments_view = 33,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.take")]
         [System.Runtime.Serialization.EnumMember(Value = @"payments.take")]
-        Payments_take = 33,
+        Payments_take = 34,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.refund")]
         [System.Runtime.Serialization.EnumMember(Value = @"payments.refund")]
-        Payments_refund = 34,
+        Payments_refund = 35,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.manual_ewallet")]
         [System.Runtime.Serialization.EnumMember(Value = @"payments.manual_ewallet")]
-        Payments_manual_ewallet = 35,
+        Payments_manual_ewallet = 36,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payments.resolve_exceptions")]
         [System.Runtime.Serialization.EnumMember(Value = @"payments.resolve_exceptions")]
-        Payments_resolve_exceptions = 36,
+        Payments_resolve_exceptions = 37,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"deposits.topup")]
         [System.Runtime.Serialization.EnumMember(Value = @"deposits.topup")]
-        Deposits_topup = 37,
+        Deposits_topup = 38,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"deposits.withdraw")]
         [System.Runtime.Serialization.EnumMember(Value = @"deposits.withdraw")]
-        Deposits_withdraw = 38,
+        Deposits_withdraw = 39,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"payment_providers.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"payment_providers.manage")]
-        Payment_providers_manage = 39,
+        Payment_providers_manage = 40,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reconciliation.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"reconciliation.view")]
-        Reconciliation_view = 40,
+        Reconciliation_view = 41,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shifts.operate")]
         [System.Runtime.Serialization.EnumMember(Value = @"shifts.operate")]
-        Shifts_operate = 41,
+        Shifts_operate = 42,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shifts.view_expected_cash")]
         [System.Runtime.Serialization.EnumMember(Value = @"shifts.view_expected_cash")]
-        Shifts_view_expected_cash = 42,
+        Shifts_view_expected_cash = 43,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shifts.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"shifts.manage")]
-        Shifts_manage = 43,
+        Shifts_manage = 44,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"marketing.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"marketing.manage")]
-        Marketing_manage = 44,
+        Marketing_manage = 45,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"loyalty.adjust")]
         [System.Runtime.Serialization.EnumMember(Value = @"loyalty.adjust")]
-        Loyalty_adjust = 45,
+        Loyalty_adjust = 46,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reservations.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"reservations.manage")]
-        Reservations_manage = 46,
+        Reservations_manage = 47,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"gamification.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"gamification.view")]
-        Gamification_view = 47,
+        Gamification_view = 48,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"gamification.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"gamification.manage")]
-        Gamification_manage = 48,
+        Gamification_manage = 49,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"xp.adjust")]
         [System.Runtime.Serialization.EnumMember(Value = @"xp.adjust")]
-        Xp_adjust = 49,
+        Xp_adjust = 50,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"rewards.approve")]
         [System.Runtime.Serialization.EnumMember(Value = @"rewards.approve")]
-        Rewards_approve = 50,
+        Rewards_approve = 51,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"tournaments.view")]
-        Tournaments_view = 51,
+        Tournaments_view = 52,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"tournaments.manage")]
-        Tournaments_manage = 52,
+        Tournaments_manage = 53,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.operate")]
         [System.Runtime.Serialization.EnumMember(Value = @"tournaments.operate")]
-        Tournaments_operate = 53,
+        Tournaments_operate = 54,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.resolve_disputes")]
         [System.Runtime.Serialization.EnumMember(Value = @"tournaments.resolve_disputes")]
-        Tournaments_resolve_disputes = 54,
+        Tournaments_resolve_disputes = 55,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"tournaments.override")]
         [System.Runtime.Serialization.EnumMember(Value = @"tournaments.override")]
-        Tournaments_override = 55,
+        Tournaments_override = 56,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"apps.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"apps.manage")]
-        Apps_manage = 56,
+        Apps_manage = 57,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"licenses.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"licenses.manage")]
-        Licenses_manage = 57,
+        Licenses_manage = 58,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reports.view")]
         [System.Runtime.Serialization.EnumMember(Value = @"reports.view")]
-        Reports_view = 58,
+        Reports_view = 59,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reports.financial")]
         [System.Runtime.Serialization.EnumMember(Value = @"reports.financial")]
-        Reports_financial = 59,
+        Reports_financial = 60,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reports.export")]
         [System.Runtime.Serialization.EnumMember(Value = @"reports.export")]
-        Reports_export = 60,
+        Reports_export = 61,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"backups.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"backups.manage")]
-        Backups_manage = 61,
+        Backups_manage = 62,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"plugins.manage")]
         [System.Runtime.Serialization.EnumMember(Value = @"plugins.manage")]
-        Plugins_manage = 62,
+        Plugins_manage = 63,
 
     }
 
@@ -912,6 +916,18 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
 
+        /// <summary>
+        /// Minutes without keyboard or pointer input after which the Manager web app signs out (ADR 0021). Default 30. The mobile app is not affected. Absent from an older server.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("webIdleSignOutMinutes")]
+        public int? WebIdleSignOutMinutes { get; init; } = default!;
+
+        /// <summary>
+        /// For hiding controls only: the server checks every request again (rule 10). Absent from an older server.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("callerAccess")]
+        public OrganizationCallerAccess? CallerAccess { get; init; } = default!;
+
     }
 
     /// <summary>
@@ -935,6 +951,12 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("defaultLocale")]
         public string? DefaultLocale { get; init; } = default!;
+
+        /// <summary>
+        /// Only an Owner may send this field: from anyone else it is 403 owner_required and nothing changes, even when the value is the current one. Send it only when it was edited.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("webIdleSignOutMinutes")]
+        public int? WebIdleSignOutMinutes { get; init; } = default!;
 
     }
 
@@ -1266,11 +1288,14 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("createdAt")]
         public required System.DateTimeOffset CreatedAt { get; init; }
 
+        /// <summary>
+        /// The last refresh. It is not the activity time of idle sign-out, which no response shows.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("lastUsedAt")]
         public System.DateTimeOffset? LastUsedAt { get; init; } = default!;
 
         /// <summary>
-        /// When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt).
+        /// When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt). A web session can end sooner through idle sign-out; a session past that limit is not listed.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("expiresAt")]
         public required System.DateTimeOffset ExpiresAt { get; init; }
@@ -1509,10 +1534,22 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("area")]
         public required string Area { get; init; }
 
+        /// <summary>
+        /// True for a key that the Owner set does not include and that only an Owner may give or take away. Absent means false.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("ownerOnly")]
+        public bool? OwnerOnly { get; init; } = default!;
+
+        /// <summary>
+        /// Present only with ownerOnly: true when the signed-in operator may put this key into a set (they are an Owner), although they may not hold it. For hiding controls only.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("callerMayGrant")]
+        public bool? CallerMayGrant { get; init; } = default!;
+
     }
 
     /// <summary>
-    /// Every permission key the server knows, paged like any list (63 keys, default page 50).
+    /// Every permission key the server knows, paged like any list (64 keys, default page 50).
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class PermissionCatalogue
@@ -1813,6 +1850,48 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("timeZones")]
         public required System.Collections.Generic.ICollection<string> TimeZones { get; init; }
+
+    }
+
+    /// <summary>
+    /// What the signed-in operator may change beyond organization.manage.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OrganizationCallerAccess
+    {
+
+        /// <summary>
+        /// True for an Owner.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("changeWebIdleSignOut")]
+        public required bool ChangeWebIdleSignOut { get; init; }
+
+    }
+
+    /// <summary>
+    /// Where the calling session stands with idle sign-out (ADR 0021).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IdleSignOut
+    {
+
+        /// <summary>
+        /// False for an exempt account and for a mobile session: the server never ends this session for being idle.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("applies")]
+        public required bool Applies { get; init; }
+
+        /// <summary>
+        /// The organization's limit, webIdleSignOutMinutes times 60.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("timeoutSeconds")]
+        public required int TimeoutSeconds { get; init; }
+
+        /// <summary>
+        /// Present only when applies is true. Whole seconds, rounded down, until the server ends the session if no further activity arrives, by the database clock: last activity + timeoutSeconds + 60 seconds of allowance for the once-a-minute signal. Count down from this and never from a time of day.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("remainingSeconds")]
+        public int? RemainingSeconds { get; init; } = default!;
 
     }
 

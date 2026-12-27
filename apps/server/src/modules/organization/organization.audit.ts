@@ -14,6 +14,7 @@ export const ORGANIZATION_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
       name: NAME,
       timeZone: { type: 'string', maxLength: 64 },
       defaultLocale: { type: 'string', maxLength: 16 },
+      webIdleSignOutMinutes: COUNT,
     },
   },
   {

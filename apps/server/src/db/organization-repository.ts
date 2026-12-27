@@ -14,6 +14,8 @@ export type OrganizationRecord = {
   readonly timeZone: string;
   readonly defaultLocale: string;
   readonly version: number;
+  /** Web idle sign-out (ADR 0021). */
+  readonly webIdleSignOutMinutes: number;
 };
 
 export type BranchRecord = {
@@ -30,14 +32,18 @@ export const organizationRepository = {
   async find(tx: Transaction): Promise<OrganizationRecord | undefined> {
     const res = await tx.db.execute<OrganizationRecord>(
       sql`SELECT id AS "id", name AS "name", currency AS "currency", time_zone AS "timeZone",
-                 default_locale AS "defaultLocale", version AS "version"
+                 default_locale AS "defaultLocale", version AS "version",
+                 web_idle_sign_out_minutes AS "webIdleSignOutMinutes"
           FROM organization`,
     );
     return res.rows[0];
   },
 
   /** First-run setup only. A unique index allows one row (ADR 0015). */
-  async insert(tx: Transaction, row: Omit<OrganizationRecord, 'id' | 'version'>): Promise<string> {
+  async insert(
+    tx: Transaction,
+    row: Omit<OrganizationRecord, 'id' | 'version' | 'webIdleSignOutMinutes'>,
+  ): Promise<string> {
     const res = await tx.db.execute<{ id: string }>(
       sql`INSERT INTO organization (id, name, currency, time_zone, default_locale)
           VALUES (uuidv7(), ${row.name}, ${row.currency}, ${row.timeZone}, ${row.defaultLocale})
@@ -50,11 +56,12 @@ export const organizationRepository = {
 
   async update(
     tx: Transaction,
-    next: { readonly name: string; readonly timeZone: string; readonly defaultLocale: string },
+    next: Pick<OrganizationRecord, 'name' | 'timeZone' | 'defaultLocale' | 'webIdleSignOutMinutes'>,
   ): Promise<void> {
     await tx.db.execute(
       sql`UPDATE organization SET name = ${next.name}, time_zone = ${next.timeZone},
-            default_locale = ${next.defaultLocale}, version = version + 1`,
+            default_locale = ${next.defaultLocale},
+            web_idle_sign_out_minutes = ${next.webIdleSignOutMinutes}, version = version + 1`,
     );
   },
 

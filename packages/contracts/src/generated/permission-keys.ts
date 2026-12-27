@@ -10,6 +10,7 @@ export const PERMISSION_KEYS = [
   'operators.view',
   'operators.manage',
   'permission_sets.manage',
+  'operators.idle_signout_exempt',
   'hosts.view',
   'hosts.manage',
   'hosts.control',

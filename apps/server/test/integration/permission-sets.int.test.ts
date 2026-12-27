@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
-import { PERMISSION_KEYS } from '@club/contracts';
+import { OWNER_ONLY_PERMISSION_KEYS, PERMISSION_KEYS } from '@club/contracts';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Client } from 'pg';
@@ -528,7 +528,7 @@ describe('PATCH /permission-sets/{id}', () => {
     problem(await patch(admin, set, { version: 2, name: unknownName() }), 409, 'stale_version');
   });
 
-  it('refuses the Owner set, which keeps every permission', async () => {
+  it('refuses the Owner set, which keeps every permission but the owner-only ones', async () => {
     for (const who of [owner, admin]) {
       problem(
         await patch(who, ownerSetId, { version: 1, permissions: [] }),
@@ -544,7 +544,11 @@ describe('PATCH /permission-sets/{id}', () => {
     }
     const list = await call('GET', '/permission-sets?limit=200', { as: viewer });
     const ownerSet = list.body.items.find((s: { systemKey?: string }) => s.systemKey === 'owner');
-    expect(ownerSet.permissions).toEqual([...PERMISSION_KEYS]);
+    expect(ownerSet.permissions).toEqual(
+      PERMISSION_KEYS.filter(
+        (key) => !(OWNER_ONLY_PERMISSION_KEYS as readonly string[]).includes(key),
+      ),
+    );
     expect(await keysOf(ownerSetId)).toEqual([]);
   });
 

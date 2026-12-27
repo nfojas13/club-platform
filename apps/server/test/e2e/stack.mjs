@@ -259,7 +259,9 @@ async function main() {
   await waitUntilReady(E2E_INTERNAL_PORT, api);
   // A parent that asked to stop or went away is not told: sending would fail, and clean-up must run.
   if (stopping === undefined && process.connected) {
-    process.send({ type: 'ready', owner: OWNER, ownerPassword });
+    // The database URL is for tests that move stored times instead of waiting (idle sign-out).
+    const adminUrl = databaseUrl(superuser, encodeURIComponent(superuserPassword));
+    process.send({ type: 'ready', owner: OWNER, ownerPassword, adminUrl });
   }
 }
 

@@ -17,6 +17,7 @@ import { deviceLabel } from './deviceLabel';
 export type Notice =
   | 'signedOut'
   | 'sessionEnded'
+  | 'idleSignedOut'
   | 'endedInAnotherTab'
   | 'operatorChanged'
   | 'signOutFailed'
@@ -59,6 +60,8 @@ export class AuthStore {
   #profileRequest = 0;
   #passwordUnknown = false;
   #focusContent = false;
+  /** Set by the idle guard: whether a session that ends now ended for being idle (ADR 0021). */
+  idleDue: (() => boolean) | undefined;
 
   constructor(client: ApiClient) {
     this.client = client;
@@ -95,6 +98,17 @@ export class AuthStore {
     const { status } = this.#snapshot.operator;
     if (status === 'signed-in') await this.#loadProfile();
     else if (status === 'error') await this.start();
+  }
+
+  /**
+   * The idle time is over and the server could not say otherwise. The screen is cleared at once;
+   * the server ends the session by its own clock, and the other tabs are told.
+   */
+  async endIdle(sessionId: string): Promise<void> {
+    const shown = this.#snapshot.operator;
+    if (shown.status !== 'signed-in' || shown.operator.sessionId !== sessionId) return;
+    this.#newGeneration({ operator: { status: 'signed-out' }, notice: 'idleSignedOut' });
+    await this.client.session.revoked(sessionId);
   }
 
   /** Throws what the server answered; the sign-in form explains it. */
@@ -251,9 +265,11 @@ export class AuthStore {
           ? 'signedOut'
           : !wasShown
             ? this.#snapshot.notice
-            : event.reason === 'other_tab'
-              ? 'endedInAnotherTab'
-              : 'sessionEnded';
+            : this.idleDue?.()
+              ? 'idleSignedOut'
+              : event.reason === 'other_tab'
+                ? 'endedInAnotherTab'
+                : 'sessionEnded';
       this.#newGeneration({ operator: { status: 'signed-out' }, notice });
     } else if (event.type === 'replaced') {
       this.#newGeneration({ operator: { status: 'loading' }, notice: undefined });

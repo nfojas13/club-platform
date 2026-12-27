@@ -1,7 +1,7 @@
 import {
   allBranchesOnly,
   applyPermissionChanges,
-  holdsForAllBranches,
+  mayPutInSet,
   NO_CHANGES,
   permissionLock,
   permissionSetNameSchema,
@@ -49,7 +49,7 @@ import {
   type PermissionDefinition,
   type SetOperator,
 } from './data';
-import { KeyList, PermissionChecklist, PermissionSummary } from './parts';
+import { KeyList, LOCK_TEXT, PermissionChecklist, PermissionSummary } from './parts';
 
 export function PermissionSetDetail() {
   const { setId = '' } = useParams();
@@ -89,6 +89,14 @@ function Detail({ id }: { id: string }) {
   const gone = current.isError && hasCode(current.error, 'not_found');
   const set = gone ? undefined : current.data;
   const users = usage.data;
+  // A set with an owner-only permission is for an Owner to change or delete (ADR 0021).
+  const ownerOnlySet = Boolean(
+    set?.permissions.some((key) =>
+      catalogue.data?.some(
+        (other) => other.key === key && other.ownerOnly && !other.callerMayGrant,
+      ),
+    ),
+  );
   const failed = [current, catalogue].find(
     (query) => query.isError && !(query === current && gone),
   );
@@ -112,7 +120,7 @@ function Detail({ id }: { id: string }) {
           !failed && <LoadingState />
         ) : (
           <>
-            {mayManage && set.systemKey === undefined ? (
+            {mayManage && set.systemKey === undefined && !ownerOnlySet ? (
               <Editor
                 set={set}
                 definitions={catalogue.data}
@@ -131,12 +139,20 @@ function Detail({ id }: { id: string }) {
             ) : (
               <>
                 <p className="text-sm font-medium">
-                  {set.systemKey === undefined
-                    ? t('permissionSets:viewOnly')
-                    : t('permissionSets:readOnly')}
+                  {set.systemKey !== undefined
+                    ? t('permissionSets:readOnly')
+                    : mayManage && ownerOnlySet
+                      ? t('permissionSets:ownerOnlySet')
+                      : t('permissionSets:viewOnly')}
                   {set.systemKey === 'owner' && ` ${t('permissionSets:ownerAll')}`}
                 </p>
-                <Actions set={set} refetchSet={current.refetch} users={users} report={report} />
+                <Actions
+                  set={set}
+                  refetchSet={current.refetch}
+                  users={users}
+                  report={report}
+                  deleteAllowed={!ownerOnlySet}
+                />
                 <Section title={t('permissionSets:permissions')}>
                   {set.permissions.length === 0 ? (
                     <p>{t('permissionSets:noPermissions')}</p>
@@ -211,12 +227,14 @@ function Actions({
   users,
   report,
   busy = false,
+  deleteAllowed = true,
 }: {
   set: PermissionSet;
   refetchSet: RefetchSet;
   users: SetOperator[] | undefined;
   report: Report;
   busy?: boolean;
+  deleteAllowed?: boolean;
 }) {
   const { t } = useT();
   const { auth } = useSession();
@@ -227,7 +245,7 @@ function Actions({
   const inUseId = useId();
   const [deleting, setDeleting] = useState(false);
   if (!mayManage) return null;
-  const deletable = set.systemKey === undefined;
+  const deletable = set.systemKey === undefined && deleteAllowed;
   const used = users !== undefined && users.length > 0;
   const reload = async () => {
     const answer = await refetchSet();
@@ -395,17 +413,18 @@ function Editor({
   if (confirming && (stale || !dirty)) setConfirming(false);
 
   const singleBranchUse = Boolean(users?.some(({ branchIds }) => branchIds.length > 0));
+  const definition = (key: string) => definitions.find((other) => other.key === key);
   const lockOf = (key: string) =>
     // What the set has now may be ticked again: that is only taking back a change.
-    saved.includes(key) ? undefined : permissionLock(me.permissions, key, singleBranchUse);
+    saved.includes(key)
+      ? undefined
+      : permissionLock(me.permissions, key, singleBranchUse, definition(key));
   const lockText = (key: string) => {
     const lock = lockOf(key);
-    return (
-      lock && t(lock === 'not_held' ? 'permissionSets:notHeld' : 'permissionSets:singleBranch')
-    );
+    return lock && t(LOCK_TEXT[lock]);
   };
   // The server refuses any save whose result has one of these.
-  const unheld = keys.some((key) => !holdsForAllBranches(me.permissions, key));
+  const unheld = keys.some((key) => !mayPutInSet(me.permissions, key, definition(key)));
   const blockedAddition = added.some((key) => lockOf(key) !== undefined);
   // A key missing from the catalogue is left out of what is sent. That is only right if the
   // catalogue is the server's own answer, and not an old one that a failed load left behind.

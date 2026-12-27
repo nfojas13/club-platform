@@ -71,7 +71,7 @@ const permissions = {
   loadSetsForGrantIn: vi.fn(),
   loadIn: vi.fn(),
 };
-const sessions = { revokeAllOfOperator: vi.fn() };
+const sessions = { revokeAllOfOperator: vi.fn(), endIdleSessions: vi.fn() };
 const service = new OperatorsService(
   {
     withTransaction: (_o: unknown, work: (tx: unknown) => unknown) => work({ db: {} }),

@@ -37,6 +37,16 @@ export const TIME_ZONE_LIST_TTL_MS = 6 * 60 * 60 * 1000;
 const MANAGE_ORGANIZATION: PermissionKey = 'organization.manage';
 const MANAGE_BRANCHES: PermissionKey = 'branches.manage';
 const BRANCHES = '/api/v1/branches';
+
+/** The organization as the API answers it: with what this caller may change (ADR 0021). */
+export type OrganizationView = OrganizationRecord & {
+  readonly callerAccess: { readonly changeWebIdleSignOut: boolean };
+};
+
+const organizationView = (record: OrganizationRecord, isOwner: boolean): OrganizationView => ({
+  ...record,
+  callerAccess: { changeWebIdleSignOut: isOwner },
+});
 /** Operator ids per audit row: 40 x 37 characters stays under the 2000 of the field. */
 const AUDIT_HOLDER_GROUP = 40;
 
@@ -97,8 +107,8 @@ export class OrganizationService implements OnModuleInit {
 
   // ------------------------------------------------------------------ organization
 
-  getOrganization(): Promise<OrganizationRecord> {
-    return this.read((tx) => this.organizationOf(tx));
+  async getOrganization(callerIsOwner: boolean): Promise<OrganizationView> {
+    return organizationView(await this.read((tx) => this.organizationOf(tx)), callerIsOwner);
   }
 
   /**
@@ -127,23 +137,30 @@ export class OrganizationService implements OnModuleInit {
       name?: string | undefined;
       timeZone?: string | undefined;
       defaultLocale?: string | undefined;
+      webIdleSignOutMinutes?: number | undefined;
     },
-  ): Promise<OrganizationRecord> {
+  ): Promise<OrganizationView> {
     return this.write(async (tx) => {
       const actor = await beginManagement(tx, this.permissions, caller, MANAGE_ORGANIZATION);
+      const { isOwner } = actor.snapshot;
+      // Sending the field at all is for owners, whatever the value (ADR 0021).
+      if (body.webIdleSignOutMinutes !== undefined && !isOwner) {
+        throw problem(403, 'owner_required', 'Only an owner can change the idle sign-out time.');
+      }
       const current = await this.organizationOf(tx);
       if (current.version !== body.version) throw staleVersion();
       const next = {
         name: body.name ?? current.name,
         timeZone: body.timeZone ?? current.timeZone,
         defaultLocale: body.defaultLocale ?? current.defaultLocale,
+        webIdleSignOutMinutes: body.webIdleSignOutMinutes ?? current.webIdleSignOutMinutes,
       };
       const changes = Object.fromEntries(
-        (['name', 'timeZone', 'defaultLocale'] as const)
+        (['name', 'timeZone', 'defaultLocale', 'webIdleSignOutMinutes'] as const)
           .filter((field) => next[field] !== current[field])
           .map((field) => [field, { old: current[field], new: next[field] }]),
       );
-      if (Object.keys(changes).length === 0) return current;
+      if (Object.keys(changes).length === 0) return organizationView(current, isOwner);
       if (
         next.timeZone !== current.timeZone &&
         !(isListableTimeZone(next.timeZone) && (await repo.isDatabaseTimeZone(tx, next.timeZone)))
@@ -155,13 +172,17 @@ export class OrganizationService implements OnModuleInit {
           [{ pointer: '/timeZone', code: 'invalid_value' }],
         );
       }
+      // Sessions already past the old limit end first, so that a higher one revives none.
+      if (next.webIdleSignOutMinutes !== current.webIdleSignOutMinutes) {
+        await this.sessions.endIdleSessions(tx);
+      }
       await repo.update(tx, next);
       await this.audit.record(tx, actor.audit, {
         action: 'organization.updated',
         entity: { type: 'organization', id: current.id },
         changes,
       });
-      return this.organizationOf(tx);
+      return organizationView(await this.organizationOf(tx), isOwner);
     });
   }
 

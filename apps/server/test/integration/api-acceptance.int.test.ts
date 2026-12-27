@@ -296,6 +296,35 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
     };
   },
 
+  getIdleSignOut: async () => {
+    const as = await harness.signedInOperator();
+    return {
+      as,
+      verify: (reply) => {
+        expect(reply.json).toMatchObject({ applies: true, timeoutSeconds: 1800 });
+      },
+    };
+  },
+
+  recordOperatorActivity: async () => {
+    const as = await harness.signedInOperator();
+    await harness.query(
+      `UPDATE operator_sessions SET last_activity_at = now() - interval '10 minutes'
+       WHERE operator_id = $1`,
+      [as.id],
+    );
+    return {
+      as,
+      verify: (reply) => {
+        expect(reply.json).toEqual({
+          applies: true,
+          timeoutSeconds: 1800,
+          remainingSeconds: 1860,
+        });
+      },
+    };
+  },
+
   listOwnSessions: async () => {
     const as = await harness.signedInOperator();
     await harness.signIn(as);

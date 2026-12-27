@@ -3,7 +3,7 @@
   "info": {
     "title": "Club Management Platform API",
     "version": "1.0.0",
-    "description": "Every operation answers errors with the shared Problem response. Every operation declares who may call it with exactly one of x-public, x-any-operator or x-required-permission (README). Every operation that is not a GET names its audit entry in x-audit-action. The idempotency store keeps only an HMAC-SHA-256 of the canonical request (key held by the server in the encrypted settings store, so a leaked store cannot be used to guess a password) and the response, never the request body. A key is scoped to the caller, the method and the concrete path including ids, and kept for 24 hours."
+    "description": "Every operation answers errors with the shared Problem response. Every operation declares who may call it with exactly one of x-public, x-any-operator or x-required-permission (README). Every operation that is not a GET names its audit entry in x-audit-action, except the activity signal (POST /auth/activity, ADR 0021). The idempotency store keeps only an HMAC-SHA-256 of the canonical request (key held by the server in the encrypted settings store, so a leaked store cannot be used to guess a password) and the response, never the request body. A key is scoped to the caller, the method and the concrete path including ids, and kept for 24 hours."
   },
   "servers": [
     {
@@ -191,7 +191,7 @@
                 "$ref": "#/components/headers/Pragma"
               },
               "Set-Cookie": {
-                "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
+                "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
                 "schema": {
                   "type": "string"
                 }
@@ -228,7 +228,7 @@
       "post": {
         "operationId": "refreshOperatorSession",
         "summary": "Gets a new access token on the web, using the refresh cookie.",
-        "description": "Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. Max-Age of the new cookie is min(idle expiry, absolute expiry). The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.",
+        "description": "Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. The session's expiry is min(idle expiry, absolute expiry); the new cookie is a session cookie without Max-Age. A web session past its idle sign-out limit is ended (reason idle_timeout) and answers 401 refresh_token_invalid. A refresh is never activity. The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.",
         "x-public": true,
         "security": [],
         "parameters": [
@@ -250,7 +250,7 @@
                 "$ref": "#/components/headers/Pragma"
               },
               "Set-Cookie": {
-                "description": "The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
+                "description": "The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
                 "schema": {
                   "type": "string"
                 }
@@ -536,6 +536,93 @@
         "x-allowed-while-password-change": true
       }
     },
+    "/auth/activity": {
+      "get": {
+        "operationId": "getIdleSignOut",
+        "summary": "Reads the idle sign-out state of the calling session.",
+        "description": "Reading is not activity: this changes nothing. The web app calls it to learn its limit and before it warns or signs out, because another tab may have been used meanwhile. A session that is already past its limit answers 401 unauthenticated, as on every operation.",
+        "x-any-operator": true,
+        "x-allowed-while-password-change": true,
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the calling session stands.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdleSignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "recordOperatorActivity",
+        "summary": "Says that a person used the keyboard or pointer.",
+        "description": "The only request, besides signing in, that counts as activity (ADR 0021). The web app sends it after real keyboard or pointer input, at most once a minute, and never for timers, background checks or socket messages. It sets the last activity of the calling session to the database time, in one conditional update: a session already past its limit is not revived and answers 401 unauthenticated. No body and no Idempotency-Key: repeating it is harmless. Not audited, by exception: it would be a row per person per minute. A mobile session gets 200 with applies false.",
+        "x-any-operator": true,
+        "x-allowed-while-password-change": true,
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the calling session stands.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdleSignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/auth/change-password": {
       "post": {
         "operationId": "changeOwnPassword",
@@ -650,7 +737,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The id of a session is the id of its family and does not change when the refresh token rotates."
+        "description": "The id of a session is the id of its family and does not change when the refresh token rotates. Web sessions past their idle sign-out limit are not listed."
       }
     },
     "/auth/sessions/{sessionId}": {
@@ -1293,7 +1380,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The target rule does not apply to reading."
+        "description": "The target rule does not apply to reading. Web sessions past their idle sign-out limit are not listed."
       },
       "delete": {
         "operationId": "revokeOperatorSessions",
@@ -1920,7 +2007,7 @@
           }
         },
         "x-audit-action": "organization.updated",
-        "description": "Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively."
+        "description": "Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively. Changing webIdleSignOutMinutes is for Owners only (403 owner_required). It applies to live web sessions at once, by their real last activity: sessions already past the old limit are ended first, so a higher limit revives none, and a lower one ends every session idle longer than it."
       }
     },
     "/time-zones": {
@@ -2416,7 +2503,7 @@
         "name": "__Secure-club_refresh",
         "in": "cookie",
         "required": true,
-        "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid.",
+        "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid.",
         "schema": {
           "type": "string"
         }
@@ -3072,7 +3159,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string.",
+            "description": "signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed) or idle_timeout (web idle sign-out, ADR 0021). An open string.",
             "pattern": "^[a-z][a-z_]*$"
           }
         }
@@ -3461,7 +3548,7 @@
       },
       "PermissionKey": {
         "type": "string",
-        "description": "Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know.",
+        "description": "Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know. operators.idle_signout_exempt is owner-only (OWNER_ONLY_PERMISSION_KEYS, ADR 0021): the Owner set does not include it, and only an Owner may give it or take it away.",
         "enum": [
           "organization.view",
           "organization.manage",
@@ -3473,6 +3560,7 @@
           "operators.view",
           "operators.manage",
           "permission_sets.manage",
+          "operators.idle_signout_exempt",
           "hosts.view",
           "hosts.manage",
           "hosts.control",
@@ -3644,6 +3732,17 @@
           },
           "version": {
             "$ref": "#/components/schemas/EntityVersion"
+          },
+          "webIdleSignOutMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 5,
+            "maximum": 1440,
+            "description": "Minutes without keyboard or pointer input after which the Manager web app signs out (ADR 0021). Default 30. The mobile app is not affected. Absent from an older server."
+          },
+          "callerAccess": {
+            "$ref": "#/components/schemas/OrganizationCallerAccess",
+            "description": "For hiding controls only: the server checks every request again (rule 10). Absent from an older server."
           }
         }
       },
@@ -3669,6 +3768,13 @@
           },
           "defaultLocale": {
             "$ref": "#/components/schemas/LocaleName"
+          },
+          "webIdleSignOutMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 5,
+            "maximum": 1440,
+            "description": "Only an Owner may send this field: from anyone else it is 403 owner_required and nothing changes, even when the value is the current one. Send it only when it was edited."
           }
         },
         "additionalProperties": false
@@ -4070,11 +4176,12 @@
             "$ref": "#/components/schemas/UtcTimestamp"
           },
           "lastUsedAt": {
-            "$ref": "#/components/schemas/UtcTimestamp"
+            "$ref": "#/components/schemas/UtcTimestamp",
+            "description": "The last refresh. It is not the activity time of idle sign-out, which no response shows."
           },
           "expiresAt": {
             "$ref": "#/components/schemas/UtcTimestamp",
-            "description": "When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt)."
+            "description": "When the session ends if it stays idle: min(last use + 7 days, absoluteExpiresAt). A web session can end sooner through idle sign-out; a session past that limit is not listed."
           },
           "current": {
             "type": "boolean",
@@ -4336,12 +4443,20 @@
             "type": "string",
             "description": "The part of the key before the dot.",
             "pattern": "^[a-z][a-z_]*$"
+          },
+          "ownerOnly": {
+            "type": "boolean",
+            "description": "True for a key that the Owner set does not include and that only an Owner may give or take away. Absent means false."
+          },
+          "callerMayGrant": {
+            "type": "boolean",
+            "description": "Present only with ownerOnly: true when the signed-in operator may put this key into a set (they are an Owner), although they may not hold it. For hiding controls only."
           }
         }
       },
       "PermissionCatalogue": {
         "type": "object",
-        "description": "Every permission key the server knows, paged like any list (63 keys, default page 50).",
+        "description": "Every permission key the server knows, paged like any list (64 keys, default page 50).",
         "required": [
           "items",
           "page"
@@ -4687,6 +4802,47 @@
             "items": {
               "$ref": "#/components/schemas/TimeZoneName"
             }
+          }
+        }
+      },
+      "OrganizationCallerAccess": {
+        "type": "object",
+        "description": "What the signed-in operator may change beyond organization.manage.",
+        "required": [
+          "changeWebIdleSignOut"
+        ],
+        "properties": {
+          "changeWebIdleSignOut": {
+            "type": "boolean",
+            "description": "True for an Owner."
+          }
+        }
+      },
+      "IdleSignOut": {
+        "type": "object",
+        "description": "Where the calling session stands with idle sign-out (ADR 0021).",
+        "required": [
+          "applies",
+          "timeoutSeconds"
+        ],
+        "properties": {
+          "applies": {
+            "type": "boolean",
+            "description": "False for an exempt account and for a mobile session: the server never ends this session for being idle."
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 300,
+            "maximum": 86400,
+            "description": "The organization's limit, webIdleSignOutMinutes times 60."
+          },
+          "remainingSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 86460,
+            "description": "Present only when applies is true. Whole seconds, rounded down, until the server ends the session if no further activity arrives, by the database clock: last activity + timeoutSeconds + 60 seconds of allowance for the once-a-minute signal. Count down from this and never from a time of day."
           }
         }
       },

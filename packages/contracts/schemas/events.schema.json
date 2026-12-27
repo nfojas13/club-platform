@@ -86,7 +86,7 @@
         },
         "reason": {
           "type": "string",
-          "description": "signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed). An open string.",
+          "description": "signed_out, revoked_by_operator, password_changed, password_reset, disabled or permission_revoked (mobile.use removed) or idle_timeout (web idle sign-out, ADR 0021). An open string.",
           "pattern": "^[a-z][a-z_]*$"
         }
       }

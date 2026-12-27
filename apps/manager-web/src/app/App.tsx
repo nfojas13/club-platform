@@ -7,6 +7,7 @@ import { AuthProvider, useAuthSnapshot } from '../auth/context';
 import { Notices } from '../auth/Notices';
 import type { AuthStore } from '../auth/store';
 import { createI18n } from '../i18n';
+import { IdleSignOutGuard } from '../idle/IdleSignOutGuard';
 import { OperatorProvider, type OperatorState } from '../operator/context';
 import { PreferencesProvider } from '../preferences/context';
 import { preferredLanguage } from '../preferences/language';
@@ -77,12 +78,21 @@ function Frame({
     createI18n(preferredLanguage(readPreference('club.language'), operator)),
   );
   const [ownQueryClient] = useState(() => new QueryClient());
+  const sessionId = operator.status === 'signed-in' ? operator.operator.sessionId : undefined;
   return (
     <I18nextProvider i18n={i18n}>
       <OperatorProvider value={operator}>
         <PreferencesProvider>
           <AuthProvider value={auth}>
             {auth && <Notices auth={auth} />}
+            {auth && sessionId !== undefined && (
+              <IdleSignOutGuard
+                key={`${generation}:${sessionId}`}
+                auth={auth}
+                sessionId={sessionId}
+                checkEveryMs={PROFILE_CHECK_MS}
+              />
+            )}
             {/* A new operator gets an empty cache and freshly built screens. */}
             <QueryClientProvider key={generation} client={queryClient ?? ownQueryClient}>
               <RouterProvider router={router} />

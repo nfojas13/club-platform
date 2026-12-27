@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
-import { PERMISSION_KEYS } from '@club/contracts';
+import { OWNER_ONLY_PERMISSION_KEYS, PERMISSION_KEYS } from '@club/contracts';
 import { isOrganizationLevel } from '@club/domain';
 import { verify } from '@node-rs/argon2';
 import type { Client } from 'pg';
@@ -924,14 +924,16 @@ describe('P1-20 the demo seed', () => {
     expect(first.output + first.errors).not.toContain('postgres://');
   });
 
-  it('no preset holds more than the Owner, who holds every key', async () => {
+  it('no preset holds more than the Owner, who holds every key but the owner-only ones', async () => {
     // The Owner set is fixed and stores no item rows: ask the API what the owner holds.
     const res = await login(base, 'boss', OWNER_PASSWORD);
     expect(res.status).toBe(200);
     const held = (res.json.operator.permissions as { permission: string; allBranches: boolean }[])
       .filter((p) => p.allBranches)
       .map((p) => p.permission);
-    expect([...PERMISSION_KEYS].filter((k) => !held.includes(k))).toEqual([]);
+    expect([...PERMISSION_KEYS].filter((k) => !held.includes(k))).toEqual([
+      ...OWNER_ONLY_PERMISSION_KEYS,
+    ]);
     for (const name of PRESET_NAMES) {
       const keys = await setKeys(db, name);
       expect(keys.length, name).toBeGreaterThan(0);

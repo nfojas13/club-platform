@@ -112,13 +112,13 @@ describe('rotation (web cookie)', () => {
     expect(reply.text).not.toContain(cookieToken(reply));
     const cookie = reply.setCookies[0] ?? '';
     expect(cookie).toMatch(
-      /^__Secure-club_refresh=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/api\/v1\/auth; Max-Age=\d+$/,
+      /^__Secure-club_refresh=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/api\/v1\/auth$/,
     );
     expect(cookie).not.toMatch(/Domain/i);
-    // Max-Age is the idle expiry (7 days), not longer.
-    const maxAge = Number(/Max-Age=(\d+)/.exec(cookie)?.[1]);
-    expect(maxAge).toBeGreaterThan(7 * 86400 - 60);
-    expect(maxAge).toBeLessThanOrEqual(7 * 86400);
+    // A session cookie (ADR 0021). The server's idle expiry is still 7 days, not longer.
+    const left = await secondsLeft(f.sessionId);
+    expect(left).toBeGreaterThan(7 * 86400 - 60);
+    expect(left).toBeLessThanOrEqual(7 * 86400);
     expect(reply.headers.get('cache-control')).toBe('no-store');
     expect(reply.headers.get('pragma')).toBe('no-cache');
   });
@@ -1186,16 +1186,20 @@ describe('minimum interval between rotations of one family', () => {
   });
 });
 
+/** Whole seconds until the stored expiry, by the database clock. */
+async function secondsLeft(sessionId: string): Promise<number> {
+  const { rows } = await su.query(
+    `SELECT floor(extract(epoch FROM (expires_at - now())))::int AS left FROM operator_sessions WHERE id = $1`,
+    [sessionId],
+  );
+  return (rows[0] as { left: number }).left;
+}
+
 describe('cookie details', () => {
-  it('Max-Age comes from the database clock', async () => {
+  it('has no Max-Age and no Expires, so closing the browser drops it', async () => {
     const f = await fresh();
     const reply = await h.refreshWeb(f.refreshToken);
-    const maxAge = Number(/Max-Age=(\d+)/.exec(reply.setCookies[0] ?? '')?.[1]);
-    const { rows } = await su.query(
-      `SELECT floor(extract(epoch FROM (expires_at - now())))::int AS left FROM operator_sessions WHERE id = $1`,
-      [f.sessionId],
-    );
-    expect(Math.abs(maxAge - (rows[0] as { left: number }).left)).toBeLessThanOrEqual(2);
+    expect(reply.setCookies[0]).not.toMatch(/Max-Age|Expires/i);
   });
 
   it('logout with a valid bearer token and a duplicated refresh cookie signs the bearer session out and clears the cookie', async () => {
@@ -1352,7 +1356,7 @@ describe('grace is once per token, not once per family', () => {
 });
 
 describe('what the tests pin about time', () => {
-  it('Max-Age is the database time left: an absolute expiry one hour away gives about 3600, not 7 days', async () => {
+  it('the expiry is the database time left: an absolute expiry one hour away gives about 3600, not 7 days', async () => {
     const operatorId = await seedOperator(su);
     const id = randomUUID();
     const token = 'M'.repeat(43);
@@ -1361,10 +1365,10 @@ describe('what the tests pin about time', () => {
        VALUES ($1, $2, 'manager_web', $3, now() - interval '10 days', now() - interval '1 day', now() + interval '30 minutes', now() + interval '1 hour')`,
       [id, operatorId, sha256(token)],
     );
-    const reply = await h.refreshWeb(token);
-    const maxAge = Number(/Max-Age=(\d+)/.exec(reply.setCookies[0] ?? '')?.[1]);
-    expect(maxAge).toBeGreaterThanOrEqual(3595);
-    expect(maxAge).toBeLessThanOrEqual(3600);
+    expect((await h.refreshWeb(token)).status).toBe(200);
+    const left = await secondsLeft(id);
+    expect(left).toBeGreaterThanOrEqual(3595);
+    expect(left).toBeLessThanOrEqual(3600);
   });
 
   it('retired_at is the START of the rotating transaction (the ordering assumption of refresh)', async () => {

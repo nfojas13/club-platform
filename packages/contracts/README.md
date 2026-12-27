@@ -63,7 +63,7 @@ least one branch; rows of other branches answer 404). The server's start-up chec
 fields. `PermissionKey` is an enum for requests; responses use the open string `PermissionName`. TypeScript
 also gets `PERMISSION_KEYS`.
 
-Also required: `x-audit-action` on every operation that is not a GET; `x-allowed-while-password-change: true` on exactly `me`, `change-password` and `logout`; request schemas (`*Request`, `*Input`) with `additionalProperties: false` (the server refuses unknown fields), while responses and events stay open; and `no-store` response headers.
+Also required: `x-audit-action` on every operation that is not a GET, except those in `UNAUDITED_OPERATIONS` (`scripts/operations.ts`); `x-allowed-while-password-change: true` on exactly `me`, `change-password`, `logout` and the two `activity` operations (ADR 0021); request schemas (`*Request`, `*Input`) with `additionalProperties: false` (the server refuses unknown fields), while responses and events stay open; and `no-store` response headers.
 
 ## Errors
 
@@ -112,6 +112,10 @@ its /64. Several operators may share one address.
 | `maxSockets`                          | 500   | `connection.error` `unavailable`, close 1013   |
 
 In every case a client reconnects with backoff and jitter. It does not sign out.
+
+No socket message is activity for web idle sign-out (`docs/adr/0021-web-idle-sign-out.md`). The server
+closes the socket of an idle-expired session after `operator_session.revoked` with reason `idle_timeout`;
+that client does sign out.
 
 ## Adding an event
 

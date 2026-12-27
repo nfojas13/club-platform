@@ -97,10 +97,7 @@ export class SessionsController {
       clearCookie(res);
       throw new ProblemException(401, REFRESH_INVALID);
     }
-    res.append(
-      'Set-Cookie',
-      refreshCookie(outcome.refreshToken, outcome.refreshTokenMaxAgeSeconds),
-    );
+    res.append('Set-Cookie', refreshCookie(outcome.refreshToken));
     return {
       accessToken: outcome.accessToken.token,
       accessTokenExpiresAt: outcome.accessToken.expiresAt.toISOString(),
@@ -163,6 +160,23 @@ export class SessionsController {
     }
     if (!(await this.sessions.signOut(principal))) return unauthenticated();
     clearCookie(res);
+  }
+
+  /** Reading is not activity (ADR 0021). */
+  @Get('activity')
+  @AnyOperator({ allowedWhilePasswordChange: true })
+  idleState(@Caller() caller: CallerContext, @Res({ passthrough: true }) res: Response) {
+    noStore(res);
+    return this.sessions.idleState(caller.principal);
+  }
+
+  /** The only request besides sign-in that counts as activity. No body, no Idempotency-Key. */
+  @Post('activity')
+  @HttpCode(200)
+  @AnyOperator({ allowedWhilePasswordChange: true })
+  recordActivity(@Caller() caller: CallerContext, @Res({ passthrough: true }) res: Response) {
+    noStore(res);
+    return this.sessions.recordActivity(caller.principal);
   }
 
   @Get('sessions')

@@ -6,7 +6,9 @@ import {
   canManageOperator,
   covers,
   diffAssignments,
+  holdsOwnerOnlyKey,
   isOrganizationLevel,
+  isOwnerOnly,
   type OperatorCallerAccess,
 } from '@club/domain';
 import { ProblemCodes, ProblemException } from '../../common/errors/problem.js';
@@ -214,12 +216,14 @@ export class OperatorsService implements OnModuleInit {
     });
   }
 
-  listPermissions(query: { cursor?: string; limit?: number }) {
+  /** `callerIsOwner`: whether the caller may put an owner-only key into a set (ADR 0021). */
+  listPermissions(callerIsOwner: boolean, query: { cursor?: string; limit?: number }) {
     const limit = query.limit ?? DEFAULT_LIMIT;
     const offset = query.cursor === undefined ? 0 : decodeCursor(query.cursor, offsetCursor).o;
     const items = PERMISSION_KEYS.slice(offset, offset + limit).map((key) => ({
       key,
       area: key.split('.')[0] ?? '',
+      ...(isOwnerOnly(key) ? { ownerOnly: true, callerMayGrant: callerIsOwner } : {}),
     }));
     const next = offset + limit;
     return {
@@ -451,6 +455,8 @@ export class OperatorsService implements OnModuleInit {
       target.row.username,
       target.row.displayName,
     );
+    // Idle-expired sessions end as such first, so that the count is of live ones (ADR 0021).
+    await this.sessions.endIdleSessions(tx, { operatorId: target.id });
     const live = await repo.countActiveSessions(tx, target.id);
     // The trigger ends every session (`password_reset`) and raises auth_version; no keep_session is
     // set, so the administrator's reset keeps none. `must_change_by` is the deadline login checks.
@@ -482,6 +488,7 @@ export class OperatorsService implements OnModuleInit {
       throw problem(409, 'operator_already_disabled', 'The operator is already disabled.');
     }
     await this.assertNotLastOwner(tx, target);
+    await this.sessions.endIdleSessions(tx, { operatorId: target.id });
     const live = await repo.countActiveSessions(tx, target.id);
     // The trigger revokes every session (`disabled`) and raises auth_version.
     await repo.disable(tx, target.id);
@@ -652,6 +659,11 @@ export class OperatorsService implements OnModuleInit {
       if (hadOwner && !keepsOwner) await this.assertNotLastOwner(tx, target);
 
       if (diff.added.length > 0 || diff.removed.length > 0) {
+        // Giving the idle exemption must not revive a session that is already past its limit: those
+        // end first, under the old values (ADR 0021).
+        if (diff.added.some((a) => sets.get(a.permissionSetId)?.keys.some(isOwnerOnly))) {
+          await this.sessions.endIdleSessions(tx);
+        }
         await repo.deleteAssignments(
           tx,
           diff.removed.map((a) => a.id),
@@ -733,6 +745,9 @@ export class OperatorsService implements OnModuleInit {
     if (!canManageOperator(grants, target.grants, { callerId: actor.id, targetId: target.id })) {
       if (target.grants.isOwner && !grants.isOwner) {
         throw problem(403, 'owner_required', 'Only an owner can do this to an owner.');
+      }
+      if (holdsOwnerOnlyKey(target.grants) && !grants.isOwner) {
+        throw problem(403, 'owner_required', 'Only an owner can do this to this account.');
       }
       if (!covers(grants, target.grants)) {
         throw problem(

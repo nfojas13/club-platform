@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
-import { PERMISSION_KEYS } from '@club/contracts';
+import { OWNER_ONLY_PERMISSION_KEYS, PERMISSION_KEYS } from '@club/contracts';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Client } from 'pg';
@@ -844,11 +844,15 @@ describe('criterion 2: the Owner set cannot be changed and always has every perm
     expect(await ownerRow()).toEqual(before);
   });
 
-  it('lists systemKey owner with every key of the catalogue, and owners can use them', async () => {
+  it('lists systemKey owner with every key of the catalogue but the owner-only ones, and owners can use them', async () => {
     const list = await call('GET', '/permission-sets?limit=200', { as: viewer });
     const set = list.body.items.find((s: { id: string }) => s.id === ownerSetId);
     expect(set.systemKey).toBe('owner');
-    expect([...set.permissions].sort()).toEqual([...ALL_KEYS].sort());
+    expect([...set.permissions].sort()).toEqual(
+      ALL_KEYS.filter(
+        (key) => !(OWNER_ONLY_PERMISSION_KEYS as readonly string[]).includes(key),
+      ).sort(),
+    );
     expect((await create(owner, { name: name('ByOwner'), permissions: ALL_KEYS })).status).toBe(
       201,
     );

@@ -1,10 +1,11 @@
 import type { Branch, CurrentOperator, PermissionGrant } from '@club/contracts';
+import { isOwnerOnly } from '@club/domain';
 import type { ProfileData } from '../../db/auth-repository.js';
 
 /**
  * Merges the assignments of an operator into the effective permissions shown to the apps (06,
  * CurrentOperator). For display only: every request is checked by the server. The Owner set holds
- * every key of the catalogue, computed here. A permission held for all branches wins over a list;
+ * every key of the catalogue except the owner-only ones (ADR 0021), computed here. A permission held for all branches wins over a list;
  * branches that are archived grant nothing (ADR 0017) but are still listed.
  */
 export function buildProfile(
@@ -24,9 +25,10 @@ export function buildProfile(
   const perBranch = new Map<string, Set<string>>();
   const heldBranches = new Set<string>();
   let anyAllBranches = false;
+  const ownerKeys = catalogue.filter((key) => !isOwnerOnly(key));
 
   for (const assignment of data.assignments) {
-    const keys = assignment.isOwnerSet ? catalogue : (itemsBySet.get(assignment.setId) ?? []);
+    const keys = assignment.isOwnerSet ? ownerKeys : (itemsBySet.get(assignment.setId) ?? []);
     if (assignment.branchId === null) {
       anyAllBranches = true;
       for (const key of keys) everywhere.add(key);

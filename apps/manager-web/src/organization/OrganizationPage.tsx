@@ -4,6 +4,7 @@ import {
   organizationSchema,
   timeZoneChoices,
   validateForm,
+  webIdleSignOutSchema,
 } from '@club/ui-shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -86,6 +87,9 @@ function ReadOnly({ saved }: { saved: Organization }) {
         [t('name'), saved.name],
         [t('organization:timeZone'), saved.timeZone],
         [t('organization:defaultLanguage'), languageName(saved.defaultLocale)],
+        ...(saved.webIdleSignOutMinutes === undefined
+          ? []
+          : [[t('organization:webIdleSignOut'), String(saved.webIdleSignOutMinutes)]]),
       ].map(([term, value]) => (
         <div key={term}>
           <dt className="text-sm font-medium">{term}</dt>
@@ -96,7 +100,7 @@ function ReadOnly({ saved }: { saved: Organization }) {
   );
 }
 
-const FIELDS = ['name', 'timeZone', 'defaultLocale'] as const;
+const FIELDS = ['name', 'timeZone', 'defaultLocale', 'webIdleSignOutMinutes'] as const;
 type Field = (typeof FIELDS)[number];
 type Values = Partial<Record<Field, string>>;
 
@@ -106,6 +110,9 @@ interface Draft {
   base: string;
   values: Values;
 }
+
+/** As the form holds it: text. */
+const stored = (saved: Organization, field: Field) => String(saved[field] ?? '');
 
 const signature = (saved: Organization) => JSON.stringify(FIELDS.map((field) => saved[field]));
 
@@ -135,13 +142,16 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
     (focus.on === 'save' ? saveButton.current : inputs.current[focus.on])?.focus();
   }, [focus]);
 
-  const value = (field: Field) => draft?.values[field] ?? saved[field];
+  // Only an Owner changes the idle time (ADR 0021). An older server has no such setting.
+  const mayChangeIdle = saved.callerAccess?.changeWebIdleSignOut === true;
+  const value = (field: Field) => draft?.values[field] ?? stored(saved, field);
   const changed: Values = {};
   for (const field of FIELDS) {
     // Only what was touched: trimming an untouched stored value must not count as a change.
     if (draft?.values[field] === undefined) continue;
+    if (field === 'webIdleSignOutMinutes' && !mayChangeIdle) continue;
     const next = field === 'defaultLocale' ? value(field) : value(field).trim();
-    if (next !== saved[field]) changed[field] = next;
+    if (next !== stored(saved, field)) changed[field] = next;
   }
   const dirty = Object.keys(changed).length > 0;
   const current = signature(saved);
@@ -163,7 +173,7 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
     setCodes((old) => ({ ...old, [field]: undefined }));
     setDraft((old) => ({
       base: old && dirty ? old.base : current,
-      values: { ...old?.values, [field]: next === saved[field] ? undefined : next },
+      values: { ...old?.values, [field]: next === stored(saved, field) ? undefined : next },
     }));
   };
   const discard = () => {
@@ -188,7 +198,18 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
       name: changed.name ?? 'unchanged',
       timeZone: changed.timeZone ?? 'UTC',
     });
-    if (!checked.ok) return refuse(checked.errors);
+    const idle =
+      changed.webIdleSignOutMinutes === undefined
+        ? undefined
+        : validateForm(webIdleSignOutSchema, {
+            webIdleSignOutMinutes: changed.webIdleSignOutMinutes,
+          });
+    if (!checked.ok || idle?.ok === false) {
+      return refuse({
+        ...(checked.ok ? {} : checked.errors),
+        ...(idle?.ok === false ? idle.errors : {}),
+      });
+    }
     setCodes({});
     if (changed.timeZone) return setConfirming(true);
     void save();
@@ -198,7 +219,12 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
     setConfirming(false);
     report(undefined);
     setMessage(undefined);
-    const body = { version: saved.version, ...changed };
+    const { webIdleSignOutMinutes: minutes, ...texts } = changed;
+    const body = {
+      version: saved.version,
+      ...texts,
+      ...(minutes === undefined ? {} : { webIdleSignOutMinutes: Number(minutes) }),
+    };
     const outcome = await run(JSON.stringify(body), () =>
       tracked(
         () => auth.client.request('patch', '/organization', { body }),
@@ -236,7 +262,7 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
       if (!old) return old;
       const values: Values = {};
       for (const field of FIELDS) {
-        if (old.values[field]?.trim() !== latest[field]) values[field] = old.values[field];
+        if (old.values[field]?.trim() !== stored(latest, field)) values[field] = old.values[field];
       }
       return { base: signature(latest), values };
     });
@@ -249,7 +275,7 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
   const savedNow = (field: Field) =>
     reloaded && changed[field] !== undefined
       ? t('organization:savedNow', {
-          value: field === 'defaultLocale' ? languageName(saved[field]) : saved[field],
+          value: field === 'defaultLocale' ? languageName(saved[field]) : stored(saved, field),
         })
       : undefined;
   const ref = (field: Field) => (element: HTMLElement | null) => {
@@ -311,6 +337,29 @@ function Editor({ saved, report }: { saved: Organization; report: Report }) {
             </option>
           ))}
         </SelectField>
+        {saved.webIdleSignOutMinutes !== undefined &&
+          (mayChangeIdle ? (
+            <TextField
+              ref={ref('webIdleSignOutMinutes')}
+              label={t('organization:webIdleSignOut')}
+              inputMode="numeric"
+              autoComplete="off"
+              required
+              readOnly={busy}
+              value={value('webIdleSignOutMinutes')}
+              onChange={(event) => change('webIdleSignOutMinutes', event.target.value)}
+              hint={savedNow('webIdleSignOutMinutes') ?? t('organization:webIdleSignOutHint')}
+              error={fieldMessage(codes.webIdleSignOutMinutes)}
+            />
+          ) : (
+            <dl>
+              <dt className="text-sm font-medium">{t('organization:webIdleSignOut')}</dt>
+              <dd>{saved.webIdleSignOutMinutes}</dd>
+              <dd className="text-sm text-muted-foreground">
+                {t('organization:webIdleSignOutOwnerOnly')}
+              </dd>
+            </dl>
+          ))}
         {stale && <StaleNotice onReload={() => void refresh()} />}
         <FormError>{message}</FormError>
         <div className="flex flex-wrap gap-2">

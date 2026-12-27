@@ -30,6 +30,7 @@ interface Ready {
   readonly type: 'ready';
   readonly owner: string;
   readonly ownerPassword: string;
+  readonly adminUrl: string;
 }
 
 function ready(stack: ChildProcess): Promise<Ready> {
@@ -88,7 +89,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   });
   let web: PreviewServer | undefined;
   try {
-    const { owner, ownerPassword } = await ready(stack);
+    const { owner, ownerPassword, adminUrl } = await ready(stack);
     // vite.config.ts reads it for the /api proxy, which `preview` shares with the dev server.
     process.env.API_PORT = String(apiPort);
     web = await preview({ root: app, preview: { host: HOST, port: webPort, strictPort: true } });
@@ -96,6 +97,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     process.env.E2E_BASE_URL = origin;
     process.env.E2E_OWNER = owner;
     process.env.E2E_OWNER_PASSWORD = ownerPassword;
+    process.env.E2E_ADMIN_DATABASE_URL = adminUrl;
   } catch (err) {
     await stop(stack).catch(() => undefined);
     throw err;

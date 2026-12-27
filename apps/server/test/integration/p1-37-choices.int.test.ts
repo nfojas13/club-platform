@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { NAME_FORBIDDEN_CHARACTERS, PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
+import {
+  NAME_FORBIDDEN_CHARACTERS,
+  OWNER_ONLY_PERMISSION_KEYS,
+  PERMISSION_KEYS,
+  type PermissionKey,
+} from '@club/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PasswordHasher } from '../../src/modules/auth/index.js';
 import { QueueFullError } from '../../src/modules/auth/semaphore.js';
@@ -333,10 +338,14 @@ describe('who has a permission set', () => {
     expect((await get(`/permission-sets/${set}`, editor)).status).toBe(403);
   });
 
-  it('shows the Owner set with every key', async () => {
+  it('shows the Owner set with every key but the owner-only ones', async () => {
     const [row] = await harness.query(`SELECT id FROM permission_sets WHERE system_key = 'owner'`);
     const shown = await setOf(row?.id as string, owner);
-    expect(shown.permissions).toEqual([...(PERMISSION_KEYS as readonly PermissionKey[])]);
+    expect(shown.permissions).toEqual(
+      (PERMISSION_KEYS as readonly PermissionKey[]).filter(
+        (key) => !(OWNER_ONLY_PERMISSION_KEYS as readonly string[]).includes(key),
+      ),
+    );
   });
 });
 

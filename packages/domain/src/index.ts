@@ -1,7 +1,10 @@
 export { DomainError, type DomainErrorCode } from './errors.js';
 export { Money } from './money.js';
 export {
+  OWNER_ONLY_KEYS,
   OWNER_SYSTEM_KEY,
+  holdsOwnerOnlyKey,
+  isOwnerOnly,
   branchesWithPermission,
   buildGrants,
   canEditPermissionSet,

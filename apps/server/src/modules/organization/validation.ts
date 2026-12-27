@@ -1,3 +1,4 @@
+import { WEB_IDLE_SIGN_OUT } from '@club/contracts';
 import { z } from 'zod';
 import { isStorableName, pageQuery, reason, version } from '../operators/index.js';
 
@@ -17,6 +18,12 @@ export const updateOrganizationBody = z.strictObject({
   name: name.optional(),
   timeZone: timeZone.optional(),
   defaultLocale: defaultLocale.optional(),
+  webIdleSignOutMinutes: z
+    .number()
+    .int()
+    .min(WEB_IDLE_SIGN_OUT.minMinutes)
+    .max(WEB_IDLE_SIGN_OUT.maxMinutes)
+    .optional(),
 });
 
 export const createBranchBody = z.strictObject({

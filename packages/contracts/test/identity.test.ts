@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FREE_FORM_ALLOW_LIST,
   SECRET_ALLOW_LIST,
+  UNAUDITED_OPERATIONS,
   findFreeFormObjects,
   findSecretProperties,
   looksSecret,
@@ -16,7 +17,9 @@ import {
   EVENT_TYPES,
   NAME_FORBIDDEN_CHARACTERS,
   NAME_FORBIDDEN_CLASS,
+  OWNER_ONLY_PERMISSION_KEYS,
   PERMISSION_KEYS,
+  WEB_IDLE_SIGN_OUT,
 } from '../src/index.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -41,6 +44,8 @@ const PHASE_1: [string, string][] = [
   ['POST /auth/mobile/refresh', 'public'],
   ['POST /auth/logout', 'any'],
   ['GET /auth/me', 'any'],
+  ['GET /auth/activity', 'any'],
+  ['POST /auth/activity', 'any'],
   ['POST /auth/change-password', 'any'],
   ['GET /auth/sessions', 'any'],
   ['DELETE /auth/sessions/{sessionId}', 'any'],
@@ -123,6 +128,8 @@ describe('coverage of 06 section 2, Phase 1', () => {
     'POST /auth/mobile/login',
     'POST /auth/mobile/refresh',
     'POST /auth/logout',
+    // Repeating the activity signal is harmless.
+    'POST /auth/activity',
   ];
   it.each(operations.filter((entry) => entry.method === 'post'))(
     '$key uses an Idempotency-Key as 06 requires',
@@ -539,8 +546,9 @@ describe('hardening from the P1-05 reviews', () => {
 
   it('names an audit action on every mutating operation (M3)', () => {
     for (const { key, method, operation } of operations) {
-      if (method === 'get') expect(operation['x-audit-action'], key).toBeUndefined();
-      else expect(operation['x-audit-action'], key).toMatch(/^[a-z_]+\.[a-z_]+$/);
+      if (method === 'get' || UNAUDITED_OPERATIONS.includes(operation.operationId as string)) {
+        expect(operation['x-audit-action'], key).toBeUndefined();
+      } else expect(operation['x-audit-action'], key).toMatch(/^[a-z_]+\.[a-z_]+$/);
     }
   });
 
@@ -559,12 +567,18 @@ describe('hardening from the P1-05 reviews', () => {
     expect(describe_('POST /auth/change-password')).toContain('per operator and per session');
   });
 
-  it('marks exactly me, change-password and logout as allowed during a forced change (M7)', () => {
+  it('marks exactly me, change-password, logout and activity as allowed during a forced change (M7)', () => {
     const marked = operations
       .filter((entry) => entry.operation['x-allowed-while-password-change'] === true)
       .map((entry) => entry.key)
       .sort();
-    expect(marked).toEqual(['GET /auth/me', 'POST /auth/change-password', 'POST /auth/logout']);
+    expect(marked).toEqual([
+      'GET /auth/activity',
+      'GET /auth/me',
+      'POST /auth/activity',
+      'POST /auth/change-password',
+      'POST /auth/logout',
+    ]);
   });
 
   it('limits the Owner set to all branches and checks owners race-safely (M8)', () => {
@@ -1032,5 +1046,57 @@ describe('PermissionSet.operatorCount (P1-37)', () => {
     const route = find('GET /permission-sets/{permissionSetId}/operators');
     expect(route?.['x-required-permission']).toBe('operators.view');
     expect(set.properties.operatorCount?.description).toContain('holds operators.view');
+  });
+});
+
+describe('web idle sign-out (ADR 0021)', () => {
+  const schema = (name: string) => document.components.schemas[name] as JsonObject;
+  const property = (name: string, field: string) =>
+    (schema(name).properties as JsonObject)[field] as JsonObject;
+
+  it.each(['Organization', 'UpdateOrganizationRequest'])('%s bounds the limit', (name) => {
+    expect(property(name, 'webIdleSignOutMinutes')).toMatchObject({
+      type: 'integer',
+      minimum: WEB_IDLE_SIGN_OUT.minMinutes,
+      maximum: WEB_IDLE_SIGN_OUT.maxMinutes,
+    });
+  });
+
+  it('keeps the new response fields optional for an older server', () => {
+    expect(schema('Organization').required).not.toContain('webIdleSignOutMinutes');
+    expect(schema('Organization').required).not.toContain('callerAccess');
+    expect(schema('PermissionDefinition').required).toEqual(['key', 'area']);
+    expect(schema('IdleSignOut').required).toEqual(['applies', 'timeoutSeconds']);
+  });
+
+  it('has one operation that records activity, and one that only reads', () => {
+    for (const key of ['GET /auth/activity', 'POST /auth/activity']) {
+      expect(find(key)).toMatchObject({
+        'x-any-operator': true,
+        'x-allowed-while-password-change': true,
+      });
+      expect(find(key)?.requestBody).toBeUndefined();
+    }
+  });
+
+  it('leaves only the listed operation without an audit entry', () => {
+    const silent = operations
+      .filter(({ method, operation }) => method !== 'get' && !operation['x-audit-action'])
+      .map(({ operation }) => operation.operationId);
+    expect(silent).toEqual(UNAUDITED_OPERATIONS);
+  });
+
+  it('names an owner-only key that is in the catalogue', () => {
+    expect(OWNER_ONLY_PERMISSION_KEYS).toEqual(['operators.idle_signout_exempt']);
+    for (const key of OWNER_ONLY_PERMISSION_KEYS) expect(PERMISSION_KEYS).toContain(key);
+  });
+
+  it('promises a session cookie on web sign-in and refresh', () => {
+    for (const key of ['POST /auth/login', 'POST /auth/refresh']) {
+      const ok = (find(key)?.responses as JsonObject)['200'] as JsonObject;
+      const cookie = JSON.stringify((ok.headers as JsonObject)['Set-Cookie']);
+      expect(cookie).toContain('session cookie');
+      expect(cookie).not.toContain('Max-Age=<');
+    }
   });
 });

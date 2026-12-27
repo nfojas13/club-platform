@@ -42,7 +42,6 @@ export interface LoginResult {
   /** The web controller moves this into a cookie; only the mobile response body may carry it. */
   readonly refreshToken: string;
   readonly refreshTokenExpiresAt: string;
-  readonly refreshMaxAgeSeconds: number;
   readonly operator: CurrentOperator;
 }
 
@@ -460,7 +459,6 @@ export class LoginService {
         accessTokenExpiresAt: signed.expiresAt.toISOString(),
         refreshToken: family.refreshToken,
         refreshTokenExpiresAt: family.refreshTokenExpiresAt,
-        refreshMaxAgeSeconds: family.refreshTokenMaxAgeSeconds,
         operator: { ...preview, sessionId },
       },
     };

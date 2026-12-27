@@ -3,7 +3,7 @@
   "info": {
     "title": "Club Management Platform API",
     "version": "1.0.0",
-    "description": "Every operation answers errors with the shared Problem response. Every operation declares who may call it with exactly one of x-public, x-any-operator or x-required-permission (README). Every operation that is not a GET names its audit entry in x-audit-action. The idempotency store keeps only an HMAC-SHA-256 of the canonical request (key held by the server in the encrypted settings store, so a leaked store cannot be used to guess a password) and the response, never the request body. A key is scoped to the caller, the method and the concrete path including ids, and kept for 24 hours."
+    "description": "Every operation answers errors with the shared Problem response. Every operation declares who may call it with exactly one of x-public, x-any-operator or x-required-permission (README). Every operation that is not a GET names its audit entry in x-audit-action, except the activity signal (POST /auth/activity, ADR 0021). The idempotency store keeps only an HMAC-SHA-256 of the canonical request (key held by the server in the encrypted settings store, so a leaked store cannot be used to guess a password) and the response, never the request body. A key is scoped to the caller, the method and the concrete path including ids, and kept for 24 hours."
   },
   "servers": [
     {
@@ -191,7 +191,7 @@
                 "$ref": "#/components/headers/Pragma"
               },
               "Set-Cookie": {
-                "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
+                "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
                 "schema": {
                   "type": "string"
                 }
@@ -228,7 +228,7 @@
       "post": {
         "operationId": "refreshOperatorSession",
         "summary": "Gets a new access token on the web, using the refresh cookie.",
-        "description": "Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. Max-Age of the new cookie is min(idle expiry, absolute expiry). The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.",
+        "description": "Rotates the refresh token with one atomic conditional update (the row still holds the presented hash and is not replaced); zero rows updated means reuse, which revokes the whole session family and answers 401 refresh_token_invalid. That code is also the answer for an unknown, expired or revoked token, and for a token issued by the mobile route (a web family cannot refresh through the mobile route and the other way round). The session id and the JWT sid stay the same across rotations. The session's expiry is min(idle expiry, absolute expiry); the new cookie is a session cookie without Max-Age. A web session past its idle sign-out limit is ended (reason idle_timeout) and answers 401 refresh_token_invalid. A refresh is never activity. The X-Requested-With header is required as a second defence against cross-site requests; without it: 403 csrf_check_failed. The server also checks the Origin header against a strict CORS allow-list before it reads the cookie, so a refused request never consumes the token. Several browser tabs must share one refresh. Every successful refresh is audited as operator_session.refreshed (about one row per 15 minutes per active session; HUMAN: drop it if the volume is not wanted), and reuse is always audited as the security event operator_session.refresh_reuse_detected.",
         "x-public": true,
         "security": [],
         "parameters": [
@@ -250,7 +250,7 @@
                 "$ref": "#/components/headers/Pragma"
               },
               "Set-Cookie": {
-                "description": "The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
+                "description": "The replacement refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints.",
                 "schema": {
                   "type": "string"
                 }
@@ -536,6 +536,93 @@
         "x-allowed-while-password-change": true
       }
     },
+    "/auth/activity": {
+      "get": {
+        "operationId": "getIdleSignOut",
+        "summary": "Reads the idle sign-out state of the calling session.",
+        "description": "Reading is not activity: this changes nothing. The web app calls it to learn its limit and before it warns or signs out, because another tab may have been used meanwhile. A session that is already past its limit answers 401 unauthenticated, as on every operation.",
+        "x-any-operator": true,
+        "x-allowed-while-password-change": true,
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the calling session stands.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/identity.schema.json#/$defs/IdleSignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "recordOperatorActivity",
+        "summary": "Says that a person used the keyboard or pointer.",
+        "description": "The only request, besides signing in, that counts as activity (ADR 0021). The web app sends it after real keyboard or pointer input, at most once a minute, and never for timers, background checks or socket messages. It sets the last activity of the calling session to the database time, in one conditional update: a session already past its limit is not revived and answers 401 unauthenticated. No body and no Idempotency-Key: repeating it is harmless. Not audited, by exception: it would be a row per person per minute. A mobile session gets 200 with applies false.",
+        "x-any-operator": true,
+        "x-allowed-while-password-change": true,
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the calling session stands.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/identity.schema.json#/$defs/IdleSignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/auth/change-password": {
       "post": {
         "operationId": "changeOwnPassword",
@@ -650,7 +737,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The id of a session is the id of its family and does not change when the refresh token rotates."
+        "description": "The id of a session is the id of its family and does not change when the refresh token rotates. Web sessions past their idle sign-out limit are not listed."
       }
     },
     "/auth/sessions/{sessionId}": {
@@ -1293,7 +1380,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The target rule does not apply to reading."
+        "description": "The target rule does not apply to reading. Web sessions past their idle sign-out limit are not listed."
       },
       "delete": {
         "operationId": "revokeOperatorSessions",
@@ -1920,7 +2007,7 @@
           }
         },
         "x-audit-action": "organization.updated",
-        "description": "Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively."
+        "description": "Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively. Changing webIdleSignOutMinutes is for Owners only (403 owner_required). It applies to live web sessions at once, by their real last activity: sessions already past the old limit are ended first, so a higher limit revives none, and a lower one ends every session idle longer than it."
       }
     },
     "/time-zones": {
@@ -2414,7 +2501,7 @@
         "name": "__Secure-club_refresh",
         "in": "cookie",
         "required": true,
-        "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=<seconds until the session's idle expiry>. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid.",
+        "description": "The refresh token. Set-Cookie: __Secure-club_refresh=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth. No Max-Age and no Expires: a session cookie, which the browser drops when it closes (ADR 0021); the server still ends the session by its own times. HttpOnly keeps it from scripts, Secure and the prefix keep it off plain HTTP, SameSite=Strict keeps it out of cross-site requests, and the narrow Path sends it only to the auth endpoints. A missing cookie answers 401 refresh_token_invalid.",
         "schema": {
           "type": "string"
         }

@@ -5,12 +5,12 @@ export const CSRF_HEADER_VALUE = 'club-web';
 /**
  * Set-Cookie value for the web refresh token (ADR 0017). `Secure` is always on (browsers treat
  * localhost as secure, so no configuration flag is needed); no `Domain`, so the cookie belongs to
- * the exact host; `SameSite=Strict`; a narrow path. `maxAgeSeconds` is the time to the session's
- * idle expiry, at least 1.
+ * the exact host; `SameSite=Strict`; a narrow path. No `Max-Age` and no `Expires`: a session
+ * cookie, which the browser drops when it closes (ADR 0021); the server ends the session by its
+ * own times.
  */
-export function refreshCookie(token: string, maxAgeSeconds: number): string {
-  const age = Math.max(1, Math.floor(maxAgeSeconds));
-  return `${REFRESH_COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=${REFRESH_COOKIE_PATH}; Max-Age=${age}`;
+export function refreshCookie(token: string): string {
+  return `${REFRESH_COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=${REFRESH_COOKIE_PATH}`;
 }
 
 /** Same name, Path and flags, an empty value and Max-Age=0, as the contract requires. */
