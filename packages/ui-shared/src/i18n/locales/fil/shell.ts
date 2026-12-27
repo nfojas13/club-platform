@@ -31,4 +31,6 @@ export const shell: typeof english = {
   noPermissionTitle: 'Walang access',
   errorTitle: 'Nagkaproblema',
   offlineTitle: 'Walang koneksyon',
+  updateReady: 'May bagong bersyon. I-save muna ang ginagawa mo, saka mag-reload.',
+  updateReloading: 'Nagre-reload…',
 };

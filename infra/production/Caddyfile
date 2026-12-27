@@ -1,0 +1,77 @@
+# The production proxy: the built web app and the server on one address.
+#
+# TLS: Phase 1 uses Caddy's own local authority (`tls internal`) for the name in CLUB_HOSTNAME.
+# Every device must trust that authority's root certificate (README.md), or the browser warns and
+# the service worker does not install. Real certificates are open question Q6
+# (docs/architecture/08-questions-and-risks.md) and are not decided here.
+{
+	admin off
+	# Nothing inside the container needs to trust the local authority.
+	skip_install_trust
+	# HTTPS only: no plain HTTP listener that redirects.
+	auto_https disable_redirects
+	# Browsers send no server name for an IP address.
+	default_sni {$CLUB_HOSTNAME}
+	# No HTTP/3: only the TCP port is published.
+	servers {
+		protocols h1 h2
+	}
+}
+
+# The container's own health check. Bound to loopback and not published.
+http://:8081 {
+	bind 127.0.0.1
+	respond "ok" 200
+}
+
+https://{$CLUB_HOSTNAME} {
+	tls internal
+	root * /srv/web
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# The API and the WebSocket. Caddy replaces any X-Forwarded-For the client sent with the
+	# address it saw; the server trusts exactly this one hop (TRUST_PROXY=1).
+	@server path /api /api/* /ws /ws/*
+	handle @server {
+		reverse_proxy server-api:3000
+	}
+
+	# Health and metrics are never served here, and must not fall through to the web app.
+	@internal path /health /health/* /metrics /metrics/*
+	handle @internal {
+		respond 404
+	}
+
+	# Vite puts a hash of the content into these names, so a name never changes its content.
+	# Only a file that exists gets the long lifetime, and a missing one is a 404, not the app.
+	handle /assets/* {
+		@built file
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything with a fixed name (index.html, sw.js, registerSW.js, the manifest, icons) is never
+	# stored by the HTTP cache, so a new version is seen at once. Other paths are screens of the app.
+	handle {
+		header Cache-Control no-store
+		try_files {path} /index.html
+		file_server {
+			# Serve /index.html itself instead of redirecting to /.
+			disable_canonical_uris
+		}
+	}
+
+	# When the server does not answer. Applications translate the code.
+	handle_errors 502 503 504 {
+		header Content-Type application/problem+json
+		header Cache-Control no-store
+		respond `{"type":"about:blank","title":"The server is not answering","status":{err.status_code},"code":"api_unreachable"}`
+	}
+}

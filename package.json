@@ -23,7 +23,8 @@
     "db:seed": "turbo run build --filter=@club/server && node --env-file-if-exists=.env apps/server/dist/setup/seed.main.js",
     "test:integration": "turbo run build --filter=@club/server^... && pnpm --filter @club/server test:integration",
     "stack:up": "docker compose --env-file .env --env-file .env.admin up -d --wait",
-    "stack:down": "docker compose --env-file .env --env-file .env.admin down"
+    "stack:down": "docker compose --env-file .env --env-file .env.admin down",
+    "stack:prod": "docker compose -f infra/production/docker-compose.yml --env-file infra/production/.env --env-file infra/production/.env.admin"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

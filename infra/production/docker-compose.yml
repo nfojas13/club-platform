@@ -1,0 +1,268 @@
+# The production stack of one club (docs/architecture/01-tech-stack.md section 7). It is separate
+# from the development stack (docker-compose.yml in the repository root) and shares nothing with it.
+# How to set it up and run it: README.md in this folder.
+#
+# Only the proxy is published. The API is reachable through the proxy alone, PostgreSQL has no
+# network at all (the server reaches it over a unix socket), and Redis is on an internal network.
+name: club-production
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+# What the API, the worker and the setup commands read. Never the superuser or the migration
+# credentials: the server refuses to start in production when one of them is present.
+x-app-environment: &app-environment
+  NODE_ENV: production
+  # A unix socket, which production accepts without TLS (apps/server/README.md, Connection rules).
+  DATABASE_URL: postgres://club_app:${APP_DB_PASSWORD:?fill in the env file}@%2Fvar%2Frun%2Fpostgresql/club_platform
+  REDIS_URL: redis://:${REDIS_PASSWORD:?fill in the env file}@redis:6379
+
+# Our two images are built here and exist in no registry. The localhost/ name and pull_policy make
+# sure that nothing ever fetches an image of that name from somewhere else.
+x-server: &server
+  image: localhost/club-platform/server:${CLUB_VERSION:-local}
+  pull_policy: never
+  # Keys and optional settings of the server. It holds no admin credential (.env.example).
+  env_file: ${CLUB_ENV_FILE:-.env}
+  init: true
+  user: node
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+
+services:
+  proxy:
+    image: localhost/club-platform/proxy:${CLUB_VERSION:-local}
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: infra/production/Dockerfile
+      target: proxy
+    restart: unless-stopped
+    init: true
+    environment:
+      CLUB_HOSTNAME: ${CLUB_HOSTNAME:?set the name that browsers use for this server}
+    ports:
+      - '${CLUB_BIND_ADDRESS:-0.0.0.0}:${CLUB_HTTPS_PORT:-443}:443'
+    user: '10001:10001'
+    read_only: true
+    cap_drop:
+      - ALL
+    # The caddy binary carries this capability; without it in the set the kernel refuses to run it.
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # Holds the local certificate authority. Losing it means trusting a new one on every device.
+      - proxy_data:/data
+      - proxy_config:/config
+    networks:
+      - frontend
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8081/']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    logging: *logging
+
+  server-api:
+    <<: *server
+    build:
+      context: ../..
+      dockerfile: infra/production/Dockerfile
+      target: server
+    command: ['node', 'apps/server/dist/main-api.js']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *app-environment
+      # Reachable from the proxy; the port is not published.
+      HOST: 0.0.0.0
+      API_PORT: '3000'
+      # Health and metrics have no sign-in: they stay inside this container.
+      INTERNAL_HOST: 127.0.0.1
+      INTERNAL_PORT: '3001'
+      # Exactly one proxy in front (ADR 0019). Do not put another one before Caddy without
+      # changing this and the Caddyfile.
+      TRUST_PROXY: '1'
+      # The one origin that may use the cookie routes and the WebSocket. Set CLUB_ORIGIN when the
+      # port is not 443.
+      AUTH_ALLOWED_ORIGINS: ${CLUB_ORIGIN:-https://${CLUB_HOSTNAME}}
+    volumes:
+      - postgres_socket:/var/run/postgresql:ro
+    networks:
+      - frontend
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/v1/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  server-worker:
+    <<: *server
+    command: ['node', 'apps/server/dist/main-worker.js']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *app-environment
+    volumes:
+      - postgres_socket:/var/run/postgresql:ro
+    networks:
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18.7-trixie
+    restart: unless-stopped
+    init: true
+    # As its own user from the start, so the entrypoint needs no capability at all.
+    user: postgres
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+    command:
+      - postgres
+      - -c
+      # The image would trust every login over the socket; this file asks for a password.
+      - hba_file=/etc/club/pg_hba.conf
+      - -c
+      - listen_addresses=localhost
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?fill in the admin env file}
+      POSTGRES_DB: club_platform
+    network_mode: none
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - postgres_socket:/var/run/postgresql
+      - ./pg_hba.conf:/etc/club/pg_hba.conf:ro
+    healthcheck:
+      # Over TCP on purpose: first-time set-up runs a temporary server that only answers on the
+      # socket.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'club_platform']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+    logging: *logging
+
+  redis:
+    image: redis:8.12.2-trixie
+    restart: unless-stopped
+    user: redis
+    cap_drop:
+      - ALL
+    # Only rebuildable data (ADR 0002): no persistence.
+    command:
+      - redis-server
+      - --save
+      - ''
+      - --appendonly
+      - 'no'
+      - --requirepass
+      - ${REDIS_PASSWORD:?fill in the env file}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    tmpfs:
+      - /data
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    logging: *logging
+
+  # One-off: database roles and migrations. The only container besides postgres that sees the
+  # superuser and migration passwords, and it exists only while the command runs.
+  db-admin:
+    image: localhost/club-platform/server:${CLUB_VERSION:-local}
+    pull_policy: never
+    profiles: [ops]
+    restart: 'no'
+    init: true
+    user: node
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    network_mode: none
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://club_app:${APP_DB_PASSWORD}@%2Fvar%2Frun%2Fpostgresql/club_platform
+      MIGRATION_DATABASE_URL: postgres://club_migrator:${MIGRATOR_DB_PASSWORD:?fill in the admin env file}@%2Fvar%2Frun%2Fpostgresql/club_platform
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    command: ['node', 'apps/server/dist/db/cli/migrate.js']
+    volumes:
+      - postgres_socket:/var/run/postgresql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-off: commands in apps/server/dist/setup/ (create-owner), with the application role only.
+  # `run` gives them the interactive terminal they ask for.
+  setup:
+    <<: *server
+    profiles: [ops]
+    restart: 'no'
+    environment:
+      <<: *app-environment
+    network_mode: none
+    command: ['node', 'apps/server/dist/setup/create-owner.main.js']
+    volumes:
+      - postgres_socket:/var/run/postgresql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  postgres_data:
+  # In memory: it holds only the socket, which must not outlive a restart.
+  postgres_socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: mode=3775,uid=999,gid=999
+  proxy_data:
+  proxy_config:

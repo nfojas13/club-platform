@@ -15,6 +15,17 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "../../packages/api-client/src/**"]
     },
+    // test/deploy reads the production set-up, which is outside this package.
+    "@club/server#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../infra/**",
+        "../../.dockerignore",
+        "../../docker-compose.yml",
+        "../../.nvmrc"
+      ]
+    },
     // Reads every package.json, which the cache key for this package does not cover.
     "@club/eslint#test": { "dependsOn": ["^build"], "cache": false }
   }

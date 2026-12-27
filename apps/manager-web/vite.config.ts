@@ -48,7 +48,8 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
       noDevelopmentCode,
       VitePWA({
-        // A new version waits until every tab is closed, so a form is never reloaded away.
+        // A new version waits until every tab is closed or the operator asks for it (src/update),
+        // so a form is never reloaded away.
         registerType: 'prompt',
         injectRegister: 'script-defer',
         manifest: {

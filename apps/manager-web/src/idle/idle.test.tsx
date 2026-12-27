@@ -43,6 +43,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  // A test may give the browser a service worker; no other test may see it.
+  Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
 const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
@@ -378,6 +380,23 @@ describe('the signed-in app', () => {
     await pass(1900);
     expect(signInShown()).toBe(true);
     expect(alerts()).toContain(en.idleSignedOut);
+    expect(server.session.count('post')).toBe(0);
+  });
+
+  it('offers a new version to a tab that was signed out, and offering it is not activity', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        ready: Promise.resolve(
+          Object.assign(new EventTarget(), { waiting: {}, update: () => Promise.resolve() }),
+        ),
+      },
+    });
+    const server = appServer();
+    openTab(server);
+    await pass(1900);
+    expect(signInShown()).toBe(true);
+    expect(screen.getByText(resources.en.shell.updateReady)).toBeTruthy();
     expect(server.session.count('post')).toBe(0);
   });
 
