@@ -19,7 +19,19 @@ export type OperatorRow = {
   readonly mustChangePassword: boolean;
   /** UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`; null when the password is not a temporary one. */
   readonly mustChangeBy: string | null;
+  /** The deadline has passed, by the database clock; false without a deadline. */
+  readonly mustChangeExpired: boolean;
   readonly version: number;
+};
+
+/** One operator who has a given set. */
+export type SetHolderRow = {
+  readonly operatorId: string;
+  readonly username: string;
+  readonly displayName: string;
+  readonly status: 'active' | 'disabled';
+  readonly allBranches: boolean;
+  readonly branchIds: readonly string[];
 };
 
 export type AssignmentRow = {
@@ -61,7 +73,8 @@ const ts = (column: string, format = MS): SQL =>
 const OPERATOR_COLUMNS = sql`
   o.id::text AS "id", o.username AS "username", o.display_name AS "displayName",
   o.status AS "status", o.must_change_password AS "mustChangePassword",
-  ${ts('o.must_change_by')} AS "mustChangeBy", o.version AS "version"`;
+  ${ts('o.must_change_by')} AS "mustChangeBy",
+  coalesce(o.must_change_by <= now(), false) AS "mustChangeExpired", o.version AS "version"`;
 
 const uuidList = (ids: readonly string[]): SQL =>
   sql.join(
@@ -304,6 +317,67 @@ export const operatorAdminRepository = {
                           FILTER (WHERE i.permission_key IS NOT NULL), ARRAY[]::text[]) AS "permissions"
           FROM permission_sets s LEFT JOIN permission_set_items i ON i.permission_set_id = s.id
           WHERE ${after} GROUP BY s.id ORDER BY s.id LIMIT ${query.limit}`,
+    );
+    return res.rows;
+  },
+
+  /** Whether a temporary password's deadline has passed, by the database clock. */
+  async deadlinePassed(tx: Transaction, deadline: string): Promise<boolean> {
+    const res = await tx.db.execute<{ passed: boolean }>(
+      sql`SELECT ${deadline}::timestamptz <= now() AS "passed"`,
+    );
+    return first(res.rows)?.passed ?? false;
+  },
+
+  /** The system key and the keys of each of the sets, in one query. */
+  async setsByIds(
+    tx: Transaction,
+    ids: readonly string[],
+  ): Promise<Pick<SetRow, 'id' | 'systemKey' | 'permissions'>[]> {
+    if (ids.length === 0) return [];
+    const res = await tx.db.execute<Pick<SetRow, 'id' | 'systemKey' | 'permissions'>>(
+      sql`SELECT s.id::text AS "id", s.system_key AS "systemKey",
+                 ARRAY(SELECT i.permission_key FROM permission_set_items i
+                       WHERE i.permission_set_id = s.id) AS "permissions"
+          FROM permission_sets s WHERE s.id IN (${uuidList(ids)})`,
+    );
+    return res.rows;
+  },
+
+  /** Distinct operators per set, in one query; a set nobody has is missing from the map. */
+  async holderCounts(tx: Transaction, setIds: readonly string[]): Promise<Map<string, number>> {
+    if (setIds.length === 0) return new Map();
+    const res = await tx.db.execute<{ id: string; n: number }>(
+      sql`SELECT a.permission_set_id::text AS "id", count(DISTINCT a.operator_id)::int AS "n"
+          FROM operator_assignments a WHERE a.permission_set_id IN (${uuidList(setIds)})
+          GROUP BY a.permission_set_id`,
+    );
+    return new Map(res.rows.map((r) => [r.id, r.n]));
+  },
+
+  async activeBranchIds(tx: Transaction): Promise<string[]> {
+    const res = await tx.db.execute<{ id: string }>(
+      sql`SELECT id::text AS "id" FROM branches WHERE status = 'active' ORDER BY id`,
+    );
+    return res.rows.map((r) => r.id);
+  },
+
+  /** One row per operator who has the set, whatever their status or the branch, oldest first. */
+  async holdersOfSet(
+    tx: Transaction,
+    setId: string,
+    query: { readonly afterId?: string; readonly limit: number },
+  ): Promise<SetHolderRow[]> {
+    const after = query.afterId === undefined ? sql`true` : sql`o.id > ${query.afterId}::uuid`;
+    const res = await tx.db.execute<SetHolderRow>(
+      sql`SELECT o.id::text AS "operatorId", o.username AS "username",
+                 o.display_name AS "displayName", o.status AS "status",
+                 bool_or(a.branch_id IS NULL) AS "allBranches",
+                 COALESCE(array_agg(a.branch_id::text ORDER BY a.branch_id)
+                          FILTER (WHERE a.branch_id IS NOT NULL), ARRAY[]::text[]) AS "branchIds"
+          FROM operator_assignments a JOIN operators o ON o.id = a.operator_id
+          WHERE a.permission_set_id = ${setId}::uuid AND ${after}
+          GROUP BY o.id ORDER BY o.id LIMIT ${query.limit}`,
     );
     return res.rows;
   },

@@ -5,12 +5,10 @@ import {
   NO_CHANGES,
   permissionLock,
   permissionSetNameSchema,
-  permissionSetUsers,
   togglePermission,
   validateForm,
   type PermissionChanges,
   type PermissionKey,
-  type SetUser,
 } from '@club/ui-shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -27,9 +25,7 @@ import {
   SETS_KEY,
   useBranches,
   useCommand,
-  usePermissionSets,
   useSession,
-  type Operator,
   type PermissionSet,
 } from '../shared/data';
 import {
@@ -44,11 +40,14 @@ import {
 } from '../shared/parts';
 import { Page } from '../pages/pages';
 import {
-  useAllOperators,
+  setKey,
   useCatalogue,
   useMayManage,
+  usePermissionSet,
+  useSetOperators,
   useTracked,
   type PermissionDefinition,
+  type SetOperator,
 } from './data';
 import { KeyList, PermissionChecklist, PermissionSummary } from './parts';
 
@@ -61,9 +60,9 @@ export function PermissionSetDetail() {
 function Detail({ id }: { id: string }) {
   const { t } = useT();
   const mayManage = useMayManage();
-  const sets = usePermissionSets();
+  const current = usePermissionSet(id);
   const catalogue = useCatalogue();
-  const usage = useAllOperators();
+  const usage = useSetOperators(id);
   const location = useLocation();
   const navigate = useNavigate();
   const [notice, setNotice] = useState<Notice | undefined>(() =>
@@ -86,9 +85,13 @@ function Detail({ id }: { id: string }) {
   useEffect(() => {
     if (location.state) void navigate(location.pathname, { replace: true, state: null });
   }, [location, navigate]);
-  const set = sets.data?.find((other) => other.id === id);
-  const users = usage.data && permissionSetUsers(usage.data, id);
-  const failed = [sets, catalogue].find((query) => query.isError);
+  // A deleted set may still be in the cache: the server's answer counts.
+  const gone = current.isError && hasCode(current.error, 'not_found');
+  const set = gone ? undefined : current.data;
+  const users = usage.data;
+  const failed = [current, catalogue].find(
+    (query) => query.isError && !(query === current && gone),
+  );
 
   return (
     <Page title={set?.name ?? t('permissionSets:title')}>
@@ -103,10 +106,10 @@ function Detail({ id }: { id: string }) {
           <NoticeRegion notice={notice} />
         </div>
         {failed && <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />}
-        {!sets.data || !catalogue.data ? (
-          !failed && <LoadingState />
-        ) : !set ? (
+        {gone ? (
           <p role="status">{t('permissionSets:gone')}</p>
+        ) : !set || !catalogue.data ? (
+          !failed && <LoadingState />
         ) : (
           <>
             {mayManage && set.systemKey === undefined ? (
@@ -118,6 +121,7 @@ function Detail({ id }: { id: string }) {
                 users={users}
                 usageChecked={!usage.isFetching && !usage.isError}
                 usageFetching={usage.isFetching}
+                refetchSet={current.refetch}
                 refetchUsage={async () => {
                   const answer = await usage.refetch();
                   return answer.isError ? undefined : answer.data;
@@ -132,7 +136,7 @@ function Detail({ id }: { id: string }) {
                     : t('permissionSets:readOnly')}
                   {set.systemKey === 'owner' && ` ${t('permissionSets:ownerAll')}`}
                 </p>
-                <Actions set={set} users={users} report={report} />
+                <Actions set={set} refetchSet={current.refetch} users={users} report={report} />
                 <Section title={t('permissionSets:permissions')}>
                   {set.permissions.length === 0 ? (
                     <p>{t('permissionSets:noPermissions')}</p>
@@ -161,23 +165,21 @@ function Detail({ id }: { id: string }) {
   );
 }
 
-function Users({ users }: { users: SetUser<Operator>[] }) {
+function Users({ users }: { users: SetOperator[] }) {
   const { t } = useT();
   const branches = useBranches();
-  const branchName = (branchId: string | undefined) =>
-    branchId === undefined
-      ? t('permissionSets:allBranches')
-      : (branches.data?.find((branch) => branch.id === branchId)?.name ??
-        t('permissionSets:unknownBranch'));
+  const branchName = (branchId: string) =>
+    branches.data?.find((branch) => branch.id === branchId)?.name ??
+    t('permissionSets:unknownBranch');
   if (users.length === 0) return <p>{t('permissionSets:unused')}</p>;
   // A branch is not called unknown while the names are still on their way.
   if (!branches.data && !branches.isError) return <LoadingState />;
   return (
     <ul className="flex flex-col gap-2">
-      {users.map(({ operator, branchIds }) => (
-        <li key={operator.id}>
+      {users.map((operator) => (
+        <li key={operator.operatorId}>
           <Link
-            to={`/operators/${operator.id}`}
+            to={`/operators/${operator.operatorId}`}
             className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 hover:bg-muted"
           >
             <span className="min-w-0 break-words">
@@ -187,7 +189,12 @@ function Users({ users }: { users: SetUser<Operator>[] }) {
                 {operator.status === 'disabled' && ` (${t('permissionSets:disabledOperator')})`}
               </span>
             </span>
-            <span className="text-sm">{branchIds.map(branchName).join(', ')}</span>
+            <span className="text-sm">
+              {[
+                ...(operator.allBranches ? [t('permissionSets:allBranches')] : []),
+                ...operator.branchIds.map(branchName),
+              ].join(', ')}
+            </span>
           </Link>
         </li>
       ))}
@@ -195,15 +202,19 @@ function Users({ users }: { users: SetUser<Operator>[] }) {
   );
 }
 
+type RefetchSet = ReturnType<typeof usePermissionSet>['refetch'];
+
 /** Duplicate and delete. */
 function Actions({
   set,
+  refetchSet,
   users,
   report,
   busy = false,
 }: {
   set: PermissionSet;
-  users: SetUser<Operator>[] | undefined;
+  refetchSet: RefetchSet;
+  users: SetOperator[] | undefined;
   report: Report;
   busy?: boolean;
 }) {
@@ -212,7 +223,6 @@ function Actions({
   const mayManage = useMayManage();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const sets = usePermissionSets();
   const tracked = useTracked();
   const inUseId = useId();
   const [deleting, setDeleting] = useState(false);
@@ -220,8 +230,8 @@ function Actions({
   const deletable = set.systemKey === undefined;
   const used = users !== undefined && users.length > 0;
   const reload = async () => {
-    const answer = await sets.refetch();
-    return answer.isError ? undefined : answer.data?.find((other) => other.id === set.id)?.version;
+    const answer = await refetchSet();
+    return answer.isError ? undefined : answer.data?.version;
   };
 
   return (
@@ -259,29 +269,29 @@ function Actions({
           identity={set.name}
           body={t('permissionSets:deleteConfirm')}
           confirm={t('delete')}
-          repeatable={false}
           version={set.version}
           reload={reload}
           current={t('permissionSets:currentName', { name: set.name })}
           blocked={used ? t('permissionSets:inUse') : undefined}
-          send={async (_value, version) => {
+          send={async (_value, version, idempotencyKey) => {
             try {
               await tracked(
                 () =>
                   auth.client.request('delete', '/permission-sets/{permissionSetId}', {
                     path: { permissionSetId: set.id },
                     query: { version },
+                    idempotencyKey,
                   }),
-                // The list is taken out of the cache after leaving (onDone), so that this screen
-                // does not call the set gone first. This covers a screen that was already left.
-                () => void queryClient.invalidateQueries({ queryKey: SETS_KEY }),
+                // The set is taken out of the cache after leaving (onDone), so that this screen
+                // does not call it gone first. This covers a screen that was already left.
+                () => void queryClient.invalidateQueries({ queryKey: SETS_KEY, exact: true }),
               );
             } catch (error) {
               // Someone was given it, or it has gone: show what is true now.
               if (hasCode(error, 'permission_set_in_use')) {
                 void queryClient.invalidateQueries({ queryKey: ['operators', 'list'] });
               }
-              if (hasCode(error, 'not_found')) void sets.refetch();
+              if (hasCode(error, 'not_found')) void refetchSet();
               throw error;
             }
             return true;
@@ -293,6 +303,7 @@ function Actions({
               queryClient.setQueryData<PermissionSet[]>(SETS_KEY, (old) =>
                 old?.filter((other) => other.id !== set.id),
               );
+              queryClient.removeQueries({ queryKey: setKey(set.id) });
               void queryClient.invalidateQueries({ queryKey: SETS_KEY });
             })();
           }}
@@ -316,6 +327,7 @@ const signature = (set: PermissionSet) => JSON.stringify([set.name, [...set.perm
 
 function Editor({
   set,
+  refetchSet,
   definitions,
   catalogueChecked,
   refetchCatalogue,
@@ -326,21 +338,21 @@ function Editor({
   report,
 }: {
   set: PermissionSet;
+  refetchSet: RefetchSet;
   definitions: PermissionDefinition[];
   /** The catalogue was loaded and nothing newer is being asked for. */
   catalogueChecked: boolean;
   refetchCatalogue: () => void;
-  users: SetUser<Operator>[] | undefined;
+  users: SetOperator[] | undefined;
   /** The number of users is the one just asked for, not an older answer. */
   usageChecked: boolean;
   usageFetching: boolean;
-  refetchUsage: () => Promise<Operator[] | undefined>;
+  refetchUsage: () => Promise<SetOperator[] | undefined>;
   report: Report;
 }) {
   const { t } = useT();
   const { auth, me } = useSession();
   const queryClient = useQueryClient();
-  const sets = usePermissionSets();
   const tracked = useTracked();
   const problem = useProblemText();
   const fieldMessage = useFieldText();
@@ -368,7 +380,8 @@ function Editor({
   // A key the server has since retired grants nothing, has no checkbox and would be refused.
   const saved = set.permissions.filter((key) => definitions.some((other) => other.key === key));
   const name = draft?.name ?? set.name;
-  const renamed = name.trim() !== set.name;
+  // An untouched stored name is never a rename, whatever trimming would do to it.
+  const renamed = draft?.name !== undefined && name.trim() !== set.name;
   const { keys, added, removed } = applyPermissionChanges(saved, draft?.changes ?? NO_CHANGES);
   const dirty = renamed || added.length > 0 || removed.length > 0;
   const stale = refused || (dirty && draft?.base !== savedSignature);
@@ -381,9 +394,7 @@ function Editor({
   // A confirmation belongs to the set it showed, and does not come back by itself.
   if (confirming && (stale || !dirty)) setConfirming(false);
 
-  const singleBranchUse = Boolean(
-    users?.some(({ branchIds }) => branchIds.some((branchId) => branchId !== undefined)),
-  );
+  const singleBranchUse = Boolean(users?.some(({ branchIds }) => branchIds.length > 0));
   const lockOf = (key: string) =>
     // What the set has now may be ticked again: that is only taking back a change.
     saved.includes(key) ? undefined : permissionLock(me.permissions, key, singleBranchUse);
@@ -402,7 +413,7 @@ function Editor({
   const catalogueInDoubt = dropsKeys && added.length + removed.length > 0 && !catalogueChecked;
   const cannotSave = busy || stale || !dirty || unheld || blockedAddition;
   const endsMobile = removed.includes('mobile.use') && users?.length !== 0;
-  const includesMe = users?.some(({ operator }) => operator.id === me.id);
+  const includesMe = users?.some(({ operatorId }) => operatorId === me.id);
 
   const change = (next: Partial<Draft>) => {
     report(undefined);
@@ -426,7 +437,8 @@ function Editor({
     event.preventDefault();
     if (cannotSave) return;
     setMessage(undefined);
-    const checked = validateForm(permissionSetNameSchema, { name });
+    // A stored name is not judged again when it is not being changed.
+    const checked = validateForm(permissionSetNameSchema, { name: renamed ? name : 'unchanged' });
     setCode(checked.ok ? undefined : checked.errors.name);
     if (!checked.ok) return setRefusals((count) => count + 1);
     // The number of operators affected is asked for again.
@@ -445,16 +457,18 @@ function Editor({
       // Keys of a newer server are sent back as they came.
       ...(added.length + removed.length > 0 ? { permissions: keys as PermissionKey[] } : {}),
     };
-    const outcome = await run(JSON.stringify(body), () =>
+    const outcome = await run(JSON.stringify(body), (idempotencyKey) =>
       tracked(
         () =>
           auth.client.request('patch', '/permission-sets/{permissionSetId}', {
             path: { permissionSetId: set.id },
             body,
+            idempotencyKey,
           }),
         async (changed) => {
           // An older answer still on its way must not replace this one.
           await queryClient.cancelQueries({ queryKey: SETS_KEY });
+          queryClient.setQueryData<PermissionSet>(setKey(changed.id), changed);
           queryClient.setQueryData<PermissionSet[]>(SETS_KEY, (old) =>
             old?.map((other) => (other.id === changed.id ? changed : other)),
           );
@@ -482,7 +496,7 @@ function Editor({
       const latest = await refetchUsage();
       const singleBranch =
         latest !== undefined &&
-        permissionSetUsers(latest, set.id).some(({ branchIds }) => branchIds.some(Boolean)) &&
+        latest.some(({ branchIds }) => branchIds.length > 0) &&
         added.some((key) => allBranchesOnly({ permissions: [key] }));
       return setMessage(
         t(singleBranch ? 'permissionSets:allBranchesNeeded' : 'permissionSets:permissionRefused'),
@@ -490,14 +504,14 @@ function Editor({
     }
     // The permission to do this has gone, and with it this form: say so where it stays.
     if (hasCode(error, 'forbidden')) return report({ text: problem(error), failed: true });
-    setMessage(problem(error));
-    // The set may have gone, or be other than shown: the server's list tells.
-    if (isForbidden(error) || hasCode(error, 'not_found')) void sets.refetch();
+    setMessage(problem(error, true));
+    // The set may have gone, or be other than shown: the server tells.
+    if (isForbidden(error) || hasCode(error, 'not_found')) void refetchSet();
   }
 
   async function refresh() {
-    const answer = await sets.refetch();
-    const latest = answer.data?.find((other) => other.id === set.id);
+    const answer = await refetchSet();
+    const latest = answer.data;
     if (answer.isError || !latest) return setMessage(t('errors:network'));
     void refetchUsage();
     // Only what still differs is kept: a change someone else has made meanwhile is not held on to,
@@ -522,7 +536,7 @@ function Editor({
 
   return (
     <>
-      <Actions set={set} users={users} report={report} busy={busy} />
+      <Actions set={set} refetchSet={refetchSet} users={users} report={report} busy={busy} />
       <form method="post" noValidate onSubmit={ask} className="flex flex-col gap-4">
         <div className="max-w-sm">
           <TextField
@@ -576,7 +590,11 @@ function Editor({
         {blockedAddition && (
           <p className="text-sm font-medium">{t('permissionSets:allBranchesNeeded')}</p>
         )}
-        <FormError>{message ?? (code && t('errors:problem.validation_failed'))}</FormError>
+        {/* A message is about unsaved changes. With none left, as when the reload after a lost
+            answer shows that the save arrived, "press again" would point at a disabled button. */}
+        <FormError>
+          {(dirty ? message : undefined) ?? (code && t('errors:problem.validation_failed'))}
+        </FormError>
         <div className="flex flex-wrap gap-2">
           <Button ref={saveButton} type="submit" aria-disabled={cannotSave}>
             {t(busy ? 'saving' : 'permissionSets:save')}
@@ -588,7 +606,7 @@ function Editor({
               onClick={() => {
                 if (busy) return;
                 // After a refusal the set on the screen is old.
-                if (refused) void sets.refetch();
+                if (refused) void refetchSet();
                 discard();
                 input.current?.focus();
               }}

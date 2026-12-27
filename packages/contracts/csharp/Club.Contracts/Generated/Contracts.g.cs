@@ -891,6 +891,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("id")]
         public required System.Guid Id { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public required string Name { get; init; }
 
@@ -921,6 +924,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public string? Name { get; init; } = default!;
 
@@ -945,6 +951,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("code")]
         public required string Code { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public required string Name { get; init; }
 
@@ -978,6 +987,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("code")]
         public required string Code { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public required string Name { get; init; }
 
@@ -993,6 +1005,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public string? Name { get; init; } = default!;
 
@@ -1356,6 +1371,18 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("mustChangeBy")]
         public System.DateTimeOffset? MustChangeBy { get; init; } = default!;
 
+        /// <summary>
+        /// Present together with mustChangeBy. True when the server, by its own clock, no longer accepts the temporary password. Show this and never compare mustChangeBy with the device clock. It is as of this response.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("mustChangeExpired")]
+        public bool? MustChangeExpired { get; init; } = default!;
+
+        /// <summary>
+        /// What the signed-in operator may do to this one, for hiding controls only: the server checks every request again (rule 10). Absent from an older server; then offer the controls and show the refusal.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("callerAccess")]
+        public OperatorCallerAccess? CallerAccess { get; init; } = default!;
+
     }
 
     /// <summary>
@@ -1509,6 +1536,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("id")]
         public required System.Guid Id { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public required string Name { get; init; }
 
@@ -1523,6 +1553,18 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
+
+        /// <summary>
+        /// Where the signed-in operator may give or take away this set, for hiding choices only: the server checks every assignment again (rule 10). Absent from an older server.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("callerAccess")]
+        public PermissionSetCallerAccess? CallerAccess { get; init; } = default!;
+
+        /// <summary>
+        /// How many operators have this set: each operator once, through any assignment (all branches or one branch, archived branches included), disabled operators included. It equals the number of entries of GET /permission-sets/{permissionSetId}/operators over all pages, at the time of the answer. Present only when the caller holds operators.view, the permission of that route; absent otherwise and from an older server, which never means zero.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("operatorCount")]
+        public int? OperatorCount { get; init; } = default!;
 
     }
 
@@ -1548,6 +1590,9 @@ namespace Club.Contracts
     public partial class CreatePermissionSetRequest
     {
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public required string Name { get; init; }
 
@@ -1567,6 +1612,9 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
 
+        /// <summary>
+        /// The same rule as DisplayName.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         public string? Name { get; init; } = default!;
 
@@ -1639,6 +1687,132 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("page")]
         public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// Decided from the permissions of the caller and the target (ADR 0020). It does not say whether the state of the target allows the action, for example enable on an active operator. Every flag is false without operators.manage.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class OperatorCallerAccess
+    {
+
+        /// <summary>
+        /// PATCH. Own account, or one the target rule allows.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("rename")]
+        public required bool Rename { get; init; }
+
+        /// <summary>
+        /// Never the own account; otherwise the target rule.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("reset")]
+        public required bool Reset { get; init; }
+
+        /// <summary>
+        /// Disable and enable. Never the own account; otherwise the target rule.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("changeStatus")]
+        public required bool ChangeStatus { get; init; }
+
+        /// <summary>
+        /// Never the own account; otherwise the target rule.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("replaceAssignments")]
+        public required bool ReplaceAssignments { get; init; }
+
+        /// <summary>
+        /// Own account, or one the target rule allows.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("revokeSessions")]
+        public required bool RevokeSessions { get; init; }
+
+        /// <summary>
+        /// Owners only, never the own account.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("unlockLogin")]
+        public required bool UnlockLogin { get; init; }
+
+    }
+
+    /// <summary>
+    /// The grant rule of PUT /operators/{operatorId}/assignments, applied to this set (ADR 0020). It does not depend on the target operator: combine it with OperatorCallerAccess.replaceAssignments. Both empty without operators.manage.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionSetCallerAccess
+    {
+
+        /// <summary>
+        /// May assign or remove it for all branches. Then every branch is allowed too, unless the set can only be given for all branches.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("grantAllBranches")]
+        public required bool GrantAllBranches { get; init; }
+
+        /// <summary>
+        /// The active branches for which the caller may assign or remove it one by one. Empty for the Owner set and for a set with organization-level permissions.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("grantBranchIds")]
+        public required System.Collections.Generic.ICollection<System.Guid> GrantBranchIds { get; init; }
+
+    }
+
+    /// <summary>
+    /// One operator who has the set. Only what GET /operators already shows to the same caller.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionSetOperator
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("operatorId")]
+        public required System.Guid OperatorId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required OperatorStatus Status { get; init; }
+
+        /// <summary>
+        /// Has it for all branches.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("allBranches")]
+        public required bool AllBranches { get; init; }
+
+        /// <summary>
+        /// The branches for which the operator has it one by one, archived ones included. May be non-empty together with allBranches.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("branchIds")]
+        public required System.Collections.Generic.ICollection<System.Guid> BranchIds { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PermissionSetOperatorList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<PermissionSetOperator> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// Every time zone name the server accepts, sorted by code point, not paged.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class TimeZoneChoices
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("timeZones")]
+        public required System.Collections.Generic.ICollection<string> TimeZones { get; init; }
 
     }
 

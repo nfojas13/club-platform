@@ -123,8 +123,12 @@ class FakeServer {
     return this.operators.find((o) => o.id === BEN)!;
   }
   change(id: string, over: Partial<Operator>) {
+    // As the server does: with a deadline it says, by its own clock, whether it has passed.
+    const expiry = over.mustChangeBy
+      ? { mustChangeExpired: Date.parse(over.mustChangeBy) <= Date.now() }
+      : {};
     this.operators = this.operators.map((o) =>
-      o.id === id ? { ...o, ...over, version: o.version + 1 } : o,
+      o.id === id ? { ...o, ...over, ...expiry, version: o.version + 1 } : o,
     );
     return this.operators.find((o) => o.id === id)!;
   }
@@ -1676,3 +1680,235 @@ describe('P1-26 English and Filipino', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------- P1-37
+
+const NO_ACCESS = {
+  rename: false,
+  reset: false,
+  changeStatus: false,
+  replaceAssignments: false,
+  revokeSessions: false,
+  unlockLogin: false,
+};
+const ALL_ACCESS = {
+  rename: true,
+  reset: true,
+  changeStatus: true,
+  replaceAssignments: true,
+  revokeSessions: true,
+  unlockLogin: true,
+};
+type Access = typeof ALL_ACCESS;
+
+/** Sets a field as the server sends it, without a new version. */
+const serve = (server: FakeServer, id: string, over: Partial<Operator>) => {
+  server.operators = server.operators.map((o) => (o.id === id ? { ...o, ...over } : o));
+};
+const shown = () => ({
+  rename: screen.queryByRole('button', { name: ops.saveName }) !== null,
+  reset: screen.queryByRole('button', { name: ops.resetPassword }) !== null,
+  changeStatus: screen.queryByRole('button', { name: ops.disable }) !== null,
+  replaceAssignments: screen.queryByLabelText(ops.permissionSet) !== null,
+  revokeSessions: screen.queryByRole('button', { name: ops.signOutDevices }) !== null,
+});
+const loaded = async () => {
+  await text(/Cashier/);
+  await text(/Manila/);
+  await tick();
+};
+const values = (element: HTMLElement) =>
+  [...element.querySelectorAll('option')].map((option) => option.value);
+const SCREEN_FLAGS = [
+  'rename',
+  'reset',
+  'changeStatus',
+  'replaceAssignments',
+  'revokeSessions',
+] as const;
+
+/** The five flags that have a control on the screen, all with one value. */
+const onScreen = (value: boolean) => Object.fromEntries(SCREEN_FLAGS.map((flag) => [flag, value]));
+
+describe('P1-37 rule-10 the operator screen hides what callerAccess says is false', () => {
+  it.each(SCREEN_FLAGS)('only %s true: only that is offered', async (flag) => {
+    const server = new FakeServer();
+    serve(server, BEN, { callerAccess: { ...NO_ACCESS, [flag]: true } });
+    open(server, BEN_PATH);
+    await loaded();
+    const none = onScreen(false);
+    await waitFor(() => expect(shown()).toEqual({ ...none, [flag]: true }));
+  });
+
+  it.each(SCREEN_FLAGS)('only %s false: only that is hidden', async (flag) => {
+    const server = new FakeServer();
+    serve(server, BEN, { callerAccess: { ...ALL_ACCESS, [flag]: false } });
+    open(server, BEN_PATH);
+    await loaded();
+    const all = onScreen(true);
+    await waitFor(() => expect(shown()).toEqual({ ...all, [flag]: false }));
+    if (flag === 'replaceAssignments') noButton(/^Remove access/);
+    if (flag === 'rename') expect(screen.queryByLabelText(ops.displayName)).toBeNull();
+  });
+
+  it('enable is hidden on a disabled operator when changeStatus is false', async () => {
+    const server = new FakeServer();
+    serve(server, BEN, {
+      status: 'disabled',
+      callerAccess: { ...ALL_ACCESS, changeStatus: false },
+    });
+    open(server, BEN_PATH);
+    await loaded();
+    noButton(ops.enable);
+    noButton(ops.disable);
+  });
+
+  it('an older server sends no callerAccess: everything is offered', async () => {
+    open(new FakeServer(), BEN_PATH);
+    await loaded();
+    const all = onScreen(true);
+    await waitFor(() => expect(shown()).toEqual(all));
+  });
+
+  it('true flags give nothing to a caller without operators.manage', async () => {
+    const server = new FakeServer(grants('operators.view', 'branches.view'));
+    serve(server, BEN, { callerAccess: ALL_ACCESS });
+    open(server, BEN_PATH);
+    await loaded();
+    for (const value of Object.values(shown())) expect(value).toBe(false);
+  });
+
+  it('on the own account rename and sign out stay, as the server says', async () => {
+    const server = new FakeServer();
+    const own: Access = { ...NO_ACCESS, rename: true, revokeSessions: true };
+    serve(server, ANA, { callerAccess: own });
+    open(server, `/operators/${ANA}`);
+    await text(ops.selfNotice);
+    expect(await button(ops.saveName)).toBeTruthy();
+    expect(await button(ops.signOutDevices)).toBeTruthy();
+    noButton(ops.disable);
+    noButton(ops.resetPassword);
+  });
+});
+
+describe('P1-37 rule-10 only sets and branches the caller may grant are offered', () => {
+  const only = (server: FakeServer, id: string, all: boolean, branchIds: string[]) => {
+    server.sets = server.sets.map((s) =>
+      s.id === id
+        ? { ...s, callerAccess: { grantAllBranches: all, grantBranchIds: branchIds } }
+        : s,
+    );
+  };
+
+  it('one branch only: no All branches, no other branch, and a set for nowhere is not offered', async () => {
+    const server = new FakeServer();
+    only(server, CASHIER, false, [CEB]);
+    only(server, OWNER, false, []);
+    only(server, HELPER, false, []);
+    only(server, PEOPLE, true, []);
+    const { user } = open(server, BEN_PATH);
+    await loaded();
+    const set = await select(ops.permissionSet);
+    await waitFor(() => expect(values(set)).toEqual(['', CASHIER, PEOPLE]));
+    await user.selectOptions(set, CASHIER);
+    const branch = await select(ops.branch, ops.assignments);
+    expect(values(branch)).toEqual(['choose', CEB]);
+    // Ben has Cashier for Manila, which this caller may not take away.
+    noButton(/^Remove access/);
+  });
+
+  it('keeps an assignment the caller may not remove when another is added', async () => {
+    const server = new FakeServer();
+    only(server, CASHIER, false, []);
+    only(server, HELPER, true, [MNL, CEB]);
+    const { user } = open(server, BEN_PATH);
+    await loaded();
+    await user.selectOptions(await select(ops.permissionSet), HELPER);
+    await user.selectOptions(await select(ops.branch, ops.assignments), CEB);
+    await user.click(await button(ops.addAssignment));
+    await user.click(await button(ops.saveAccess));
+    await user.click((await dialog()).getByRole('button', { name: en.common.confirm }));
+    await waitFor(() => expect(server.sent(PUT)).toHaveLength(1));
+    expect(server.sent(PUT)[0]!.body!.assignments).toEqual(
+      expect.arrayContaining([
+        { permissionSetId: CASHIER, branchId: MNL },
+        { permissionSetId: HELPER, branchId: CEB },
+      ]),
+    );
+    expect(server.sent(PUT)[0]!.body!.assignments).toHaveLength(2);
+  });
+});
+
+describe('P1-37 the server, not this device, says a temporary password has expired', () => {
+  it.each(['en', 'fil'] as const)('flag true with a deadline far ahead (%s)', async (language) => {
+    localStorage.setItem('club.language', language);
+    const strings = resources[language].operators;
+    const server = new FakeServer();
+    serve(server, BEN, {
+      mustChangePassword: true,
+      mustChangeBy: '2099-01-01T00:00:00Z',
+      mustChangeExpired: true,
+    });
+    open(server, BEN_PATH);
+    expect(await text(strings.resetNeeded)).toBeTruthy();
+    expect(page()).not.toContain('2099');
+  });
+
+  it.each(['en', 'fil'] as const)('flag false with a deadline long past (%s)', async (language) => {
+    localStorage.setItem('club.language', language);
+    const strings = resources[language].operators;
+    const server = new FakeServer();
+    const deadline = '2001-03-04T05:06:00Z';
+    serve(server, BEN, {
+      mustChangePassword: true,
+      mustChangeBy: deadline,
+      mustChangeExpired: false,
+    });
+    open(server, BEN_PATH);
+    const time = formatDateTime(deadline, { language, timeZone: 'Asia/Manila' });
+    expect(await text(fill(strings.temporaryUntil, { time }))).toBeTruthy();
+    expect(page()).not.toContain(strings.resetNeeded);
+  });
+});
+
+const REFUSED_NAMES: [string, string][] = [
+  ['a zero-width space', 'Co\u200bra'],
+  ['a soft hyphen', 'Co\u00adra'],
+  ['a right-to-left override', 'Co\u202era'],
+  ['an emoji with a joiner', 'Cora \u{1F468}\u200d\u{1F469}'],
+  ['an emoji with a variation selector', 'Cora \u2764\ufe0f'],
+];
+
+describe.each(['en', 'fil'] as const)(
+  'P1-37 rule-10 names on operator screens (%s)',
+  (language) => {
+    const strings = resources[language];
+    const field = () => input(strings.operators.displayName);
+
+    it.each(REFUSED_NAMES)('create refuses %s and sends nothing', async (_what, name) => {
+      localStorage.setItem('club.language', language);
+      const server = new FakeServer();
+      const { user } = open(server, '/operators/new');
+      await user.click(await field());
+      await user.paste(name);
+      await user.type(await input(strings.operators.username), 'cora');
+      await user.type(await input(strings.operators.temporaryPassword), SECRET);
+      await user.click(await button(strings.common.create));
+      await text(strings.errors.nameCharacters);
+      expect((await field()).getAttribute('aria-invalid')).toBe('true');
+      expect(server.writes()).toEqual([]);
+    });
+
+    it.each(REFUSED_NAMES)('rename refuses %s and sends nothing', async (_what, name) => {
+      localStorage.setItem('club.language', language);
+      const server = new FakeServer();
+      const { user } = open(server, BEN_PATH);
+      await user.clear(await field());
+      await user.paste(name);
+      await user.click(await button(strings.operators.saveName));
+      await text(strings.errors.nameCharacters);
+      expect((await field()).getAttribute('aria-invalid')).toBe('true');
+      expect(server.writes()).toEqual([]);
+    });
+  },
+);

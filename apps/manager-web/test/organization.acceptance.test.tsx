@@ -51,6 +51,17 @@ const problem = (status: number, code: string, extra: object = {}): Answer => ({
   body: { type: 'about:blank', title: code, status, code, ...extra },
 });
 
+/** What GET /time-zones answers. */
+const TIME_ZONES = [
+  'Asia/Ho_Chi_Minh',
+  'Asia/Kathmandu',
+  'Asia/Kolkata',
+  'Asia/Manila',
+  'Asia/Tokyo',
+  'Europe/Kyiv',
+  'UTC',
+];
+
 class FakeServer {
   calls: Call[] = [];
   organization: Organization = {
@@ -212,6 +223,11 @@ class FakeServer {
     if (line === 'GET /organization') {
       return this.#may('organization.view')
         ? { status: 200, body: this.organization }
+        : problem(403, 'forbidden');
+    }
+    if (line === 'GET /time-zones') {
+      return this.#may('organization.view')
+        ? { status: 200, body: { timeZones: TIME_ZONES } }
         : problem(403, 'forbidden');
     }
     if (line === 'PATCH /organization') {
@@ -968,5 +984,86 @@ describe('P1-28 both languages', () => {
   it('every new string differs from a missing key in both languages', () => {
     expect(Object.keys(fil.organization).sort()).toEqual(Object.keys(en.organization).sort());
     for (const value of Object.values(fil.organization)) expect(value.length).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------- P1-37
+
+const zoneValues = (element: HTMLSelectElement) => Array.from(element.options).map((o) => o.value);
+
+describe('P1-37 the time zone form uses the list of the server', () => {
+  const lyingBrowser = () =>
+    vi
+      .spyOn(Intl as unknown as { supportedValuesOf: () => string[] }, 'supportedValuesOf')
+      .mockReturnValue(['Asia/Calcutta', 'America/Coral_Harbour', 'Europe/Paris']);
+
+  it('offers exactly the server list, whatever the browser knows', async () => {
+    lyingBrowser();
+    const server = new FakeServer();
+    open(server, '/organization');
+    const zone = await select(org.timeZone);
+    await waitFor(() => expect(zoneValues(zone)).toEqual(TIME_ZONES));
+    expect(zone.value).toBe('Asia/Manila');
+    expect(server.sent('GET /time-zones')).toHaveLength(1);
+  });
+
+  it('still shows a stored zone that is not listed, and saves other changes without it', async () => {
+    const server = new FakeServer();
+    server.organization.timeZone = 'America/Coral_Harbour';
+    const app = open(server, '/organization');
+    const zone = await select(org.timeZone);
+    await waitFor(() => expect(zone.options.length).toBe(TIME_ZONES.length + 1));
+    expect(zone.value).toBe('America/Coral_Harbour');
+    await retype(app.user, await input(en.common.name), 'New Club');
+    await saveOrg(app.user);
+    await text(org.saved);
+    expect(server.sent(PATCH_ORG)[0]!.body).toEqual({ version: 1, name: 'New Club' });
+  });
+});
+
+describe.each(['en', 'fil'] as const)('P1-37 rule-10 names on branch screens (%s)', (language) => {
+  const strings = resources[language];
+  const names: [string, string][] = [
+    ['a zero-width space', 'Da\u200bvao'],
+    ['an emoji with a joiner', 'Davao \u{1F468}\u200d\u{1F469}'],
+    ['a Hangul filler', 'Da\u3164vao'],
+  ];
+  const nameInput = () => input(strings.common.name);
+  async function refused(server: FakeServer) {
+    await text(strings.errors.nameCharacters);
+    expect((await nameInput()).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(server.writes()).toEqual([]);
+  }
+
+  it.each(names)('the organization name refuses %s', async (_what, name) => {
+    localStorage.setItem('club.language', language);
+    const server = new FakeServer();
+    const app = open(server, '/organization');
+    await app.user.clear(await nameInput());
+    await app.user.paste(name);
+    await app.user.click(await button(strings.organization.saveChanges));
+    await refused(server);
+  });
+
+  it.each(names)('a new branch refuses %s', async (_what, name) => {
+    localStorage.setItem('club.language', language);
+    const server = new FakeServer();
+    const app = open(server, '/branches/new');
+    await app.user.type(await input(strings.organization.branchCode), 'DVO');
+    await app.user.click(await nameInput());
+    await app.user.paste(name);
+    await app.user.click(await button(strings.common.create));
+    await refused(server);
+  });
+
+  it.each(names)('renaming a branch refuses %s', async (_what, name) => {
+    localStorage.setItem('club.language', language);
+    const server = new FakeServer();
+    const app = open(server, at(MNL));
+    await app.user.clear(await nameInput());
+    await app.user.paste(name);
+    await app.user.click(await button(strings.organization.saveName));
+    await refused(server);
   });
 });

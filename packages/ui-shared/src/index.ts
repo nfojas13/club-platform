@@ -32,11 +32,9 @@ export {
   NO_CHANGES,
   permissionLock,
   permissionSetNameSchema,
-  permissionSetUsers,
   togglePermission,
   type PermissionChanges,
   type PermissionLock,
-  type SetUser,
 } from './permission-sets.js';
 export {
   archiveBranchSchema,

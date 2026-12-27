@@ -397,3 +397,97 @@ describe('access edits are what was asked for', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('what the server says the caller may do', () => {
+  const none = {
+    rename: false,
+    reset: false,
+    changeStatus: false,
+    replaceAssignments: false,
+    revokeSessions: false,
+    unlockLogin: false,
+  };
+
+  it('offers nothing the server says it refuses', async () => {
+    const server = fakeServer();
+    server.record.callerAccess = none;
+    open(server, '/operators/ben');
+    expect(await text('Cashier')).toBeTruthy();
+    for (const name of [en.disable, en.resetPassword, en.signOutDevices, en.saveName]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByLabelText(en.permissionSet)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
+  });
+
+  it('offers exactly the flags that are true', async () => {
+    const server = fakeServer();
+    server.record.callerAccess = { ...none, reset: true };
+    open(server, '/operators/ben');
+    expect(await button(en.resetPassword)).toBeTruthy();
+    for (const name of [en.disable, en.signOutDevices, en.saveName]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByLabelText(en.permissionSet)).toBeNull();
+  });
+
+  it('offers only sets and branches that may be given, and removes only those', async () => {
+    const server = fakeServer();
+    server.answers.set('GET /permission-sets', [
+      {
+        status: 200,
+        body: {
+          page: {},
+          items: [
+            {
+              id: 'cashier',
+              name: 'Cashier',
+              permissions: ['branches.view'],
+              version: 1,
+              callerAccess: { grantAllBranches: false, grantBranchIds: ['mnl'] },
+            },
+            {
+              id: 'owner',
+              name: 'Owner',
+              systemKey: 'owner',
+              permissions: [],
+              version: 1,
+              callerAccess: { grantAllBranches: false, grantBranchIds: [] },
+            },
+          ],
+        },
+      },
+    ]);
+    server.record.assignments = [
+      { id: 'a1', permissionSetId: 'cashier', branchId: 'mnl' },
+      { id: 'a2', permissionSetId: 'owner' },
+    ];
+    const { user } = open(server, '/operators/ben');
+    const sets = await screen.findByLabelText(en.permissionSet);
+    expect([...sets.querySelectorAll('option')].map((o) => o.value)).toEqual(['', 'cashier']);
+    await user.selectOptions(sets, 'cashier');
+    const branches = screen.getByLabelText(en.branch, { selector: 'select' });
+    expect([...branches.querySelectorAll('option')].map((o) => o.value)).toEqual(['choose', 'mnl']);
+    expect(screen.getAllByRole('button', { name: /Remove/ })).toHaveLength(1);
+  });
+});
+
+describe('an expired temporary password', () => {
+  it.each([
+    [true, '2999-01-01T00:00:00Z', en.resetNeeded],
+    [false, '2000-01-01T00:00:00Z', undefined],
+    [undefined, '2000-01-01T00:00:00Z', undefined],
+  ])('is what the server says (%s), not the device clock', async (expired, by, message) => {
+    const server = fakeServer();
+    server.record.mustChangeBy = by;
+    if (expired !== undefined) server.record.mustChangeExpired = expired;
+    open(server, '/operators/ben');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ben' })).toBeTruthy();
+    const until = new RegExp(en.temporaryUntil.split('{{')[0]!);
+    if (message) expect(screen.getByText(message)).toBeTruthy();
+    else {
+      expect(screen.getByText(until)).toBeTruthy();
+      expect(screen.queryByText(en.resetNeeded)).toBeNull();
+    }
+  });
+});

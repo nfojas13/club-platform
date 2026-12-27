@@ -1,18 +1,25 @@
 // Form rules and assignment helpers for operator management, shared by web and mobile. The rules
 // only spare the operator a round trip: the server checks everything again.
+import { NAME_FORBIDDEN_CHARACTERS } from '@club/contracts';
 import { z } from 'zod';
 
-/** The contract's pattern for names: no control or bidirectional-control characters. */
+/** For free text that is not a name: no control or bidirectional-control characters. */
 // eslint-disable-next-line no-control-regex -- control characters are what it refuses
 const PLAIN_TEXT = /^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/;
 
-const text = (max: number) =>
+const trimmed = (max: number) =>
   z
     .string()
     .trim()
     .min(1, { error: 'required', abort: true })
-    .max(max, { error: 'too_big', abort: true })
-    .regex(PLAIN_TEXT, { error: 'invalid_format' });
+    .max(max, { error: 'too_big', abort: true });
+
+const text = (max: number) => trimmed(max).regex(PLAIN_TEXT, { error: 'invalid_format' });
+
+/** A name people read (operator, permission set, branch, organization), ADR 0020. */
+export const nameSchema = trimmed(100).refine((value) => !NAME_FORBIDDEN_CHARACTERS.test(value), {
+  error: 'forbidden_characters',
+});
 
 /** 10 to 128 characters after NFKC, counted as the server counts them. */
 const temporaryPassword = z.string().superRefine((value, context) => {
@@ -23,7 +30,7 @@ const temporaryPassword = z.string().superRefine((value, context) => {
 });
 
 export const createOperatorSchema = z.object({
-  displayName: text(100),
+  displayName: nameSchema,
   username: z
     .string()
     .trim()
@@ -33,7 +40,7 @@ export const createOperatorSchema = z.object({
     .regex(/^[A-Za-z0-9._-]+$/, { error: 'invalid_format' }),
   temporaryPassword,
 });
-export const renameOperatorSchema = z.object({ displayName: text(100) });
+export const renameOperatorSchema = z.object({ displayName: nameSchema });
 /** Disabling and enabling: the reason goes to the audit log. */
 export const statusReasonSchema = z.object({ reason: text(500) });
 export const resetPasswordSchema = z.object({ temporaryPassword });

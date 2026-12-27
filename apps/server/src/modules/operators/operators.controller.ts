@@ -70,9 +70,10 @@ export class OperatorsController {
   @Get()
   @RequirePermission('operators.view', 'organization')
   list(
+    @Caller() caller: CallerContext,
     @Query(new ZodValidationPipe(listOperatorsQuery)) query: z.output<typeof listOperatorsQuery>,
   ) {
-    return this.service.list(query);
+    return this.service.list(callerOf(caller), query);
   }
 
   @Post()
@@ -96,8 +97,8 @@ export class OperatorsController {
 
   @Get(':operatorId')
   @RequirePermission('operators.view', 'organization')
-  get(@Param('operatorId', OperatorIdPipe) id: string) {
-    return this.service.get(id);
+  get(@Caller() caller: CallerContext, @Param('operatorId', OperatorIdPipe) id: string) {
+    return this.service.get(callerOf(caller), id);
   }
 
   @Patch(':operatorId')
@@ -248,7 +249,10 @@ export class PermissionCatalogueController {
 
   @Get('permission-sets')
   @RequirePermission('operators.view', 'organization')
-  permissionSets(@Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>) {
-    return this.service.listPermissionSets(query);
+  permissionSets(
+    @Caller() caller: CallerContext,
+    @Query(new ZodValidationPipe(pageQuery)) query: z.output<typeof pageQuery>,
+  ) {
+    return this.service.listPermissionSets(callerOf(caller), query);
   }
 }

@@ -1,7 +1,7 @@
 import {
   SUPPORTED_CURRENCIES,
   assignmentKey,
-  isIanaTimeZone,
+  isListableTimeZone,
   isSupportedCurrency,
 } from '@club/domain';
 import { lockManagement, type Database, type Transaction } from '../db/index.js';
@@ -43,7 +43,7 @@ export const fieldProblem = {
   currency: (value: string): string | undefined =>
     isSupportedCurrency(value) ? undefined : `Supported currencies: ${CURRENCIES}.`,
   timeZone: (value: string): string | undefined =>
-    timeZone.safeParse(value).success && isIanaTimeZone(value)
+    timeZone.safeParse(value).success && isListableTimeZone(value)
       ? undefined
       : 'Use an IANA time zone name such as Asia/Manila.',
   defaultLocale: (value: string): string | undefined =>

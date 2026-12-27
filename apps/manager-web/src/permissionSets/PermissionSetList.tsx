@@ -1,17 +1,15 @@
-import { permissionSetUsers } from '@club/ui-shared';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { EmptyState, ErrorState, LoadingState } from '../components/states';
 import { useT } from '../i18n';
 import { usePermissionSets } from '../shared/data';
 import { Page } from '../pages/pages';
-import { useAllOperators, useMayManage } from './data';
+import { useMayManage } from './data';
 
 export function PermissionSetList() {
   const { t } = useT();
   const mayManage = useMayManage();
   const sets = usePermissionSets();
-  const operators = useAllOperators();
   const location = useLocation();
   const navigate = useNavigate();
   const [deleted] = useState(() =>
@@ -48,15 +46,10 @@ export function PermissionSetList() {
         ) : (
           <>
             {sets.isError && <ErrorState error={sets.error} onRetry={retry} />}
-            {operators.isError && (
-              <>
-                <p className="text-sm font-medium">{t('permissionSets:usageUnknown')}</p>
-                <ErrorState error={operators.error} onRetry={() => void operators.refetch()} />
-              </>
-            )}
             <ul className="flex flex-col gap-2">
               {sets.data.map((set) => {
-                const count = operators.data && permissionSetUsers(operators.data, set.id).length;
+                // Absent means the server does not say, which is not zero.
+                const count = set.operatorCount;
                 return (
                   <li key={set.id}>
                     <Link

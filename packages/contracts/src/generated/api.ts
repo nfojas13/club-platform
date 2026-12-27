@@ -269,7 +269,7 @@ export interface paths {
         put?: never;
         /**
          * Creates an operator without any access.
-         * @description A name already in use (without regard to case) answers 409 username_taken. The temporary password follows the password policy and expires (default 72 hours; see mustChangeBy). The response never includes a password.
+         * @description A name already in use (without regard to case) answers 409 username_taken. The temporary password follows the password policy and expires (default 72 hours; see mustChangeBy). The response never includes a password. When too many passwords are already waiting to be hashed it answers 429 rate_limited with Retry-After and changes nothing; repeat with the same Idempotency-Key.
          */
         post: operations["createOperator"];
         delete?: never;
@@ -310,7 +310,7 @@ export interface paths {
         put?: never;
         /**
          * Sets a temporary password and signs the operator out everywhere.
-         * @description Sets a temporary password and signs the operator out everywhere. The password is in the request, set by the person who resets it and handed over in person; the server never returns or generates one. It expires (mustChangeBy). Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). An operator cannot reset their own password here (403 cannot_modify_self). Resetting a disabled operator is allowed (it prepares the account for enabling); the account stays disabled. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them.
+         * @description Sets a temporary password and signs the operator out everywhere. The password is in the request, set by the person who resets it and handed over in person; the server never returns or generates one. It expires (mustChangeBy). Target rule: the caller may act on another operator only if that operator's effective permissions in every branch are a subset of the caller's (403 target_outranks_caller); otherwise operators.manage would be a takeover path. Acting on an owner needs an owner (403 owner_required). An operator cannot reset their own password here (403 cannot_modify_self). Resetting a disabled operator is allowed (it prepares the account for enabling); the account stays disabled. The subset, grant and last-owner checks run in the same transaction as the write, under the same lock, so a parallel request cannot invalidate them. When too many passwords are already waiting to be hashed it answers 429 rate_limited with Retry-After and changes nothing; repeat with the same Idempotency-Key.
          */
         post: operations["resetOperatorPassword"];
         delete?: never;
@@ -468,21 +468,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Returns one permission set.
+         * @description A set that does not exist, or was deleted, answers 404.
+         */
+        get: operations["getPermissionSet"];
         put?: never;
         post?: never;
         /**
          * Deletes a set that nobody uses.
-         * @description A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set holds now, else 403 cannot_grant_permission. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned.
+         * @description A set that is assigned answers 409 permission_set_in_use; a set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set holds now, else 403 cannot_grant_permission. The in-use check and the delete run in one transaction under a row lock, so an assignment made at the same moment cannot be orphaned. With an Idempotency-Key, repeating the same request answers 204 again, not 404, without doing anything; the same key with a different request answers 422 idempotency_key_reused. Without the header the request runs as before.
          */
         delete: operations["deletePermissionSet"];
         options?: never;
         head?: never;
         /**
          * Renames a set or changes its permissions.
-         * @description A set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set will have afterwards; renaming it, or adding or removing keys (including emptying it), also needs every permission it holds now, even when nobody is assigned: otherwise 403 cannot_grant_permission. Removing keys also needs the caller to cover every operator who has the set (403 owner_required or target_outranks_caller). Changes apply at once to every operator who has the set.
+         * @description A set with a systemKey answers 409 system_permission_set_locked. The caller must hold, for all branches, every permission the set will have afterwards; renaming it, or adding or removing keys (including emptying it), also needs every permission it holds now, even when nobody is assigned: otherwise 403 cannot_grant_permission. Removing keys also needs the caller to cover every operator who has the set (403 owner_required or target_outranks_caller). Changes apply at once to every operator who has the set. With an Idempotency-Key, repeating the same request answers the first response, without doing anything; the same key with a different request answers 422 idempotency_key_reused. Without the header the request runs as before.
          */
         patch: operations["updatePermissionSet"];
+        trace?: never;
+    };
+    "/permission-sets/{permissionSetId}/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the operators who have a permission set.
+         * @description One entry per operator, disabled operators and assignments of archived branches included: every assignment that keeps the set in use (409 permission_set_in_use). It asks for operators.view, the permission that already shows the assignments of every operator, so it tells nobody anything new. An operator with permission_sets.manage but without operators.view gets 403.
+         */
+        get: operations["listPermissionSetOperators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/organization": {
@@ -504,6 +528,26 @@ export interface paths {
          * @description Changes the name, time zone or default language. The audit entry holds the old and new values. A new time zone applies to schedule rules from the moment it is saved; Phase 3 decides from when it applies to tariffs, so billing never changes retroactively.
          */
         patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/time-zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns the time zones the server accepts.
+         * @description Every name is accepted by PATCH /organization, and no other name is accepted as a change. Old names that have a current one, such as Asia/Calcutta or America/Coral_Harbour, are left out; UTC is listed. The organization may still hold a name that is not listed (set before this list existed): a client keeps showing it.
+         */
+        get: operations["listTimeZones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/branches": {
@@ -885,7 +929,7 @@ export interface components {
         PermissionName: string;
         /** @description Unique without regard to case. Letters, digits, dot, underscore and hyphen. */
         Username: string;
-        /** @description No control or bidirectional-control characters. */
+        /** @description A name people read. Refused: control characters; bidirectional controls; every invisible (default ignorable) code point, including zero-width space, U+200C and U+200D joiners, variation selectors, soft hyphen, Hangul fillers and tag characters; line and paragraph separators; interlinear annotation characters; and the blank braille pattern U+2800. So emoji that need U+200D or U+FE0F are refused too (ADR 0020). The server also refuses leading or trailing white space and two white space characters in a row. The same rule applies to the names of operators, permission sets, branches and the organization. */
         DisplayName: string;
         /** @description Only ever in a request, never in a response. 10 to 128 characters after NFKC normalization (the upper bound limits the cost of hashing). The server also refuses the 10,000 most common passwords, a password equal to the username or the display name, and, for a temporary password, the same rules as any other. Field codes: password_too_weak, password_unchanged. */
         Password: string;
@@ -904,13 +948,14 @@ export interface components {
             timeZone: components["schemas"]["TimeZoneName"];
             defaultLocale: components["schemas"]["LocaleName"];
         };
-        /** @description An IANA time zone from the list the server offers, for example Asia/Manila. The server refuses a name that is not on its list. */
+        /** @description An IANA time zone from the list of GET /time-zones, for example Asia/Manila, spelled exactly as listed. The server refuses a change to a name that is not on its list. */
         TimeZoneName: string;
         /** @description A language tag such as en or fil. */
         LocaleName: string;
         /** @description The single organization of this installation. */
         Organization: {
             id: components["schemas"]["EntityId"];
+            /** @description The same rule as DisplayName. */
             name: string;
             /** @description Cannot be changed through the API: money is already stored in it. */
             currency: string;
@@ -921,6 +966,7 @@ export interface components {
         /** @description Send only the fields to change. The currency cannot be changed. */
         UpdateOrganizationRequest: {
             version: components["schemas"]["EntityVersion"];
+            /** @description The same rule as DisplayName. */
             name?: string;
             timeZone?: components["schemas"]["TimeZoneName"];
             defaultLocale?: components["schemas"]["LocaleName"];
@@ -929,6 +975,7 @@ export interface components {
         Branch: {
             id: components["schemas"]["EntityId"];
             code: components["schemas"]["BranchCode"];
+            /** @description The same rule as DisplayName. */
             name: string;
             status: components["schemas"]["BranchStatus"];
             version: components["schemas"]["EntityVersion"];
@@ -942,11 +989,13 @@ export interface components {
         };
         CreateBranchRequest: {
             code: components["schemas"]["BranchCode"];
+            /** @description The same rule as DisplayName. */
             name: string;
         };
         /** @description Send only the fields to change. */
         UpdateBranchRequest: {
             version: components["schemas"]["EntityVersion"];
+            /** @description The same rule as DisplayName. */
             name?: string;
         };
         ArchiveBranchRequest: {
@@ -1072,6 +1121,10 @@ export interface components {
             version: components["schemas"]["EntityVersion"];
             /** @description Present while the password is a temporary one. Default 72 hours after it was set; after that the operator cannot sign in until it is reset (login answers invalid_credentials). */
             mustChangeBy?: components["schemas"]["UtcTimestamp"];
+            /** @description Present together with mustChangeBy. True when the server, by its own clock, no longer accepts the temporary password. Show this and never compare mustChangeBy with the device clock. It is as of this response. */
+            mustChangeExpired?: boolean;
+            /** @description What the signed-in operator may do to this one, for hiding controls only: the server checks every request again (rule 10). Absent from an older server; then offer the controls and show the refusal. */
+            callerAccess?: components["schemas"]["OperatorCallerAccess"];
         };
         /** @description A page of results. */
         OperatorList: {
@@ -1123,11 +1176,19 @@ export interface components {
         /** @description A named group of permissions. */
         PermissionSet: {
             id: components["schemas"]["EntityId"];
+            /** @description The same rule as DisplayName. */
             name: string;
             /** @description Present for a preset the system depends on, for example owner. Such a set cannot be edited or deleted. */
             systemKey?: string;
             permissions: components["schemas"]["PermissionName"][];
             version: components["schemas"]["EntityVersion"];
+            /** @description Where the signed-in operator may give or take away this set, for hiding choices only: the server checks every assignment again (rule 10). Absent from an older server. */
+            callerAccess?: components["schemas"]["PermissionSetCallerAccess"];
+            /**
+             * Format: int32
+             * @description How many operators have this set: each operator once, through any assignment (all branches or one branch, archived branches included), disabled operators included. It equals the number of entries of GET /permission-sets/{permissionSetId}/operators over all pages, at the time of the answer. Present only when the caller holds operators.view, the permission of that route; absent otherwise and from an older server, which never means zero.
+             */
+            operatorCount?: number;
         };
         /** @description A page of results. */
         PermissionSetList: {
@@ -1136,12 +1197,14 @@ export interface components {
         };
         /** @description The caller must hold every permission listed, in all branches. */
         CreatePermissionSetRequest: {
+            /** @description The same rule as DisplayName. */
             name: string;
             permissions: components["schemas"]["PermissionKey"][];
         };
         /** @description Send only the fields to change. The caller must hold every permission of the resulting set, in all branches. */
         UpdatePermissionSetRequest: {
             version: components["schemas"]["EntityVersion"];
+            /** @description The same rule as DisplayName. */
             name?: string;
             permissions?: components["schemas"]["PermissionKey"][];
         };
@@ -1169,6 +1232,48 @@ export interface components {
         };
         /** @description Only in a login request. Only the maximum length is checked, so that a short password is a wrong password that counts toward the limits, not a different answer. */
         LoginPassword: string;
+        /** @description Decided from the permissions of the caller and the target (ADR 0020). It does not say whether the state of the target allows the action, for example enable on an active operator. Every flag is false without operators.manage. */
+        OperatorCallerAccess: {
+            /** @description PATCH. Own account, or one the target rule allows. */
+            rename: boolean;
+            /** @description Never the own account; otherwise the target rule. */
+            reset: boolean;
+            /** @description Disable and enable. Never the own account; otherwise the target rule. */
+            changeStatus: boolean;
+            /** @description Never the own account; otherwise the target rule. */
+            replaceAssignments: boolean;
+            /** @description Own account, or one the target rule allows. */
+            revokeSessions: boolean;
+            /** @description Owners only, never the own account. */
+            unlockLogin: boolean;
+        };
+        /** @description The grant rule of PUT /operators/{operatorId}/assignments, applied to this set (ADR 0020). It does not depend on the target operator: combine it with OperatorCallerAccess.replaceAssignments. Both empty without operators.manage. */
+        PermissionSetCallerAccess: {
+            /** @description May assign or remove it for all branches. Then every branch is allowed too, unless the set can only be given for all branches. */
+            grantAllBranches: boolean;
+            /** @description The active branches for which the caller may assign or remove it one by one. Empty for the Owner set and for a set with organization-level permissions. */
+            grantBranchIds: components["schemas"]["EntityId"][];
+        };
+        /** @description One operator who has the set. Only what GET /operators already shows to the same caller. */
+        PermissionSetOperator: {
+            operatorId: components["schemas"]["EntityId"];
+            username: components["schemas"]["Username"];
+            displayName: components["schemas"]["DisplayName"];
+            status: components["schemas"]["OperatorStatus"];
+            /** @description Has it for all branches. */
+            allBranches: boolean;
+            /** @description The branches for which the operator has it one by one, archived ones included. May be non-empty together with allBranches. */
+            branchIds: components["schemas"]["EntityId"][];
+        };
+        /** @description A page of results. */
+        PermissionSetOperatorList: {
+            items: components["schemas"]["PermissionSetOperator"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Every time zone name the server accepts, sorted by code point, not paged. */
+        TimeZoneChoices: {
+            timeZones: components["schemas"]["TimeZoneName"][];
+        };
         /** @description Every event of this contract version. Narrow it by type. */
         KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"] | components["schemas"]["ConnectionAuthenticatedEvent"] | components["schemas"]["SubscriptionUpdatedEvent"] | components["schemas"]["ConnectionHeartbeatEvent"] | components["schemas"]["ConnectionErrorEvent"] | components["schemas"]["BranchUpdatedEvent"];
     };
@@ -1252,7 +1357,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description rate_limited. Retry-After is always present. Throttling is per (username, IP), per username and per IP, and must never let a stranger keep a real operator out (ADR 0017). */
+        /** @description rate_limited. Retry-After is always present. On sign-in, refresh and password change it is throttling, per (username, IP), per username and per IP, which must never let a stranger keep a real operator out (ADR 0017). On an operation that sets a temporary password it only means that the password hashing queue is full. */
         RateLimited: {
             headers: {
                 "Cache-Control": components["headers"]["CacheControl"];
@@ -1269,6 +1374,8 @@ export interface components {
     parameters: {
         /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
         IdempotencyKey: string;
+        /** @description As IdempotencyKey, but optional so that older clients keep working. New clients always send it. */
+        OptionalIdempotencyKey: string;
         /** @description The nextCursor of the previous page. Leave out for the first page. */
         Cursor: string;
         Limit: number;
@@ -1399,6 +1506,11 @@ export type UpdatePermissionSetRequest = components['schemas']['UpdatePermission
 export type AuditEntry = components['schemas']['AuditEntry'];
 export type AuditEntryList = components['schemas']['AuditEntryList'];
 export type LoginPassword = components['schemas']['LoginPassword'];
+export type OperatorCallerAccess = components['schemas']['OperatorCallerAccess'];
+export type PermissionSetCallerAccess = components['schemas']['PermissionSetCallerAccess'];
+export type PermissionSetOperator = components['schemas']['PermissionSetOperator'];
+export type PermissionSetOperatorList = components['schemas']['PermissionSetOperatorList'];
+export type TimeZoneChoices = components['schemas']['TimeZoneChoices'];
 export type KnownEvent = components['schemas']['KnownEvent'];
 export type ResponseProblem = components['responses']['Problem'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
@@ -1409,6 +1521,7 @@ export type ResponseConflict = components['responses']['Conflict'];
 export type ResponseUnprocessable = components['responses']['Unprocessable'];
 export type ResponseRateLimited = components['responses']['RateLimited'];
 export type ParameterIdempotencyKey = components['parameters']['IdempotencyKey'];
+export type ParameterOptionalIdempotencyKey = components['parameters']['OptionalIdempotencyKey'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterLimit = components['parameters']['Limit'];
 export type ParameterCsrfHeader = components['parameters']['CsrfHeader'];
@@ -1903,6 +2016,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -2006,6 +2120,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -2316,13 +2431,45 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getPermissionSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A permission set. */
+                permissionSetId: components["parameters"]["PermissionSetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
     deletePermissionSet: {
         parameters: {
             query: {
                 /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
                 version: components["parameters"]["VersionQuery"];
             };
-            header?: never;
+            header?: {
+                /** @description As IdempotencyKey, but optional so that older clients keep working. New clients always send it. */
+                "Idempotency-Key"?: components["parameters"]["OptionalIdempotencyKey"];
+            };
             path: {
                 /** @description A permission set. */
                 permissionSetId: components["parameters"]["PermissionSetId"];
@@ -2345,13 +2492,17 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["Problem"];
         };
     };
     updatePermissionSet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description As IdempotencyKey, but optional so that older clients keep working. New clients always send it. */
+                "Idempotency-Key"?: components["parameters"]["OptionalIdempotencyKey"];
+            };
             path: {
                 /** @description A permission set. */
                 permissionSetId: components["parameters"]["PermissionSetId"];
@@ -2380,6 +2531,41 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPermissionSetOperators: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A permission set. */
+                permissionSetId: components["parameters"]["PermissionSetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of operators. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionSetOperatorList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Problem"];
         };
     };
@@ -2436,6 +2622,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTimeZones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The time zones. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeZoneChoices"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

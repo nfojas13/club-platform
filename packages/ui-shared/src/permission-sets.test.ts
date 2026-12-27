@@ -4,7 +4,6 @@ import {
   NO_CHANGES,
   permissionLock,
   permissionSetNameSchema,
-  permissionSetUsers,
   togglePermission,
 } from './permission-sets.js';
 import { validateForm } from './auth-schemas.js';
@@ -39,16 +38,6 @@ describe('permission changes', () => {
     expect(permissionLock(grants, 'hosts.view', false)).toBe('not_held');
     expect(permissionLock(grants, 'operators.view', false)).toBeUndefined();
     expect(permissionLock(grants, 'operators.view', true)).toBe('single_branch_use');
-  });
-
-  it('collects the users of a set', () => {
-    const operators = [
-      { assignments: [{ permissionSetId: 's', branchId: 'x' }, { permissionSetId: 's' }] },
-      { assignments: [{ permissionSetId: 'other' }] },
-    ];
-    expect(permissionSetUsers(operators, 's')).toEqual([
-      { operator: operators[0], branchIds: ['x', undefined] },
-    ]);
   });
 
   it('checks the name', () => {

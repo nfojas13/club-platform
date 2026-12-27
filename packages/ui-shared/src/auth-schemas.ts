@@ -3,14 +3,15 @@
 // the username or display name as a password.
 import { z } from 'zod';
 
-/** A field code of the contract, or `password_mismatch`, which only the form knows. */
+/** A field code of the contract, or one only the forms know: the last two. */
 export type FormFieldCode =
   | 'required'
   | 'invalid_format'
   | 'too_small'
   | 'too_big'
   | 'password_unchanged'
-  | 'password_mismatch';
+  | 'password_mismatch'
+  | 'forbidden_characters';
 
 const MAX_PASSWORD = 128;
 const MIN_NEW_PASSWORD = 10;

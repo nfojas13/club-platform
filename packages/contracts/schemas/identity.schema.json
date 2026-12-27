@@ -87,8 +87,8 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 100,
-      "description": "No control or bidirectional-control characters.",
-      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+      "description": "A name people read. Refused: control characters; bidirectional controls; every invisible (default ignorable) code point, including zero-width space, U+200C and U+200D joiners, variation selectors, soft hyphen, Hangul fillers and tag characters; line and paragraph separators; interlinear annotation characters; and the blank braille pattern U+2800. So emoji that need U+200D or U+FE0F are refused too (ADR 0020). The server also refuses leading or trailing white space and two white space characters in a row. The same rule applies to the names of operators, permission sets, branches and the organization.",
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$"
     },
     "Password": {
       "type": "string",
@@ -131,7 +131,7 @@
     },
     "TimeZoneName": {
       "type": "string",
-      "description": "An IANA time zone from the list the server offers, for example Asia/Manila. The server refuses a name that is not on its list.",
+      "description": "An IANA time zone from the list of GET /time-zones, for example Asia/Manila, spelled exactly as listed. The server refuses a change to a name that is not on its list.",
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^[A-Za-z0-9_+/-]+$"
@@ -153,7 +153,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         },
         "currency": {
           "type": "string",
@@ -183,7 +184,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         },
         "timeZone": {
           "$ref": "#/$defs/TimeZoneName"
@@ -209,7 +211,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         },
         "status": {
           "$ref": "#/$defs/BranchStatus"
@@ -253,7 +256,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         }
       },
       "additionalProperties": false
@@ -270,7 +274,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         }
       },
       "additionalProperties": false
@@ -642,6 +647,14 @@
         "mustChangeBy": {
           "$ref": "common.schema.json#/$defs/UtcTimestamp",
           "description": "Present while the password is a temporary one. Default 72 hours after it was set; after that the operator cannot sign in until it is reset (login answers invalid_credentials)."
+        },
+        "mustChangeExpired": {
+          "type": "boolean",
+          "description": "Present together with mustChangeBy. True when the server, by its own clock, no longer accepts the temporary password. Show this and never compare mustChangeBy with the device clock. It is as of this response."
+        },
+        "callerAccess": {
+          "$ref": "#/$defs/OperatorCallerAccess",
+          "description": "What the signed-in operator may do to this one, for hiding controls only: the server checks every request again (rule 10). Absent from an older server; then offer the controls and show the refusal."
         }
       }
     },
@@ -798,7 +811,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         },
         "systemKey": {
           "type": "string",
@@ -813,6 +827,16 @@
         },
         "version": {
           "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "callerAccess": {
+          "$ref": "#/$defs/PermissionSetCallerAccess",
+          "description": "Where the signed-in operator may give or take away this set, for hiding choices only: the server checks every assignment again (rule 10). Absent from an older server."
+        },
+        "operatorCount": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "description": "How many operators have this set: each operator once, through any assignment (all branches or one branch, archived branches included), disabled operators included. It equals the number of entries of GET /permission-sets/{permissionSetId}/operators over all pages, at the time of the answer. Present only when the caller holds operators.view, the permission of that route; absent otherwise and from an older server, which never means zero."
         }
       }
     },
@@ -841,7 +865,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         },
         "permissions": {
           "type": "array",
@@ -866,7 +891,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\u{1bca0}-\\u{1bca3}\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]+$",
+          "description": "The same rule as DisplayName."
         },
         "permissions": {
           "type": "array",
@@ -950,6 +976,121 @@
       "writeOnly": true,
       "minLength": 1,
       "maxLength": 128
+    },
+    "OperatorCallerAccess": {
+      "type": "object",
+      "description": "Decided from the permissions of the caller and the target (ADR 0020). It does not say whether the state of the target allows the action, for example enable on an active operator. Every flag is false without operators.manage.",
+      "required": [
+        "rename",
+        "reset",
+        "changeStatus",
+        "replaceAssignments",
+        "revokeSessions",
+        "unlockLogin"
+      ],
+      "properties": {
+        "rename": {
+          "type": "boolean",
+          "description": "PATCH. Own account, or one the target rule allows."
+        },
+        "reset": {
+          "type": "boolean",
+          "description": "Never the own account; otherwise the target rule."
+        },
+        "changeStatus": {
+          "type": "boolean",
+          "description": "Disable and enable. Never the own account; otherwise the target rule."
+        },
+        "replaceAssignments": {
+          "type": "boolean",
+          "description": "Never the own account; otherwise the target rule."
+        },
+        "revokeSessions": {
+          "type": "boolean",
+          "description": "Own account, or one the target rule allows."
+        },
+        "unlockLogin": {
+          "type": "boolean",
+          "description": "Owners only, never the own account."
+        }
+      }
+    },
+    "PermissionSetCallerAccess": {
+      "type": "object",
+      "description": "The grant rule of PUT /operators/{operatorId}/assignments, applied to this set (ADR 0020). It does not depend on the target operator: combine it with OperatorCallerAccess.replaceAssignments. Both empty without operators.manage.",
+      "required": ["grantAllBranches", "grantBranchIds"],
+      "properties": {
+        "grantAllBranches": {
+          "type": "boolean",
+          "description": "May assign or remove it for all branches. Then every branch is allowed too, unless the set can only be given for all branches."
+        },
+        "grantBranchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/EntityId"
+          },
+          "description": "The active branches for which the caller may assign or remove it one by one. Empty for the Owner set and for a set with organization-level permissions."
+        }
+      }
+    },
+    "PermissionSetOperator": {
+      "type": "object",
+      "description": "One operator who has the set. Only what GET /operators already shows to the same caller.",
+      "required": ["operatorId", "username", "displayName", "status", "allBranches", "branchIds"],
+      "properties": {
+        "operatorId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "username": {
+          "$ref": "#/$defs/Username"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "status": {
+          "$ref": "#/$defs/OperatorStatus"
+        },
+        "allBranches": {
+          "type": "boolean",
+          "description": "Has it for all branches."
+        },
+        "branchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/EntityId"
+          },
+          "description": "The branches for which the operator has it one by one, archived ones included. May be non-empty together with allBranches."
+        }
+      }
+    },
+    "PermissionSetOperatorList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionSetOperator"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "TimeZoneChoices": {
+      "type": "object",
+      "description": "Every time zone name the server accepts, sorted by code point, not paged.",
+      "required": ["timeZones"],
+      "properties": {
+        "timeZones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimeZoneName"
+          }
+        }
+      }
     }
   }
 }

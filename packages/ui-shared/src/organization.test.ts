@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { validateForm } from './auth-schemas.js';
 import {
   archiveBranchSchema,
@@ -7,8 +7,6 @@ import {
   organizationSchema,
   timeZoneChoices,
 } from './organization.js';
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe('branch and organization forms', () => {
   it('accepts a code of the contract and refuses others', () => {
@@ -61,28 +59,14 @@ describe('branch and organization forms', () => {
 });
 
 describe('time zone choices', () => {
-  it('always has the current zone', () => {
-    const zones = timeZoneChoices('Old/Zone');
-    expect(zones).toContain('Old/Zone');
-    expect(zones).toContain('Asia/Manila');
+  const listed = ['Asia/Kolkata', 'Asia/Manila', 'UTC'];
+
+  it('offers the server list as it is', () => {
+    expect(timeZoneChoices(listed, 'Asia/Manila')).toEqual(listed);
   });
 
-  it('offers current names and UTC instead of old ones', () => {
-    vi.stubGlobal('Intl', {
-      supportedValuesOf: () => ['Asia/Calcutta', 'Asia/Kolkata', 'Europe/Kiev'],
-    });
-    expect(timeZoneChoices('Asia/Calcutta')).toEqual([
-      'Asia/Calcutta',
-      'Asia/Kolkata',
-      'Europe/Kyiv',
-      'UTC',
-    ]);
-    expect(timeZoneChoices('UTC')).toEqual(['Asia/Kolkata', 'Europe/Kyiv', 'UTC']);
-  });
-
-  it('is empty when the device cannot list zones', () => {
-    vi.stubGlobal('Intl', {});
-    expect(timeZoneChoices('Asia/Manila')).toEqual([]);
+  it('keeps a stored zone that is not listed', () => {
+    expect(timeZoneChoices(listed, 'Asia/Calcutta', 'UTC')).toEqual(['Asia/Calcutta', ...listed]);
   });
 });
 

@@ -40,9 +40,10 @@ Permission names are in section 4. "session" means the customer's own session.
 | `POST /operators/{id}/reset-password`, `/disable`, `/enable` | `operators.manage` |
 | `GET/DELETE /operators/{id}/sessions` | `operators.manage` |
 | `PUT /operators/{id}/assignments` | `operators.manage` |
-| `GET /permissions`, `GET /permission-sets` | `operators.view` |
+| `GET /permissions`, `GET /permission-sets`, `GET /permission-sets/{id}`, `GET /permission-sets/{id}/operators` | `operators.view` |
 | `POST/PATCH/DELETE /permission-sets[/{id}]` | `permission_sets.manage` |
 | `GET/PATCH /organization` | `organization.view` / `organization.manage` |
+| `GET /time-zones` | `organization.view` |
 | `GET/POST /branches`, `GET/PATCH /branches/{id}`, `POST /branches/{id}/archive` | `branches.view` / `branches.manage` |
 | `GET /audit-log` | `audit.view` |
 | `GET /status` | public. Only whether the server can serve (200) or not (503 `not_ready`); the check is shared and cached for 5 s |

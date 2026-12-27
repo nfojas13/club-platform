@@ -125,6 +125,12 @@ function fakeServer({
         return ok(ben);
       case 'GET /permission-sets':
         return whole(sets);
+      case 'GET /permission-sets/spare':
+        return ok(sets.find((set) => set.id === 'spare'));
+      case 'GET /permission-sets/spare/operators':
+        return whole([]);
+      case 'GET /time-zones':
+        return ok({ timeZones: ['Asia/Manila', 'UTC'] });
       case 'GET /permissions':
         return whole(PERMISSION_KEYS.map((key) => ({ key, area: key.split('.')[0] })));
       case 'GET /branches':
@@ -486,10 +492,10 @@ const LOADS: [name: string, path: string, line: string][] = [
   ['the sets on the access editor', '/operators/ben', 'GET /permission-sets'],
   ['the branches on the access editor', '/operators/ben', 'GET /branches'],
   ['the permission set list', '/permission-sets', 'GET /permission-sets'],
-  ['who uses the sets, on the list', '/permission-sets', 'GET /operators'],
-  ['one permission set', '/permission-sets/spare', 'GET /permission-sets'],
+  ['one permission set', '/permission-sets/spare', 'GET /permission-sets/spare'],
   ['the permission catalogue of a set', '/permission-sets/spare', 'GET /permissions'],
-  ['who uses one set', '/permission-sets/spare', 'GET /operators'],
+  ['who uses one set', '/permission-sets/spare', 'GET /permission-sets/spare/operators'],
+  ['the time zones', '/organization', 'GET /time-zones'],
   ['the permission catalogue of a new set', '/permission-sets/new', 'GET /permissions'],
   ['the branch list', '/branches', 'GET /branches'],
   ['one branch', '/branches/mnl', 'GET /branches'],

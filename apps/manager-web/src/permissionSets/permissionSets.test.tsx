@@ -74,6 +74,24 @@ function fakeServer(permissions: Grant[] = everything) {
     sent: (key: string) => server.calls.filter((call) => call.key === key),
   };
   const page = (items: unknown[]) => ({ status: 200, body: { items, page: {} } });
+  const usersOf = (setId: string) =>
+    server.operators.flatMap((operator) => {
+      const rows = (
+        operator.assignments as { permissionSetId: string; branchId?: string }[]
+      ).filter((row) => row.permissionSetId === setId);
+      if (rows.length === 0) return [];
+      const { id: operatorId, username, displayName, status } = operator;
+      return [
+        {
+          operatorId,
+          username,
+          displayName,
+          status,
+          allBranches: rows.some((row) => row.branchId === undefined),
+          branchIds: rows.flatMap((row) => row.branchId ?? []),
+        },
+      ];
+    });
 
   function handle({ key, body }: Call): Answer {
     const queued = server.answers.get(key)?.shift();
@@ -86,8 +104,16 @@ function fakeServer(permissions: Grant[] = everything) {
       };
     }
     if (key === 'GET /auth/me') return { status: 200, body: me };
-    if (key === 'GET /permission-sets') return page(server.sets);
+    if (key === 'GET /permission-sets') {
+      return page(server.sets.map((set) => ({ operatorCount: usersOf(set.id).length, ...set })));
+    }
     if (key === 'GET /operators') return page(server.operators);
+    const [, , one, users] = key.split('/');
+    if (key.startsWith('GET /permission-sets/')) {
+      const found = server.sets.find((other) => other.id === one);
+      if (!found) return problem(404, 'not_found');
+      return users ? page(usersOf(found.id)) : { status: 200, body: found };
+    }
     if (key === 'GET /branches') {
       return page([{ id: 'mnl', code: 'MNL', name: 'Manila', status: 'active', version: 1 }]);
     }
@@ -161,6 +187,18 @@ describe('list and read-only sets', () => {
     await waitFor(() => expect(cashier.textContent).toContain(filled(en.usedByCount, 2)));
     expect(screen.getByRole('link', { name: /Spare/ }).textContent).toContain(en.unused);
     expect(await violations()).toEqual([]);
+  });
+
+  it('shows no count, not even "unused", where the server gives none', async () => {
+    const server = fakeServer();
+    server.answers.set('GET /permission-sets', [
+      { status: 200, body: { items: server.sets, page: {} } },
+    ]);
+    open(server, '/permission-sets');
+    const cashier = await screen.findByRole('link', { name: /Cashier/ });
+    expect(cashier.textContent).not.toContain(filled(en.usedByCount, ''));
+    expect(screen.queryByText(en.unused)).toBeNull();
+    expect(server.sent('GET /operators')).toEqual([]);
   });
 
   it('shows the Owner set read-only', async () => {
@@ -275,7 +313,7 @@ describe('editing', () => {
     const { user } = open(server, '/permission-sets/cashier');
     await screen.findByRole('link', { name: /Ben/ });
     await user.click(await box(hosts.control));
-    server.answers.set('GET /operators', [problem(429, 'rate_limited')]);
+    server.answers.set('GET /permission-sets/cashier/operators', [problem(429, 'rate_limited')]);
     await user.click(await button(en.save));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText(en.usageUnknown);
@@ -418,5 +456,108 @@ describe('creating, duplicating and deleting', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: common.delete }));
     expect(await within(dialog).findByText(errors.problem.permission_set_in_use)).toBeTruthy();
+  });
+});
+
+describe('one set and its users', () => {
+  it('asks for that set and its users only, never for every operator', async () => {
+    const server = fakeServer();
+    open(server, '/permission-sets/cashier');
+    await screen.findByRole('link', { name: /Ben/ });
+    expect(server.sent('GET /permission-sets/cashier')).toHaveLength(1);
+    expect(server.sent('GET /permission-sets/cashier/operators')).toHaveLength(1);
+    expect(server.sent('GET /operators')).toEqual([]);
+    expect(server.sent('GET /permission-sets')).toEqual([]);
+  });
+
+  it('says that a deleted set is gone', async () => {
+    open(fakeServer(), '/permission-sets/nothing');
+    expect(await screen.findByText(en.gone)).toBeTruthy();
+  });
+
+  it('sends a key with an edit and repeats it for the same edit', async () => {
+    const server = fakeServer();
+    server.answers.set('PATCH /permission-sets/spare', ['offline', 'offline', 'offline']);
+    const { user } = open(server, '/permission-sets/spare');
+    await user.click(await box(hosts.control));
+    await user.click(await button(en.save));
+    await screen.findByText(filled(en.affected, 0));
+    await user.click(await button(common.confirm));
+    await screen.findByText(resources.en.operators.retrySafe, undefined, { timeout: 5000 });
+    await user.click(await button(en.save));
+    await screen.findByText(filled(en.affected, 0));
+    await user.click(await button(common.confirm));
+    await screen.findByText(en.saved);
+    const keys = server
+      .sent('PATCH /permission-sets/spare')
+      .map((c) => c.headers['Idempotency-Key']);
+    expect(keys.length).toBeGreaterThan(1);
+    expect(keys[0]).toBeTruthy();
+    expect(new Set(keys).size).toBe(1);
+  }, 15000);
+
+  it('does not ask to press again when the reload shows that the save arrived', async () => {
+    const server = fakeServer();
+    server.answers.set('PATCH /permission-sets/spare', ['offline', 'offline', 'offline']);
+    const { user } = open(server, '/permission-sets/spare');
+    await user.click(await box(hosts.control));
+    await user.click(await button(en.save));
+    await screen.findByText(filled(en.affected, 0));
+    // The change is made, and every answer is lost.
+    server.sets[2] = {
+      ...server.sets[2]!,
+      permissions: ['hosts.view', 'hosts.control'],
+      version: 2,
+    };
+    await user.click(await button(common.confirm));
+    await waitFor(() => expect(server.sent('PATCH /permission-sets/spare')).toHaveLength(3), {
+      timeout: 5000,
+    });
+    const save = await button(en.save);
+    await waitFor(() => expect(screen.queryByText(en.yourChanges)).toBeNull());
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByText(resources.en.operators.retrySafe)).toBeNull();
+    expect(((await box(hosts.control)) as HTMLInputElement).checked).toBe(true);
+  }, 15000);
+
+  it('sends a key with a delete and repeats it after a lost answer', async () => {
+    const server = fakeServer();
+    server.answers.set('DELETE /permission-sets/spare', ['offline', 'offline', 'offline']);
+    const { user } = open(server, '/permission-sets/spare');
+    await screen.findByText(en.unused);
+    await user.click(await button(common.delete));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = () => within(dialog).getByRole('button', { name: common.delete });
+    await user.click(confirm());
+    await within(dialog).findByText(resources.en.operators.retrySafe, undefined, {
+      timeout: 5000,
+    });
+    await user.click(confirm());
+    expect(await screen.findByText(en.deleted)).toBeTruthy();
+    const keys = server
+      .sent('DELETE /permission-sets/spare')
+      .map((c) => c.headers['Idempotency-Key']);
+    expect(keys.length).toBeGreaterThan(1);
+    expect(keys[0]).toBeTruthy();
+    expect(new Set(keys).size).toBe(1);
+  }, 15000);
+
+  it('refuses a name with an invisible character, with a message', async () => {
+    const server = fakeServer();
+    const { user } = open(server, '/permission-sets/spare');
+    await user.type(await nameInput(), String.fromCodePoint(0x200b));
+    await user.click(await button(en.save));
+    expect(await screen.findByText(errors.nameCharacters)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(server.sent('PATCH /permission-sets/spare')).toEqual([]);
+  });
+
+  it('does not judge an unchanged stored name when only permissions change', async () => {
+    const server = fakeServer();
+    server.sets[2] = { ...server.sets[2]!, name: `Spa${String.fromCodePoint(0x200d)}re` };
+    const { user } = open(server, '/permission-sets/spare');
+    await user.click(await box(hosts.control));
+    await user.click(await button(en.save));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 });

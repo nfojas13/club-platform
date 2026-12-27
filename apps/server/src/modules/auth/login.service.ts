@@ -130,7 +130,7 @@ export class LoginService {
       { isolation: 'read committed', readOnly: true },
       (tx) => authRepository.findOperatorByUsername(tx, username),
     );
-    const cause = operator === undefined ? undefined : unusable(operator, this.clock());
+    const cause = operator === undefined ? undefined : unusable(operator);
     const usable = operator !== undefined && cause === undefined;
     const stored = usable ? operator.passwordHash : this.hasher.dummyHash();
     const matches = await this.guarded(() => this.hasher.verify(stored, input.password));
@@ -364,7 +364,7 @@ export class LoginService {
     // raced past the cap, and two logins on an old hash queue instead of deadlocking on a share lock.
     const current = await authRepository.lockOperatorForUpdate(tx, checked.id);
     if (current === undefined) return { kind: 'failed', cause: 'wrong_password' };
-    const reason = unusable(current, now);
+    const reason = unusable(current);
     if (reason !== undefined) return { kind: 'failed', cause: reason };
     if (current.passwordHash !== checked.passwordHash) {
       // Another login upgraded the hash, or the password really changed. Check again against what
@@ -487,10 +487,8 @@ export class LoginService {
 }
 
 /** Why an account cannot sign in, or undefined when it can. */
-function unusable(operator: OperatorRow, now: Date): Cause | undefined {
+function unusable(operator: OperatorRow): Cause | undefined {
   if (operator.status !== 'active') return 'disabled';
-  if (operator.mustChangeBy !== null && operator.mustChangeBy.getTime() <= now.getTime()) {
-    return 'temporary_password_expired';
-  }
+  if (operator.temporaryPasswordExpired) return 'temporary_password_expired';
   return undefined;
 }

@@ -50,6 +50,18 @@ export class OrganizationController {
   }
 }
 
+@Controller('time-zones')
+@UseInterceptors(NoStoreInterceptor)
+export class TimeZonesController {
+  constructor(@Inject(OrganizationService) private readonly service: OrganizationService) {}
+
+  @Get()
+  @RequirePermission('organization.view', 'organization')
+  list() {
+    return this.service.listTimeZones();
+  }
+}
+
 @Controller('branches')
 @UseInterceptors(NoStoreInterceptor)
 export class BranchesController {

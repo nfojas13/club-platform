@@ -123,8 +123,12 @@ function Sections({ operator, reload, accept, report }: RecordProps) {
   const self = operator.id === me.id;
   const name = operator.displayName;
   const identity = `${name} (${operator.username})`;
-  // The server sets the deadline to the moment of disabling, so a past one says nothing to read.
-  const expired = operator.mustChangeBy && Date.parse(operator.mustChangeBy) <= Date.now();
+  // Only hides what the server would refuse anyway. An older server does not say: offer it then.
+  const may = (action: keyof NonNullable<Operator['callerAccess']>) =>
+    canManage && (operator.callerAccess?.[action] ?? true);
+  const mayStatus = !self && may('changeStatus');
+  const mayReset = !self && may('reset');
+  const maySignOut = may('revokeSessions');
   const path = { operatorId: operator.id };
   const open = (kind: Action) => {
     report(undefined);
@@ -155,33 +159,36 @@ function Sections({ operator, reload, accept, report }: RecordProps) {
       </p>
       {operator.mustChangeBy && (
         <p className="text-sm text-muted-foreground">
-          {expired
+          {/* The server's clock decides, never this device's. */}
+          {operator.mustChangeExpired
             ? t('operators:resetNeeded')
             : t('operators:temporaryUntil', { time: time(operator.mustChangeBy) })}
         </p>
       )}
       {canManage && self && <p className="text-sm">{t('operators:selfNotice')}</p>}
-      {canManage && (
-        <>
-          <Section title={t('operators:details')}>
-            <Rename operator={operator} reload={reload} accept={accept} report={report} />
-          </Section>
-          <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-            {!self && (
-              <>
-                <Button variant="outline" onClick={() => open('status')}>
-                  {t(operator.status === 'active' ? 'operators:disable' : 'operators:enable')}
-                </Button>
-                <Button variant="outline" onClick={() => open('password')}>
-                  {t('operators:resetPassword')}
-                </Button>
-              </>
-            )}
+      {may('rename') && (
+        <Section title={t('operators:details')}>
+          <Rename operator={operator} reload={reload} accept={accept} report={report} />
+        </Section>
+      )}
+      {(mayStatus || mayReset || maySignOut) && (
+        <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+          {mayStatus && (
+            <Button variant="outline" onClick={() => open('status')}>
+              {t(operator.status === 'active' ? 'operators:disable' : 'operators:enable')}
+            </Button>
+          )}
+          {mayReset && (
+            <Button variant="outline" onClick={() => open('password')}>
+              {t('operators:resetPassword')}
+            </Button>
+          )}
+          {maySignOut && (
             <Button variant="outline" onClick={() => open('devices')}>
               {t('operators:signOutDevices')}
             </Button>
-          </div>
-        </>
+          )}
+        </div>
       )}
       <Section title={t('operators:assignments')}>
         <AccessEditor operator={operator} reload={reload} accept={accept} report={report} />
@@ -315,8 +322,11 @@ function Rename({ operator, reload, accept, report }: RecordProps) {
     setCode(field);
     if (field) setRefusals((count) => count + 1);
     if (outcomeUnknown(outcome.error)) void reload();
-    if (isForbidden(outcome.error)) report({ text: problem(outcome.error), failed: true });
-    else setMessage(problem(outcome.error));
+    if (isForbidden(outcome.error)) {
+      report({ text: problem(outcome.error), failed: true });
+      // What may be done has changed.
+      void reload();
+    } else setMessage(problem(outcome.error));
   }
 
   async function refresh() {

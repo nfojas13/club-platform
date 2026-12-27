@@ -29,5 +29,6 @@ export function signInFailureText(t: T, error: unknown): string {
 export function fieldText(t: T, code: string | undefined): string | undefined {
   if (code === undefined) return undefined;
   if (code === 'password_mismatch') return t('auth:passwordMismatch');
+  if (code === 'forbidden_characters') return t('errors:nameCharacters');
   return t(fieldProblemMessageKey(code));
 }

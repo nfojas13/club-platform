@@ -149,7 +149,7 @@ request can hold a password and a leaked store must not allow guessing it; the r
 path including ids. Login and refresh do not use it, because their responses hold tokens.
 
 ### Smaller points
-- `deviceLabel`, names and display names reject control and bidirectional-control characters (L6).
+- `deviceLabel`, names and display names reject control and bidirectional-control characters (L6). Names (not device labels) now also reject invisible characters: ADR 0020.
 - `login_attempts` stores a keyed HMAC of the normalized username, takes the client IP from one trusted
   source (the proxy), and is purged after a retention period. **HUMAN:** retention under the Data Privacy Act;
   proposed 90 days (L7).

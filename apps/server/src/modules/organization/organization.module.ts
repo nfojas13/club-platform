@@ -1,7 +1,11 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { OutboxModule } from '../../outbox/index.js';
 import { BranchUsageRegistry } from './branch-usage.js';
-import { BranchesController, OrganizationController } from './organization.controller.js';
+import {
+  BranchesController,
+  OrganizationController,
+  TimeZonesController,
+} from './organization.controller.js';
 import { OrganizationService } from './organization.service.js';
 
 /**
@@ -16,7 +20,7 @@ export class OrganizationModule {
       global: true,
       // Branch changes are published to the outbox. `Database` is global, so nothing is imported.
       imports: [OutboxModule.forProducers({ imports: [] })],
-      controllers: [OrganizationController, BranchesController],
+      controllers: [OrganizationController, TimeZonesController, BranchesController],
       providers: [OrganizationService, BranchUsageRegistry],
       exports: [BranchUsageRegistry],
     };

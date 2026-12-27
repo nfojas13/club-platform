@@ -1,6 +1,6 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { PermissionKey } from '@club/contracts';
-import { isIanaTimeZone, type BranchScope } from '@club/domain';
+import { isListableTimeZone, listedTimeZones, type BranchScope } from '@club/domain';
 import { BranchResolverRegistry, PermissionService } from '../../auth/permissions/index.js';
 import { ProblemCodes, ProblemException } from '../../common/errors/problem.js';
 import {
@@ -32,6 +32,8 @@ import { SessionService } from '../sessions/index.js';
 import { BranchUsageRegistry } from './branch-usage.js';
 import { ORGANIZATION_AUDIT_ACTIONS } from './organization.audit.js';
 
+/** How long the list of `GET /time-zones` is kept: it changes only with a database upgrade. */
+export const TIME_ZONE_LIST_TTL_MS = 6 * 60 * 60 * 1000;
 const MANAGE_ORGANIZATION: PermissionKey = 'organization.manage';
 const MANAGE_BRANCHES: PermissionKey = 'branches.manage';
 const BRANCHES = '/api/v1/branches';
@@ -68,6 +70,8 @@ function translateError(err: unknown): unknown {
  */
 @Injectable()
 export class OrganizationService implements OnModuleInit {
+  #timeZones: { readonly at: number; readonly names: Promise<string[]> } | undefined;
+
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(PermissionService) private readonly permissions: PermissionService,
@@ -97,6 +101,25 @@ export class OrganizationService implements OnModuleInit {
     return this.read((tx) => this.organizationOf(tx));
   }
 
+  /**
+   * The zones a change may choose: those the database and the server both know (ADR 0020).
+   * Reading them is slow, so the list is kept for a while; a change checks its zone itself.
+   */
+  async listTimeZones(): Promise<{ timeZones: string[] }> {
+    const now = performance.now();
+    let cached = this.#timeZones;
+    if (cached === undefined || now - cached.at >= TIME_ZONE_LIST_TTL_MS) {
+      const names = this.read((tx) => repo.timeZoneNames(tx)).then(listedTimeZones);
+      cached = { at: now, names };
+      this.#timeZones = cached;
+      // A failed read is not kept: the next request tries again.
+      names.catch(() => {
+        if (this.#timeZones?.names === names) this.#timeZones = undefined;
+      });
+    }
+    return { timeZones: await cached.names };
+  }
+
   updateOrganization(
     caller: CallerRef,
     body: {
@@ -123,7 +146,7 @@ export class OrganizationService implements OnModuleInit {
       if (Object.keys(changes).length === 0) return current;
       if (
         next.timeZone !== current.timeZone &&
-        !(isIanaTimeZone(next.timeZone) && (await repo.isDatabaseTimeZone(tx, next.timeZone)))
+        !(isListableTimeZone(next.timeZone) && (await repo.isDatabaseTimeZone(tx, next.timeZone)))
       ) {
         throw new ProblemException(
           400,
