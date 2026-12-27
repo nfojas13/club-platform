@@ -1,6 +1,6 @@
 # Phase 1: Foundation
 
-Status: in progress, 90% (35 of 38 steps complete). Last updated: 2026-12-27.
+Status: in progress, 93% (36 of 38 steps complete). Last updated: 2026-12-27.
 
 ## Scope
 
@@ -47,7 +47,7 @@ Monorepo for every app and shared package, server skeleton, database and migrati
 | P1-35 | Documentation and phase demo | 0% |
 | P1-36 | Scheduled purge jobs | 100% |
 | P1-37 | Login and session follow-ups | 100% |
-| P1-38 | Web idle sign-out | 0% |
+| P1-38 | Web idle sign-out | 100% |
 
 ## Running it locally
 
