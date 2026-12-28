@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from 'node:http';
 export const REFRESH_COOKIE_NAME = '__Secure-club_refresh';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 export const CSRF_HEADER_VALUE = 'club-web';
@@ -73,5 +74,20 @@ export function csrfPasses(input: CsrfInput, allowedOrigins: readonly string[]):
     input.origin !== undefined &&
     allowedOrigins.includes(input.origin) &&
     input.requestedWith === CSRF_HEADER_VALUE
+  );
+}
+
+/** `csrfPasses` for a request's headers. */
+export function requestPassesCsrf(
+  headers: IncomingHttpHeaders,
+  allowedOrigins: readonly string[],
+): boolean {
+  const requestedWith = headers['x-requested-with'];
+  return csrfPasses(
+    {
+      origin: headers.origin,
+      requestedWith: typeof requestedWith === 'string' ? requestedWith : undefined,
+    },
+    allowedOrigins,
   );
 }

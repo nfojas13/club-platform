@@ -20,9 +20,9 @@ import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.j
 import { ClearCookieOn401Filter } from './clear-cookie-on-401.filter.js';
 import {
   clearedRefreshCookie,
-  csrfPasses,
   readRefreshCookie,
   refreshCookie,
+  requestPassesCsrf,
 } from './refresh-cookie.js';
 import { SessionService } from './session.service.js';
 import { SESSION_SETTINGS, type SessionSettings } from './sessions.tokens.js';
@@ -69,16 +69,9 @@ export class SessionsController {
 
   /** Origin and `X-Requested-With` are checked BEFORE the cookie is read: a refused call consumes nothing. */
   private checkCsrf(req: Request): void {
-    const origin = req.headers.origin;
-    const requestedWith = req.headers['x-requested-with'];
-    const ok = csrfPasses(
-      {
-        origin: typeof origin === 'string' ? origin : undefined,
-        requestedWith: typeof requestedWith === 'string' ? requestedWith : undefined,
-      },
-      this.settings.allowedOrigins,
-    );
-    if (!ok) throw new ProblemException(403, CSRF_FAILED);
+    if (!requestPassesCsrf(req.headers, this.settings.allowedOrigins)) {
+      throw new ProblemException(403, CSRF_FAILED);
+    }
   }
 
   @Public()
@@ -130,8 +123,9 @@ export class SessionsController {
    * Signs the caller's session out. The contract marks this route `x-any-operator`, so the
    * permission guard has already verified the access token and the live session; a request without
    * a usable access token never reaches this method (401 from the guard). A usable cookie must
-   * belong to the same session as the token, otherwise nothing is revoked. Every 401 of this
-   * handler clears the cookie.
+   * belong to the same session as the token, otherwise nothing is revoked. A 401 leaves the
+   * clearing of the cookie to ClearCookieOn401Filter, which does it only for a request that passes
+   * the Origin and `X-Requested-With` check.
    *
    * The contract text also promises a cookie-only sign-out after the access token expired. That
    * cannot be served while the route is `x-any-operator`: see the report (contract note).
@@ -148,11 +142,10 @@ export class SessionsController {
     noStore(res);
     const principal = caller.principal;
     const unauthenticated = (): never => {
-      clearCookie(res);
       throw new ProblemException(401, 'unauthenticated');
     };
     // An unusable cookie (missing, empty or duplicated) cannot be attributed to anyone: the access
-    // token decides, and the cookie is cleared with the answer.
+    // token decides.
     const cookie = readRefreshCookie(req.headers.cookie);
     if (cookie !== undefined) {
       const cookieSession = await this.sessions.sessionIdOfRefreshToken(cookie);

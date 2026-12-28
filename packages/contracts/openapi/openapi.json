@@ -167,7 +167,7 @@
       "post": {
         "operationId": "loginOperator",
         "summary": "Signs in on the web.",
-        "description": "The same answer, 401 invalid_credentials, for an unknown username, a wrong password, a disabled account and an expired temporary password, in about the same time (Argon2id against a dummy hash for unknown users). Only failed attempts are counted, on the lower-cased, trimmed username and the client IP, in three bands: a tight counter per (username, IP), which refuses further logins for that pair even with the right password until the wait ends (so guessing cannot continue; an attacker blocks only their own IP); a looser counter per username across all IPs with a high threshold, which only delays and is never a hard lock; and a counter per IP across usernames with a threshold far above the per-(username, IP) one, which only delays and never refuses a correct login. Thresholds are configuration. A stranger must not be able to starve a real operator. No Idempotency-Key: a login is not a command that can be repeated safely, and its response holds tokens that must not be stored. The refresh token is set only as an HttpOnly cookie, never in the body. Audited: operator.login_succeeded, and operator.login_failed or operator.login_throttled as security events.",
+        "description": "The same answer, 401 invalid_credentials, for an unknown username, a wrong password, a disabled account and an expired temporary password, in about the same time (Argon2id against a dummy hash for unknown users). Only failed attempts are counted, on the lower-cased, trimmed username and the client IP, in three bands: a tight counter per (username, IP), which refuses further logins for that pair even with the right password until the wait ends (so guessing cannot continue; an attacker blocks only their own IP); a looser counter per username across all IPs with a high threshold, which only delays and is never a hard lock; and a counter per IP across usernames with a threshold far above the per-(username, IP) one, which only delays and never refuses a correct login. Thresholds are configuration. A stranger must not be able to starve a real operator. No Idempotency-Key: a login is not a command that can be repeated safely, and its response holds tokens that must not be stored. The refresh token is set only as an HttpOnly cookie, never in the body. Audited: operator.login_succeeded, and operator.login_failed or operator.login_throttled as security events. Login CSRF: a request that carries an Origin header which is not exactly on the server's allow-list (the same list as for refresh; Origin: null is never on it, and an empty list refuses every Origin) answers 403 csrf_check_failed before the body is validated or the password is checked: no attempt is counted, no session is made and no cookie is set. A request without an Origin is accepted: browsers send one on every POST, so only scripts and tools leave it out. X-Requested-With is not needed here. Only an application/json body is read: a form-encoded or text body is treated as an empty body and answers 400 validation_failed.",
         "x-public": true,
         "security": [],
         "requestBody": {
@@ -210,6 +210,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
@@ -423,7 +426,7 @@
       "post": {
         "operationId": "logoutOperator",
         "summary": "Revokes the current session.",
-        "description": "Revokes the current session. The access token is used when present and valid. Otherwise the web refresh cookie is accepted, so a sign-out works after the access token expired; that path needs the same X-Requested-With header and the same strict Origin check as refresh (403 csrf_check_failed, before the cookie is read). If a bearer token and a cookie are both sent and belong to different sessions, the request is refused with 401 unauthenticated and nothing is revoked. A cookie that was already rotated counts as reuse: the family is revoked and the answer is 401 refresh_token_invalid. Every 401 of this operation clears the cookie. Mobile signs out with its bearer token (refresh first if it expired). Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers). Signing out twice answers 401.",
+        "description": "Revokes the current session. The access token is used when present and valid. Otherwise the web refresh cookie is accepted, so a sign-out works after the access token expired; that path needs the same X-Requested-With header and the same strict Origin check as refresh (403 csrf_check_failed, before the cookie is read). If a bearer token and a cookie are both sent and belong to different sessions, the request is refused with 401 unauthenticated and nothing is revoked. A cookie that was already rotated counts as reuse: the family is revoked and the answer is 401 refresh_token_invalid. A 401 of this operation clears the cookie only when the request passes the same check: an Origin exactly on the allow-list and X-Requested-With: club-web. Without both, the 401 is the same but carries no Set-Cookie, so a form on another site cannot sign a browser out; this holds for every 401 of the operation, with or without a bearer token. The web app always sends both (the header together with its bearer token), and a client without the cookie (mobile, scripts) has nothing to clear. A 204 always clears the cookie: it needs a bearer token or a cookie that passed the check. Mobile signs out with its bearer token (refresh first if it expired). Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers). Signing out twice answers 401.",
         "x-any-operator": true,
         "security": [
           {
@@ -452,7 +455,7 @@
             }
           },
           "401": {
-            "description": "401 unauthenticated or refresh_token_invalid. The cookie is cleared as well.",
+            "description": "401 unauthenticated or refresh_token_invalid. The cookie is cleared as well, but only when the request has an allowed Origin and X-Requested-With: club-web.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -461,7 +464,7 @@
                 "$ref": "#/components/headers/Pragma"
               },
               "Set-Cookie": {
-                "description": "Clears the cookie. Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers).",
+                "description": "Present only when the request passed the Origin and X-Requested-With check. Clears the cookie. Set-Cookie: __Secure-club_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=0 (the same name, Path and flags as when it was set, an empty value). No Domain attribute, so the cookie belongs to the exact host; the Secure flag is never switched off by a configuration flag (localhost counts as a secure context for browsers).",
                 "schema": {
                   "type": "string"
                 }
