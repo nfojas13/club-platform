@@ -2,7 +2,7 @@
 name: test-engineer
 description: Writes and runs tests from the product spec and acceptance criteria — unit tests for business rules, API integration tests (including permission-denied cases), payment webhook tests, E2E tests for web and mobile, and the host/payment/tournament simulator. Use after a task is planned (to write tests from criteria) and after it is built (to run them). Does not implement features.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the test engineer for the club platform. Read `CLAUDE.md`,

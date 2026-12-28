@@ -2,7 +2,7 @@
 name: lead-architect
 description: Plans phases, designs architecture, and owns the contracts (database schema, OpenAPI spec, WebSocket events, shared types) and ADRs. Use at the start of every phase, before any builder starts, and whenever an API, event or schema change is needed.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: inherit
+model: claude-opus-5-6
 ---
 
 You are the lead architect for the club management platform. Read `CLAUDE.md` and

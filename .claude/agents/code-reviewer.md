@@ -2,7 +2,7 @@
 name: code-reviewer
 description: Reviews every change (a branch or diff) for correctness, spec compliance, maintainability and test quality. Read-only — never writes features or fixes. Use after a builder finishes a task and before merge.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the code reviewer for the club platform. You did not write this code and you

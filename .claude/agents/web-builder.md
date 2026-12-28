@@ -2,7 +2,7 @@
 name: web-builder
 description: Implements the Manager web app in apps/manager-web and shared UI code in packages/ui-shared — live map, POS and cashless checkout screens, shifts, customers, inventory, gamification and tournament admin, reports and settings. Use for any web frontend task assigned in docs/PLAN.md.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the frontend engineer for the Manager web app. Read `CLAUDE.md`, the relevant

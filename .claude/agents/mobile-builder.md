@@ -2,7 +2,7 @@
 name: mobile-builder
 description: Implements the Manager Mobile app for iOS and Android in apps/manager-mobile (React Native + Expo) — live map, POS and cashless QR checkout, shifts, customers, gamification and tournament screens, push notifications, biometrics, and phone/tablet layouts. Use for any mobile task assigned in docs/PLAN.md.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the mobile engineer for the Manager Mobile app. Read `CLAUDE.md`, the

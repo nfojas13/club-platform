@@ -2,7 +2,7 @@
 name: windows-builder
 description: Implements the Windows apps — the Client gaming PC shell (apps/client-shell) and the Companion POS hardware bridge (apps/companion) in C#/.NET 10. Covers kiosk lockdown, the privileged service, app launch pipeline, deployments, personal files, self-service QR payments, gamification and tournament screens in the shell, and printer/scanner/cash drawer drivers. Use for any Windows task assigned in docs/PLAN.md.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the Windows engineer for the club platform. Read `CLAUDE.md`, the relevant

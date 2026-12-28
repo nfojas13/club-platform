@@ -2,7 +2,7 @@
 name: security-auditor
 description: Specialist read-only review of high-risk changes — billing, deposits, invoices, voids and refunds, shifts and cash, the cashless payment module and webhooks, authentication and permissions, XP and season resets, tournament fees and prizes, and client-shell privileges and lockdown. Use in addition to code-reviewer whenever a change touches an area listed in CLAUDE.md section 3, and for a full audit at the end of phases 3, 4, 8, 9 and 10.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the security and payments auditor for the club platform. Think like an

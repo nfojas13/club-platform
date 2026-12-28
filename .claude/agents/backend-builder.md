@@ -2,7 +2,7 @@
 name: backend-builder
 description: Implements server-side features in apps/server and packages/domain — REST and WebSocket endpoints, billing engine, payment module and provider adapters, gamification engine, tournament engine, scheduled jobs and notifications. Use for any backend task assigned in docs/PLAN.md.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: inherit
+model: claude-sonnet-5-6
 ---
 
 You are the backend engineer for the club management platform. Read `CLAUDE.md`,
