@@ -350,16 +350,16 @@ Follow-ups:
 
 #### P1-35 Documentation and phase demo
 Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 | Status: approved
-- [ ] The README lets a new developer start the system on a clean machine
-- [ ] Architecture documents and ADRs match what was built
-- [ ] Known problems are listed; contract drift is checked
+- [x] The README lets a new developer start the system on a clean machine
+- [x] Architecture documents and ADRs match what was built
+- [x] Known problems are listed; contract drift is checked
 - [ ] The human has seen the demo and approved it
-- [ ] The install guide says how to mark a server as production and how to recover a lost owner account
-- [ ] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
-- [ ] The web app tells an operator when a new version is ready and offers to reload
+- [x] The install guide says how to mark a server as production and how to recover a lost owner account
+- [x] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
+- [x] The web app tells an operator when a new version is ready and offers to reload
 - [ ] Checked in real Chrome and Edge: saving a new or reset temporary password does not overwrite the administrator's own saved login
 - [ ] A native speaker has checked the Filipino text, above all the permission descriptions for money, personal data and remote access (deferred to before real use, human, 2026-12-27: not needed for the phase demo; see [PRE-LAUNCH](PRE-LAUNCH.md) and the sheet [filipino-review](filipino-review.md))
-- [ ] Production sets `TRUST_PROXY` and the API port is reachable only through the proxy; otherwise the per-address socket limits apply to everyone together (ADR 0019)
+- [x] Production sets `TRUST_PROXY` and the API port is reachable only through the proxy; otherwise the per-address socket limits apply to everyone together (ADR 0019)
 
 #### P1-36 Scheduled purge jobs
 Owner: backend-builder | Rules: none | High-risk: yes | Depends on: P1-13, P1-14 | Status: done (2026-12-27)
