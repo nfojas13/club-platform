@@ -77,6 +77,8 @@ export async function createApiApp(
     {
       logger: new NestLogger(logger),
       abortOnError: false,
+      // The received bytes, which Utf8BodyInterceptor checks.
+      rawBody: true,
     },
   );
   await prepare(app, logger);
