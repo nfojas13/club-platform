@@ -7,14 +7,16 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 ├─ apps/
 │  ├─ server/                 NestJS; one codebase, two entry points
 │  │  ├─ src/
-│  │  │  ├─ main.api.ts       REST + WebSocket
-│  │  │  ├─ main.worker.ts    billing, outbox, jobs, polling
-│  │  │  ├─ modules/          identity, organization, hosts, sessions, billing, ledger, payments, ...
-│  │  │  ├─ common/           guards, idempotency, audit, errors, logging, config
-│  │  │  └─ db/               Drizzle schema, repositories, transaction runner
+│  │  │  ├─ main-api.ts       REST + WebSocket
+│  │  │  ├─ main-worker.ts    outbox, jobs, scheduled purges (later: billing, polling)
+│  │  │  ├─ modules/          audit, auth, health, operators, organization, realtime, sessions (more per phase)
+│  │  │  ├─ auth/             permission guard and route check
+│  │  │  ├─ outbox/, retention/, worker/
+│  │  │  ├─ setup/            first owner, owner recovery, demo seed (command line)
+│  │  │  ├─ common/           errors, logging, config, validation
+│  │  │  └─ db/               Drizzle schema, repositories, transaction runner, idempotency
 │  │  ├─ migrations/          numbered, reviewed SQL
-│  │  ├─ seed/                demo club
-│  │  └─ test/                integration tests
+│  │  └─ test/                unit, integration and deployment tests
 │  ├─ manager-web/            React + Vite PWA: src/{app,features,components}
 │  ├─ manager-mobile/         Expo: app/ (routes), src/{features,components,platform}
 │  ├─ client-shell/           ClientShell.slnx: Service, UI, Ipc, Core, tests
@@ -28,18 +30,19 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 │  │  └─ csharp/              Club.Contracts project and tests; types in Generated/
 │  ├─ domain/                 pure logic: money, billing, intents, xp, seasons, brackets
 │  ├─ ui-shared/              i18n, permission map, validation schemas, formatters
-│  ├─ api-client/             (proposed) fetch client, auth refresh, WebSocket client, query hooks
-│  └─ windows-shared/         (proposed) C# server connection used by client and Companion
+│  ├─ api-client/             fetch client, auth refresh, WebSocket client, query hooks
+│  └─ windows-shared/         C# server connection used by client and Companion
 ├─ tools/
-│  ├─ simulator/              fake PCs, payments, tournament entries
+│  ├─ simulator/              fake PCs, payments, tournament entries (not built yet)
 │  └─ tsconfig/ eslint/       shared configuration
 ├─ e2e/                       mobile/ (Maestro); web tests: apps/manager-web/e2e
 ├─ infra/
-│  ├─ compose/                docker-compose.yml, Caddyfile
-│  └─ backup/                 backup and restore scripts
-├─ docs/                      spec, plan, architecture, adr
+│  ├─ compose/                development stack: docker-compose.yml, Caddyfile
+│  ├─ production/             club server: compose, Dockerfile, Caddyfile, install guide (ADR 0022)
+│  └─ backup/                 backup and restore scripts (not built yet)
+├─ docs/                      spec, plan, architecture, adr, wiki
 ├─ .github/workflows/         CI (if GitHub is chosen, Q5 in 08)
-├─ docker-compose.yml         includes infra/compose, so `docker compose up -d` works here
+├─ docker-compose.yml         includes infra/compose (start it with `pnpm stack:up`)
 ├─ pnpm-workspace.yaml  turbo.json  package.json  .editorconfig  .env.example
 ├─ Directory.Build.props      C#: nullable on, warnings as errors
 └─ Directory.Build.targets    C#: fails the build if a project turns those off or references another app
@@ -47,7 +50,7 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 
 C# solutions use `.slnx`, the default format of the .NET 10 SDK.
 
-## Changes compared with CLAUDE.md (need approval)
+## Changes compared with CLAUDE.md (approved 2026-12-20, Q4; CLAUDE.md lists both packages)
 
 | Addition | Why |
 |---|---|

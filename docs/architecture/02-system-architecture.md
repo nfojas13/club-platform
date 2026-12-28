@@ -105,6 +105,11 @@ Detail, races and failure handling are in [10-payments.md](10-payments.md).
 A modular monolith ([ADR 0001](../adr/0001-modular-monolith-nestjs.md)). Modules call each other
 through exported services, never by reading another module's tables.
 
+The table is the design for the whole product. Phase 1 built `audit`, `auth`, `operators`, `sessions`
+(operator sessions), `organization`, `realtime` and `health` under `src/modules`, with outbox, idempotency,
+retention purges and the setup commands beside them. Redis is configured but not used yet. The production
+layout is [ADR 0022](../adr/0022-production-stack.md).
+
 | Module | Owns |
 |---|---|
 | `identity` | operators, operator sessions, permission sets, devices |

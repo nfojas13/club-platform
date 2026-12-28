@@ -39,6 +39,7 @@ Permission names are in section 4. "session" means the customer's own session.
 | `GET/POST /auth/activity` | any operator, also while `mustChangePassword` is set. Web idle sign-out ([ADR 0021](../adr/0021-web-idle-sign-out.md)): GET reads the time left, POST records real input |
 | `GET/POST /operators`, `GET/PATCH /operators/{id}` | `operators.view` / `operators.manage` |
 | `POST /operators/{id}/reset-password`, `/disable`, `/enable` | `operators.manage` |
+| `POST /operators/{id}/unlock-login` | `operators.manage`, and only an Owner (403 `owner_required`) |
 | `GET/DELETE /operators/{id}/sessions` | `operators.manage` |
 | `PUT /operators/{id}/assignments` | `operators.manage` |
 | `GET /permissions`, `GET /permission-sets`, `GET /permission-sets/{id}`, `GET /permission-sets/{id}/operators` | `operators.view` |

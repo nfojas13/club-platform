@@ -1,0 +1,146 @@
+# Known problems and follow-ups
+
+Open items at the end of Phase 1, collected from [PLAN.md](PLAN.md), the ADRs and the READMEs
+(2026-12-28). The plan and the ADRs hold the detail; when an item is fixed, remove it here. Questions for
+later phases are in [architecture/08](architecture/08-questions-and-risks.md). Accepted design limits that
+need no action are at the end.
+
+## 1. Must be fixed or checked before real use
+
+The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
+
+### Missing protection
+
+| Problem | Effect | Source |
+|---|---|---|
+| **No sign-in rate limit at the proxy** | Only the server's own limits protect sign-in and refresh. The server must not be exposed to the internet. Caddy needs a plugin for it | [install guide](../infra/production/README.md), [server README](../apps/server/README.md) |
+| **No scheduled backups, and no tested restore** (`infra/backup` is empty) | A lost disk loses the club's records. Restoring the pre-update dump is not scripted or tested. Q26 (how much data may be lost) | [ADR 0022](adr/0022-production-stack.md) |
+| **Certificates are Caddy's own authority** (Q6 open) | Every device must trust a private root that could sign any website; hand it only to devices the club owns | [install guide](../infra/production/README.md#certificates) |
+| Purge alerts are log lines only, and an unhealthy container is reported, not restarted | Nobody is told when the worker stops or a purge fails; old password fingerprints then stay. Monitor from outside | P1-36 |
+| `purge_login_attempts` and `purge_idempotency_keys` delete everything old in one statement; no index on `login_attempts(attempted_at)` | A large backlog can exceed the statement timeout and fail on every run | P1-36, [ADR 0018](adr/0018-foundation-schema-decisions.md) |
+| One address can lock a name for everyone behind it, and there is no known-address exemption (human decision pending) | A customer on the club Wi-Fi can lock the manager's sign-in for up to 15 minutes | [server README](../apps/server/README.md) |
+| Refresh has no cap on requests in progress per client address. A proxy rate limit, when built, must cover `/auth/mobile/refresh` as well as `/auth/refresh` and both sign-in routes | One client can keep the server busy with refresh attempts | P1-15, [server README](../apps/server/README.md) |
+| Windows as a server is not supported: Docker Desktop hides client addresses and needs a signed-in user | All clients share the per-address limits. Use Linux (Q7) | [install guide](../infra/production/README.md) |
+| Retention of personal data has not had a legal review (login attempts with IP addresses 90 days; the audit log is kept for ever; recommended: 2 years online, then archive) | Data Privacy Act exposure; a business decision (Q21) | ADR 0017, [ADR 0018](adr/0018-foundation-schema-decisions.md) |
+| Club PCs that run the Manager web app keep "reopen last session" or background running on | Closing the browser does not sign out; only the idle limit does | [ADR 0021](adr/0021-web-idle-sign-out.md) |
+
+### Not yet tried
+
+| What has not been tried | Source |
+|---|---|
+| The production stack on a clean Linux server (install guide, update, recovery) | P1-35 |
+| The "new version is ready" prompt in a real browser after a real update | P1-35 |
+| `recover-owner` typed by a person in a real terminal (tests simulate the terminal) | P1-35 |
+| Closing a real browser, and putting a PC to sleep, for idle sign-out (both only simulated) | P1-38 |
+| Saving a temporary password in real Chrome and Edge does not overwrite the administrator's own login | P1-35 |
+| **A native Filipino speaker** has checked the text, above all the permission descriptions for money, personal data and remote access. Deferred to before real use (human, 2026-12-27). Sheet: [filipino-review.md](filipino-review.md) | P1-35, P1-37, P1-38 |
+| The load of the extra database lookups that the idle rule adds to every request | P1-38 |
+
+## 2. Before a later phase or feature
+
+### Before any money operation
+
+- A lost COMMIT answer can save a change while the caller gets an error: every money write needs a unique
+  constraint besides its idempotency key. Check refresh-token rotation too (P1-37).
+- Idempotency keys are purged after 24 hours, so they are never the only guard on money (server README, R2).
+- Mobile needs a secure random source for idempotency keys (`expo-crypto` `randomUUID`) (P1-29).
+- Companion: register fake devices only behind a development setting and refuse simulated devices for money;
+  the terminal result must carry the provider reference, amount and currency for the server to verify (P1-31).
+- Answer Q9 and Q31 (official receipts, tax rounding) before the invoice schema, and Q10 (entry fees).
+
+### Before the mobile app ships (Phase 5)
+
+- **P1-29 is not finished:** the Android build with the five tabs, shared strings and server health, themes
+  and layouts, dates and unknown time zones, redirects and the insecure-connection switch have not been
+  checked on real devices. Nothing on iOS has been built. EAS is untried.
+- Sign-in task: clear a leftover iOS keychain token after reinstall; route guard, biometric and auto-lock,
+  remote sign-out; decide how a LAN certificate is trusted; add the app's origin to `AUTH_ALLOWED_ORIGINS`
+  if its socket sends one.
+- App ID, name, icon and a real https address for release builds (Q8); check the Android release manifest
+  in CI; consider `addGeneratedScheme: false`; targeting Android SDK 37 needs the local network permission.
+- Two-factor login for owners before remote access (Q25).
+
+### Before the client shell or Companion is installed on a real PC
+
+- Client shell, on real PCs: a second Windows account is refused, the service works as LocalSystem with a
+  guest-run window, another computer cannot open the pipe. Installer work: retry when the pipe name is taken,
+  service recovery, rate-limited warnings, read-only install folder, file log, Entra ID accounts.
+- Before any pipe command beyond ping: per-launch nonce, caller process check, fixed command list
+  ([ADR 0008](adr/0008-windows-client-service-ui-split.md)).
+- Companion: authentication on the local page before any action; pairing; print and drawer jobs, offline
+  queue, customer display; background device polling; HID scanners do not work from a session-0 service;
+  low-privilege service account and ACLs. Choose the hardware models (human).
+- Run the client shell's status check against the real server in CI or the simulator (P1-30).
+
+### Before a pilot or an upgrade of a real installation
+
+- Decide Q6 (certificates), Q7 (server machine), Q26 (backups), Q32 (Redis or Valkey).
+- With a real domain (Q6): a sibling subdomain could plant a second refresh cookie and keep sign-in
+  renewal failing. Recommended: the `__Host-` cookie prefix, a contract change (server README, cookie
+  tossing).
+- Old-format idempotency rows would replay the wrong body for up to 24 hours after upgrading from before
+  2026-12-27 (no installation exists yet).
+- A migration that adds a check to `audit_log` fails if old rows violate it; see
+  [ADR 0018](adr/0018-foundation-schema-decisions.md), residual risk 5.
+- A PostgreSQL major upgrade can need the start-up check's recorded fingerprints regenerated (ADR 0018).
+- Raising the Argon2 settings ends each operator's other sessions once; tell them first.
+
+## 3. Nice to have
+
+### Flaky or timing-dependent tests
+
+Do not skip them; fix the timing assumption when one fails.
+
+- The sweep tests of `realtime-limits.acceptance.int.test.ts` depend on real waiting times; "several hangs
+  in a row never disconnect the healthy session" failed once under load (P1-38).
+- `silent-database.acceptance.int.test.ts` depends on wall-clock time (P1-37).
+- One expiry test waits a real 3 seconds (P1-37).
+- Two client shell tests failed once on a loaded machine and passed 11 runs afterwards (names not captured).
+- `expired-password-route.test.ts` needs a longer timeout: it once passed the 5 s default (P1-37).
+
+### Web app
+
+- No unlock-login button, although the API and `callerAccess.unlockLogin` exist.
+- A revoked operator stays on screen for up to 60 s (no WebSocket in the web app; the server refuses at once).
+- A quick reload or password change within 5 s of sign-in pauses for 5 s (429).
+- "Reload" after a conflict that is rate-limited says the server cannot be reached; failed page loads show no
+  wait time; `useTracked` sits in the wrong folder.
+- Against an older server, the permission set screen shows a set as gone.
+- The exempt-set checkbox is shown locked rather than hidden for a caller who may not give it.
+
+### Server and database
+
+- If the server is unreachable at idle sign-out, the browser keeps its cookie; after a clock jump a reload
+  could restore the session.
+- No database rule stops `last_activity_at` moving backwards, or stores the new invisible-character name rule.
+- Names still accept U+13430 to U+1343F and the Unicode noncharacters.
+- The list of old time zone names needs refreshing when tzdata renames a zone.
+- A replayed create judges `mustChangeExpired` from the stored deadline.
+- After an unlock, the capped `operator.login_failed` audit entries do not restart until the window passes.
+- With `DB_POOL_MAX` below 4 the gateway's reserve of 3 connections is not met.
+- The migration runner accepts any relation named `schema_migrations`.
+- `/health/ready` names failed checks on the internal listener although ADR 0017 says status only; share and
+  cache the readiness check there, cap its connections, refuse a wildcard `INTERNAL_HOST`, and let the route
+  check refuse internal operations on the public app.
+- The database health ping is abandoned on timeout, not cancelled.
+- No verify-only key list: changing `AUTH_JWT_SIGNING_KEY` ends all access tokens.
+
+### Test and build upkeep
+
+- One builder test on giving the exemption checks only for a 401 (the acceptance tests cover it properly).
+- C# coverage for `windows-shared` and `contracts`; a "not built yet" list for the endpoint matrix; one shared
+  API module list for `runApi` and the test harness.
+- Add a repository `NuGet.config` with only nuget.org and source mapping.
+- Move the status service, settings parsing and log setup shared by the two Windows apps into
+  `packages/windows-shared`.
+- CI: watch the 20-minute limit of the `checks` job. A private repository on GitHub Free has no branch
+  protection, so the merge rule is kept by hand.
+
+## Accepted limits (by decision, for information)
+
+- A sign-out sent after the access token expired leaves the server session alive (accepted for now, P1-15). The
+  web app refreshes first when its token has expired (P1-23, P1-25).
+- One organization per deployment ([ADR 0015](adr/0015-single-organization-deployment.md)).
+- The idle signal proves a client's claim, not a person ([ADR 0021](adr/0021-web-idle-sign-out.md)).
+- Sign-in timing can reveal to a patient attacker that a user name exists (server README, timing oracle).
+- Password-change fingerprints are kept for 24 hours as keyed hashes, on condition that the purge runs.

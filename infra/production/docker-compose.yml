@@ -243,6 +243,8 @@ services:
     restart: 'no'
     environment:
       <<: *app-environment
+      # As for the API: recover-owner reads the sign-in settings, which production wants complete.
+      TRUST_PROXY: '1'
     network_mode: none
     command: ['node', 'apps/server/dist/setup/create-owner.main.js']
     volumes:

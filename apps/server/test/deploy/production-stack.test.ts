@@ -119,7 +119,10 @@ describe('production compose file', () => {
     for (const name of ['server-api', 'server-worker', 'setup', 'db-admin']) {
       expect(expanded(name), name).toContain('NODE_ENV: production');
     }
-    expect(services.get('server-api')).toContain("TRUST_PROXY: '1'");
+    // The API, and the setup commands that read the sign-in settings (recover-owner).
+    for (const name of ['server-api', 'setup']) {
+      expect(services.get(name), name).toContain("TRUST_PROXY: '1'");
+    }
     expect(services.get('server-api')).toContain('INTERNAL_HOST: 127.0.0.1');
   });
 

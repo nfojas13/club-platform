@@ -1,3 +1,4 @@
 # End-to-end tests
 
-`web/` (Playwright) is filled by P1-34. `mobile/` (Maestro) follows in a later phase.
+The web tests (Playwright, P1-34) are in `apps/manager-web/e2e`, see
+[apps/manager-web/README.md](../apps/manager-web/README.md). `mobile/` (Maestro) follows in a later phase.

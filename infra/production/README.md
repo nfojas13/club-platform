@@ -50,8 +50,9 @@ sh infra/production/club.sh up -d --wait
 session. Other commands in `apps/server/dist/setup/` run like this:
 `sh infra/production/club.sh run --rm setup node apps/server/dist/setup/<name>.main.js`.
 
-The compose file sets `NODE_ENV=production` and `TRUST_PROXY=1`. That is how this server is marked as
-production; there is nothing else to switch.
+The compose file sets `NODE_ENV=production` for the server and its commands, and `TRUST_PROXY=1` for the
+API and the `setup` commands. That is how this server is marked as production; there is nothing else to switch. Do not set
+`NODE_ENV` in the env files.
 
 Allow only the HTTPS port in the network's firewall. Ports that Docker publishes are not held back by
 `ufw` on the server itself. The name in `CLUB_HOSTNAME` must resolve to this machine on the club's
@@ -88,6 +89,24 @@ Copy `club-root.crt` to each device (menu names differ between versions):
 
 To remove it on Windows: `certmgr.msc` or `certlm.msc`, Trusted Root Certification Authorities, the
 certificate named "Caddy Local Authority".
+
+## Recover a lost owner account
+
+For an owner who lost the password, is locked out or was disabled, when no other owner can help (another
+owner can reset the password in the app). On the server, from the `club` folder, in an interactive terminal
+(at the machine or over SSH):
+
+```bash
+sh infra/production/club.sh run --rm setup node apps/server/dist/setup/recover-owner.main.js
+```
+
+It asks for the owner's user name, the exact organization name, a new temporary password (twice, not shown)
+and `yes`. It then enables the account if it was disabled, ends all its sessions, lifts its sign-in lock and
+records the recovery in the audit log. Sign in within 72 hours and choose a new password. It creates no
+account and gives nobody any permission. What it does in detail:
+[apps/server/README.md](../../apps/server/README.md#recovering-an-owner-account-p1-35).
+
+Anyone who can run Docker on this machine can take over an owner account: protect access to the server.
 
 ## Update
 
@@ -129,6 +148,9 @@ Scheduled backups are not built yet (`infra/backup`); the command above also ser
   `bootstrap-roles` and `up -d`. The superuser password is only read when the database is first made.
 
 ## Known limits
+
+More, for the whole system: [docs/KNOWN-PROBLEMS.md](../../docs/KNOWN-PROBLEMS.md). Before a club uses the
+server, work through [docs/PRE-LAUNCH.md](../../docs/PRE-LAUNCH.md).
 
 - The proxy has no rate limit of its own (`apps/server/README.md` asks for one on the sign-in routes;
   Caddy needs a plugin for it).
