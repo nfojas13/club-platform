@@ -10,7 +10,8 @@ Decisions taken while building Phase 1 are ADRs [0016](../adr/0016-contract-gene
 foundation schema (0018), the WebSocket gateway (0019), web idle sign-out (0021) and the production stack (0022).
 
 Later phase plans: [13-phase-2-tasks.md](13-phase-2-tasks.md) (approved 2026-12-28; ADRs
-[0023](../adr/0023-device-identity-and-enrollment.md) to [0026](../adr/0026-phase-2-lock-screen-and-ways-out.md)).
+[0023](../adr/0023-device-identity-and-enrollment.md) to [0026](../adr/0026-phase-2-lock-screen-and-ways-out.md); the
+Phase 2 contract is [ADR 0027](../adr/0027-phase-2-contract.md)).
 
 **If you have ten minutes:** read the summary below, then sections 1 to 3 of
 [08-questions-and-risks.md](08-questions-and-risks.md).

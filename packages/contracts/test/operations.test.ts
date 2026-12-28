@@ -107,6 +107,30 @@ it.each<[string, object, RegExp]>([
   expect(() => load(operation)).toThrow(message);
 });
 
+const DEVICE = { ...SECURED, security: [{ DeviceBearer: [] }], 'x-device': true };
+
+it('accepts a device operation', () => {
+  expect(() => load(DEVICE)).not.toThrow();
+});
+
+it.each<[string, object, RegExp]>([
+  ['a device operation with another scheme', { ...DEVICE, security: [{ B: [] }] }, /must set/],
+  [
+    'a device operation that also takes an operator token',
+    { ...DEVICE, security: [{ DeviceBearer: [] }, { B: [] }] },
+    /must set/,
+  ],
+  [
+    'an operator operation that takes a device token',
+    { ...DEVICE, 'x-device': undefined, 'x-any-operator': true },
+    /only a device operation/,
+  ],
+  ['both audiences', { ...DEVICE, 'x-any-operator': true }, /exactly one of/],
+  ['x-device false', { ...DEVICE, 'x-device': false }, /x-device must be true/],
+])('refuses %s', (_, operation, message) => {
+  expect(() => load(operation)).toThrow(message);
+});
+
 it('refuses a permission when there is no PermissionKey enum', () => {
   expect(() =>
     load(

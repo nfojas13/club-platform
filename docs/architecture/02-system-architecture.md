@@ -145,8 +145,8 @@ holds one `LISTEN` connection. Redis is not involved ([ADR 0019](../adr/0019-web
 | Boundary | Authentication | What is not trusted |
 |---|---|---|
 | Operator to API | Access JWT tied to a revocable session | Hidden buttons, client-side totals |
-| Client service to API | Per-device key, issued at registration and approved by staff | Clock, remaining time, balances, match results |
-| Guest on a PC | Session token bound to host and session | Everything except the request itself |
+| PC (client service) to API | Setup key of the branch plus the PC's MAC address give a device token of 10 minutes; PCs add themselves (ADR 0023) | The PC's identity itself (a MAC address can be copied), clock, remaining time, balances, match results |
+| Member or guest at a PC | No token of their own in Phase 2: the PC's device token acts for its own seat only (ADR 0027) | Everything except the request itself |
 | UI to service (pipe) | Pipe ACL + caller process check + per-launch nonce | Any command outside a fixed allow-list |
 | Relay to server | Relay token; provider signature verified **by the club server** | The relay itself: it can delay or drop, not forge |
 | Companion to API | Pairing token exchanged for a device key, bound to one register | Print content is sent by the server |

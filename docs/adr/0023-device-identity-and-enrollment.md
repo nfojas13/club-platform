@@ -59,4 +59,6 @@ the image.
 - A changed or revoked setup code means an image update; revoking it stops every PC on the old image.
 - A restored copy of the server with the same certificate and keys would be accepted like the real one.
 - Two adapters with the same address count as the same PC.
+- The proof that the server knows the setup key can be relayed by a server in the middle: the certificate is the
+  only defence against that ([ADR 0027](0027-phase-2-contract.md)).
 - The same code path can serve the Companion in Phase 4.

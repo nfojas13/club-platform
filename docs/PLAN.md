@@ -555,6 +555,9 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: 
 - [ ] A blocked or removed MAC is refused and nothing is created
 - [ ] An all-zero, broadcast or multicast address is refused
 - [ ] Setup codes can be created (shown once) and revoked, need `devices.manage`, and adding a PC is audited
+- [ ] A MAC address active in another branch is refused (`device_other_branch`): the PC is not moved and its identity is not returned
+- [ ] At most 250 new PCs per branch in 10 minutes (configuration); 200 new PCs booting together are all added
+- [ ] `redact.ts` covers `setupKey`, `setupCode`, `staffCode`, `recoveryCode` and any string holding a `CLUB1:` setup code, with tests
 
 #### P2-07 Host groups, stations and layouts API
 Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-04 | Status: not started
@@ -562,13 +565,16 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P
 - [ ] A station with history is retired, not deleted; a group in use cannot be deleted
 - [ ] Layouts save positions for stations of the same branch only; a station may be on several layouts
 - [ ] Permission-denied and other-branch cases are tested; changes are audited
+- [ ] `lockMode` `lock_off` and setting `trialReleaseMinutes` also need `devices.manage`
 
 #### P2-08 Branch PC settings and staff unlock code
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04 | Status: not started
+Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04, P2-35 | Status: not started
 - [ ] Guest sign-in on or off, offline timeout (60 to 600 s, default 180), and the staff unlock code per branch
 - [ ] The code is write-only, at least 8 characters, stored only as a salted slow hash, never sent to a PC and never in logs or the audit
 - [ ] The server checks a code typed at a known PC, rate limited per PC and audited
 - [ ] Changing needs `devices.manage`; PCs get the new settings when connected, or at their next boot
+- [ ] Staff code tries are limited per PC and per branch, as in the contract
+- [ ] `redact.ts` covers `staffCode` (and the fields of P2-06), with a test that the code never reaches a log
 
 #### P2-09 Members API
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-05 | Status: not started
@@ -577,6 +583,9 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] No response or log holds a password or hash; every change is audited
 - [ ] Disabling a member ends their session
 - [ ] `customers.view` and `customers.manage` are enforced, with denied cases tested
+- [ ] The permission held in any branch reaches every member (ADR 0027); the access matrix is changed deliberately for the member operations only (no "other branch is 404 or left out"), with a test that staff of another branch are allowed
+- [ ] Member changes are audited with the operator, the home branch and `actorBranchIds`
+- [ ] The contract and the guard express "any branch" for the member operations only, with a test that no other operation uses it
 
 #### P2-10 PC connection, heartbeat and seat state
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-35 | Status: not started
@@ -587,6 +596,9 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] A second connection for one identity is refused while the first still answers, replaces it otherwise, and the seat is flagged "duplicate"
 - [ ] Warnings from a PC go to the server log with size and rate limits and no secrets
 - [ ] Messages from a PC cannot change anything except what it reports about itself
+- [ ] The socket and heartbeat boot id must equal the token's; the first authenticate with a new boot id ends the old session (`pc_rebooted`), audited
+- [ ] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
+- [ ] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
 
 #### P2-11 Member and guest sign-in from a PC
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-35 | Status: not started
@@ -596,6 +608,9 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Guest sign-in creates a guest customer and is refused, at the API, when the branch turned it off
 - [ ] Refused when the station is in maintenance or retired
 - [ ] Sign-out ends the session once; a repeat succeeds without a second event
+- [ ] Password tries, change-password included, are limited per name and PC, per name and per source IP, apart from operator sign-ins
+- [ ] `/client` routes are served only while the PC's socket is live with the token's boot id (`duplicate_device`, `station_offline`), and flag the seat
+- [ ] The per-address password delay uses the client address from the trusted proxy, so one club is not delayed as a whole
 
 #### P2-12 Lost connections, resume, reboot and server restart
 Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-10, P2-11 | Status: not started
@@ -606,6 +621,7 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [ ] A PC that reports it signed out, or that the recovery code was used, is audited; such a report can only end a session
 - [ ] Running the job twice, or killing it, never ends a session twice or loses an event
 - [ ] Tests move a test clock; none of them sleeps for minutes
+- [ ] A recovery report without a session id ends nothing
 
 #### P2-13 Staff seat actions and PC commands
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-10, P2-11 | Status: not started
@@ -621,6 +637,7 @@ Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2
 - [ ] Status (offline, idle, in use, locked, connection lost, maintenance) is calculated, not stored twice
 - [ ] Topic `branch:{id}:map` needs `hosts.view` and sends changes within 1 s of the commit
 - [ ] A station going offline produces an event although the PC sends nothing
+- [ ] The map says when a seat has the lock off or a trial release
 
 #### P2-15 LAN helper: Wake-on-LAN
 Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13, P2-37 | Status: not started
@@ -638,6 +655,8 @@ Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02
 - [ ] Nothing is needed from a previous boot; tokens stay in memory only; no token or key reaches a log
 - [ ] Searching and reconnecting use random back-off
 - [ ] Sends its warnings and errors to the server, from a small buffer in memory
+- [ ] No redirect is followed; certificate and server proof are checked again on every new connection; the setup key, tokens and passwords go only to the endpoint that passed
+- [ ] After a fast reboot, `duplicate_device` is retried with back-off and recovers without staff action
 
 #### P2-17 Client state machine
 Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-02 | Status: not started
@@ -747,6 +766,7 @@ Owner: test-engineer | Rules: 1, 10, 11 | High-risk: no | Size: L | Depends on: 
 - [ ] Refusals are covered: wrong or revoked setup key, blocked or removed MAC coming back, a second PC using a known MAC while the first is connected
 - [ ] Named tests exist for rules 1, 10 and 11, for example `rule-11 a server restart keeps an active session`
 - [ ] Races are covered: two sign-ins for one member, two for one PC, revoke during sign-in
+- [ ] `planned-operations.ts` is empty: every operation of the contract is served and tested
 
 #### P2-32 Web end-to-end tests
 Owner: test-engineer | Rules: 10 | High-risk: no | Size: M | Depends on: P2-23, P2-24, P2-26, P2-27, P2-30, P2-36 | Status: not started
@@ -759,6 +779,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P2-15, P2-21, 
 - [ ] Demo script for the goal in 13; install guide covers the image, the setup code, the recovery code, other network segments and the LAN helper
 - [ ] Architecture documents, KNOWN-PROBLEMS, PRE-LAUNCH and the wiki match what was built
 - [ ] The human has run the checklist and approved the demo
+- [ ] `planned-operations.ts` is empty before the phase demo
 
 #### P2-35 PC tokens, block, remove and replace
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-06 | Status: not started
@@ -768,6 +789,9 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] Allow again unblocks a blocked PC; a removed one is added afresh at its next start, in the branch of its key
 - [ ] Replace moves a newly added PC's address onto an existing station, removes the old address and retires the extra station
 - [ ] All need `devices.manage` in the station's branch and are audited
+- [ ] A token needs a setup key of the device's branch (else `device_unknown`), and is bound to the key and the boot id; a revoked key stops it at once
+- [ ] While a socket is live with another boot id, token requests answer `duplicate_device` and the seat is flagged
+- [ ] A route mark for the device audience; the access matrix shows that a device token is refused on operator routes, as operator tokens are on device routes
 
 #### P2-36 Web: managing added PCs
 Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P2-07, P2-35 | Status: not started

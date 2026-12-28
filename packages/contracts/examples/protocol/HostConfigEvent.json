@@ -1,0 +1,15 @@
+{
+  "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b07",
+  "type": "host.config",
+  "v": 1,
+  "branchId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b03",
+  "occurredAt": "2026-12-28T06:00:00Z",
+  "data": {
+    "stationId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b04",
+    "stationNumber": 7,
+    "stationName": "PC-07",
+    "lockMode": "follow_image",
+    "guestSignInEnabled": true,
+    "offlineTimeoutSeconds": 180
+  }
+}

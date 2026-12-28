@@ -659,6 +659,712 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shows that the server knows a setup key.
+         * @description The client asks this after the certificate check and before it sends the key, a password or anything else. An unknown or revoked key id answers 401 setup_key_invalid. Rate limited so that 200 PCs booting at once are not refused.
+         */
+        get: operations["getServerProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/hello": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A PC says who it is; an unknown MAC address is added.
+         * @description Needs a live setup key (401 setup_key_invalid). A new MAC address gets a station in the branch of the key, in the default group, named after the computer or PC-nn and numbered from the computer name if free, else the next free number, in one transaction; repeated or simultaneous calls add it once, so no Idempotency-Key. A blocked or removed address answers 403 device_blocked or device_removed and nothing is created. A client older than the server accepts answers 403 client_too_old. Audited only when a PC is added. A MAC address that is active in another branch answers 403 device_other_branch: the PC is never moved and nothing about it is returned (to move one, remove it there and allow it again). At most 250 new PCs per branch in 10 minutes (429 rate_limited); known PCs do not count.
+         */
+        post: operations["helloDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gets a device token.
+         * @description Only for a live setup key (401 setup_key_invalid) and the MAC address of an active PC (401 device_unknown: call hello; 403 device_blocked or device_removed). 403 client_too_old as for hello. The server keeps no copy of the token. Not audited: every PC asks every few minutes. The setup key must be of the same branch as the device, else 401 device_unknown, as for an unknown address. While the PC has a live host socket with another boot id it answers 409 duplicate_device and the seat is flagged duplicate.
+         */
+        post: operations["createDeviceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns this PC and its seat.
+         * @description While the PC has a live host socket with a boot id other than the one in the token: 409 duplicate_device.
+         */
+        get: operations["getDeviceSelf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/setup-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists setup codes, without their keys. */
+        get: operations["listSetupCodes"];
+        put?: never;
+        /**
+         * Makes a setup code and shows it once.
+         * @description No Idempotency-Key, because the response holds the key, which must not be stored. At most two live codes per branch (409 setup_key_limit), so a retry that made a second one is visible and can be revoked.
+         */
+        post: operations["createSetupCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/setup-codes/{setupCodeId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revokes a setup code.
+         * @description Every PC on an image with this code is refused. Repeating it changes nothing. It also takes effect at once on tokens already given out with this key: they are refused (401 setup_key_invalid) and the host sockets that use them are closed.
+         */
+        post: operations["revokeSetupCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the PCs of a branch, removed ones included. */
+        get: operations["listDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/devices/{deviceId}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Blocks a PC.
+         * @description The seat stays on the map, marked. Ends its session. Survives reboots. Repeating it changes nothing.
+         */
+        post: operations["blockDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/devices/{deviceId}/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allows a blocked or removed PC again.
+         * @description A blocked PC is active again on its seat. A removed one is added afresh at its next start, in the branch of its setup key.
+         */
+        post: operations["allowDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/devices/{deviceId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Removes a PC and takes its seat off the map.
+         * @description Ends its session. The address is remembered, so the PC cannot add itself again. The seat is retired.
+         */
+        post: operations["removeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/devices/{deviceId}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Moves a newly added PC onto an existing seat.
+         * @description In one transaction: the PC in the path takes over the seat in the body, the address that seat had is removed, and the seat the new PC was added with is retired. 409 station_in_use while either seat has a session.
+         */
+        post: operations["replaceDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/host-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists host groups. */
+        get: operations["listHostGroups"];
+        put?: never;
+        /**
+         * Creates a host group.
+         * @description 409 host_group_name_taken.
+         */
+        post: operations["createHostGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/host-groups/{hostGroupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a host group.
+         * @description A group with stations, or set as the default for new PCs, answers 409 host_group_in_use.
+         */
+        delete: operations["deleteHostGroup"];
+        options?: never;
+        head?: never;
+        /** Renames a host group. */
+        patch: operations["updateHostGroup"];
+        trace?: never;
+    };
+    "/branches/{branchId}/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists stations. */
+        get: operations["listStations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/stations/{stationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Removes a station that has no PC.
+         * @description A station with history is retired, not deleted. One with a PC answers 409 station_has_pc: remove the PC instead.
+         */
+        delete: operations["retireStation"];
+        options?: never;
+        head?: never;
+        /**
+         * Renames, renumbers, regroups or sets the lock switch.
+         * @description 409 station_number_taken or station_retired. Setting lockMode to lock_off, or setting trialReleaseMinutes to a number, also needs devices.manage in the branch (403 forbidden), because it opens a PC. The other changes, going back included, need only hosts.manage.
+         */
+        patch: operations["updateStation"];
+        trace?: never;
+    };
+    "/branches/{branchId}/pc-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the PC settings of a branch. */
+        get: operations["getPcSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Changes the PC settings of a branch.
+         * @description Connected PCs get the new settings at once, others at their next connection.
+         */
+        patch: operations["updatePcSettings"];
+        trace?: never;
+    };
+    "/branches/{branchId}/pc-settings/staff-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets the staff unlock code.
+         * @description Write-only. Stored as a salted slow hash; never returned, logged, audited or sent to a PC.
+         */
+        put: operations["setStaffCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/layouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists layouts with their positions. */
+        get: operations["listLayouts"];
+        put?: never;
+        /**
+         * Creates a layout.
+         * @description 409 layout_name_taken.
+         */
+        post: operations["createLayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/layouts/{layoutId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a layout. */
+        delete: operations["deleteLayout"];
+        options?: never;
+        head?: never;
+        /** Renames a layout or saves its positions. */
+        patch: operations["updateLayout"];
+        trace?: never;
+    };
+    "/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists and searches members.
+         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). Guests are not listed.
+         */
+        get: operations["listCustomers"];
+        put?: never;
+        /**
+         * Creates a member.
+         * @description 409 username_taken. Needs the permission in the home branch given. The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         */
+        post: operations["createCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns one customer.
+         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027).
+         */
+        get: operations["getCustomer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Changes the name of a member.
+         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         */
+        patch: operations["updateCustomer"];
+        trace?: never;
+    };
+    "/customers/{customerId}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets a temporary password.
+         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         */
+        post: operations["resetCustomerPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/{customerId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disables a member and ends their session.
+         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         */
+        post: operations["disableCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/{customerId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enables a member.
+         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         */
+        post: operations["enableCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/stations/{stationId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Staff sign a member or guest in.
+         * @description Only on a connected, free seat: 409 station_offline, station_in_use, station_unavailable, member_in_use, member_disabled or guest_sign_in_off. A pending session of the member elsewhere is ended (signed_in_elsewhere).
+         */
+        post: operations["startSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/sessions/{playSessionId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Staff sign someone out.
+         * @description Also a pending session. A session that has ended is returned unchanged, whatever the version; otherwise a wrong version is 409 stale_version.
+         */
+        post: operations["endSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/stations/{stationId}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Locks, unlocks, messages, restarts, shuts down or wakes a seat.
+         * @description message, restart and shutdown need a connected PC (409 station_offline), expire after 30 s and are never delivered later. restart and shutdown end the session first. lock and unlock change the seat state, also while offline, and unlock never opens a PC without a session. wake needs a PC (409 station_has_no_pc) and the LAN helper (409 wake_unavailable); sent does not mean woken.
+         */
+        post: operations["sendStationCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/stations/{stationId}/service-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Puts a seat into maintenance or back.
+         * @description Maintenance is refused while someone is signed in (409 station_in_use).
+         */
+        post: operations["setStationServiceState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/live-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns every seat with its state. */
+        get: operations["getLiveMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A member signs in at this PC.
+         * @description Wrong name, wrong password and a disabled member all answer 401 invalid_credentials, in about the same time; attempts are limited per name and PC, apart from operator sign-ins. A temporary password answers 403 password_change_required and starts no session. 409 station_in_use, station_unavailable or member_in_use; a pending session of the same member elsewhere is ended and replaced. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. Failed passwords are counted apart from operators, in three layers: per (name, PC), 5 failures in 15 minutes and then refused until the wait ends; per name over all PCs, above 20 in 15 minutes one attempt per 30 s; per source IP, above 50 in 15 minutes each attempt is delayed. The last two never lock. Thresholds are configuration.
+         */
+        post: operations["clientLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replaces a temporary password and signs in.
+         * @description Refusals as for /client/login. password_unchanged and password_too_weak are field codes. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. A wrong currentPassword counts in the same three layers as /client/login.
+         */
+        post: operations["clientChangePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs a new guest in at this PC.
+         * @description 409 guest_sign_in_off, station_in_use or station_unavailable. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline.
+         */
+        post: operations["clientGuestLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns the session of this PC.
+         * @description Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline.
+         */
+        get: operations["getClientSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ends the session of this PC.
+         * @description Only the named session and only on this PC. A repeat, an ended session or one of another seat answers 204 and changes nothing. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline.
+         */
+        post: operations["clientLogout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/staff-unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks the staff unlock code typed at this PC.
+         * @description A wrong code answers 403 invalid_staff_code, no code set 409 staff_code_not_set. Audited either way. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. Limited per PC (5 wrong tries in 5 minutes) and per branch (20 wrong tries in 15 minutes over all PCs); while either is reached every try answers 429, and the recovery code still works. Thresholds are configuration.
+         */
+        post: operations["clientStaffUnlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -694,7 +1400,7 @@ export interface components {
          * @description The codes of this contract version. The UI needs a translation for each, and a general one for the rest.
          * @enum {string}
          */
-        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired" | "conflict" | "idempotency_request_in_progress" | "operation_in_progress" | "reason_not_allowed" | "operator_already_disabled" | "operator_not_disabled" | "branch_already_archived";
+        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired" | "conflict" | "idempotency_request_in_progress" | "operation_in_progress" | "reason_not_allowed" | "operator_already_disabled" | "operator_not_disabled" | "branch_already_archived" | "setup_key_invalid" | "setup_key_limit" | "device_unknown" | "device_blocked" | "device_removed" | "device_other_branch" | "duplicate_device" | "client_too_old" | "host_group_name_taken" | "host_group_in_use" | "station_number_taken" | "station_has_pc" | "station_has_no_pc" | "station_offline" | "station_in_use" | "station_unavailable" | "station_retired" | "layout_name_taken" | "member_in_use" | "member_disabled" | "guest_sign_in_off" | "invalid_staff_code" | "staff_code_not_set" | "wake_unavailable";
         /**
          * @description The codes of FieldProblem.code in this contract version; FieldProblem.code itself stays an open string. unknown_field: the body has a field the contract does not define. required: a required field is missing. invalid_type: wrong JSON type. invalid_format: wrong form, for example a pattern, UUID or time. invalid_value: not an allowed value, an id that does not exist or is archived, or a duplicate in a list that must be unique. too_small and too_big: below the minimum or above the maximum of a number, text length or list size. password_too_weak and password_unchanged: password rules. The server maps its validator names to these and never sends the validator's own names or messages.
          * @enum {string}
@@ -757,7 +1463,7 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @description The example event of P1-04. Phase 2 adds the remaining session fields. */
+        /** @description A session started or changed. Topic branch:{branchId}:map. The server sends every field that has a value; those added in Phase 2 are optional in the schema only because v1 adds fields that way. */
         SessionUpdatedData: {
             /** Format: uuid */
             sessionId: string;
@@ -765,6 +1471,12 @@ export interface components {
             stationId: string;
             startedAt: components["schemas"]["UtcTimestamp"];
             version: components["schemas"]["EntityVersion"];
+            status?: components["schemas"]["SessionStatus"];
+            customerKind?: components["schemas"]["CustomerKind"];
+            displayName?: components["schemas"]["DisplayName"];
+            pendingSince?: components["schemas"]["UtcTimestamp"];
+            endedAt?: components["schemas"]["UtcTimestamp"];
+            endReason?: components["schemas"]["SessionEndReason"];
         };
         /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
         SessionUpdatedEvent: {
@@ -804,7 +1516,7 @@ export interface components {
             occurredAt: components["schemas"]["UtcTimestamp"];
             data: components["schemas"]["OperatorSessionRevokedData"];
         };
-        /** @description A subscription topic. Phase 1 has only branch:{branchId} (permission branches.view in that branch). An open string: the server refuses what it does not know as topic_unavailable. */
+        /** @description A subscription topic: branch:{branchId} (permission branches.view in that branch) or branch:{branchId}:map (hosts.view). An open string: the server refuses what it does not know as topic_unavailable. */
         Topic: string;
         /** @description Client to manager socket. The first message, and sent again with a new token of the same session before the current one expires. Never log it. */
         AuthenticateRequest: {
@@ -904,7 +1616,7 @@ export interface components {
         };
         /** @description Sent just before the server closes the socket, when it can still send. */
         ConnectionErrorData: {
-            /** @description bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string. */
+            /** @description bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable; on the host socket also client_too_old, device_blocked, device_removed, setup_key_invalid or duplicate_device. An open string. */
             code: string;
         };
         /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
@@ -943,6 +1655,214 @@ export interface components {
             branchId?: string;
             occurredAt: components["schemas"]["UtcTimestamp"];
             data: components["schemas"]["BranchUpdatedData"];
+        };
+        /** @description The new state of one seat on the map. Topic branch:{branchId}:map. The status changes without the row changing (a PC goes offline), so apply the event with the latest occurredAt. When removed is true the seat left the map. */
+        StationUpdatedData: {
+            station: components["schemas"]["LiveStation"];
+            removed: boolean;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        StationUpdatedEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "station.updated";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["StationUpdatedData"];
+        };
+        /** @description PC to host socket. The first message, and sent again with a new device token before the current one expires. Never log it. The boot id in the token is authoritative: bootId must equal it (else bad_message and close). The first accepted authenticate with a boot id other than that of the open session ends the session (pc_rebooted), audited with the PC as source. A token request never ends a session. */
+        HostAuthenticateRequest: {
+            /**
+             * @description Always authenticate.
+             * @constant
+             */
+            type: "authenticate";
+            /** @description A device token. */
+            accessToken: string;
+            bootId: components["schemas"]["BootId"];
+            clientVersion: components["schemas"]["ClientVersion"];
+        };
+        /** @description PC to host socket, every heartbeatIntervalSeconds. bootId must equal the one in the token, else the socket is closed. */
+        HostHeartbeatRequest: {
+            /**
+             * @description Always heartbeat.
+             * @constant
+             */
+            type: "heartbeat";
+            bootId: components["schemas"]["BootId"];
+            clientVersion: components["schemas"]["ClientVersion"];
+            computerName?: components["schemas"]["ComputerName"];
+        };
+        /**
+         * @description done: carried out. expired: arrived too late. duplicate: this id was handled already. failed: it could not be done.
+         * @enum {string}
+         */
+        CommandOutcome: "done" | "expired" | "duplicate" | "failed";
+        /** @description PC to host socket. */
+        HostCommandResultRequest: {
+            /**
+             * @description Always command_result.
+             * @constant
+             */
+            type: "command_result";
+            commandId: components["schemas"]["EntityId"];
+            outcome: components["schemas"]["CommandOutcome"];
+        };
+        /**
+         * @description Only problems are sent.
+         * @enum {string}
+         */
+        HostLogLevel: "warning" | "error";
+        HostLogEntryInput: {
+            level: components["schemas"]["HostLogLevel"];
+            /** @description Never a password, token, key or setup code. */
+            message: string;
+            /**
+             * Format: int32
+             * @description How long before sending it happened. The PC clock is not sent.
+             */
+            secondsAgo?: number;
+        };
+        /** @description PC to host socket. Warnings and errors from a buffer in memory: a diskless PC keeps no log file. */
+        HostLogRequest: {
+            /**
+             * @description Always log.
+             * @constant
+             */
+            type: "log";
+            entries: components["schemas"]["HostLogEntryInput"][];
+        };
+        /** @description PC to host socket, after reconnecting: the recovery code opened this PC. It is audited. With sessionId it ends that session if it is still the open one of this PC; without sessionId it ends nothing. */
+        HostRecoveryUsedRequest: {
+            /**
+             * @description Always recovery_used.
+             * @constant
+             */
+            type: "recovery_used";
+            sessionId?: components["schemas"]["EntityId"];
+        };
+        /** @description Answers each accepted authenticate of a PC. */
+        HostAuthenticatedData: {
+            /**
+             * Format: int32
+             * @description Until the token just sent expires.
+             */
+            expiresInSeconds: number;
+            /** Format: int32 */
+            heartbeatIntervalSeconds: number;
+            serverTime: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        HostAuthenticatedEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "host.authenticated";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["HostAuthenticatedData"];
+        };
+        /** @description The settings of this seat and its branch, whole, after authenticate and on every change. Applying it twice changes nothing. */
+        HostConfigData: {
+            stationId: components["schemas"]["EntityId"];
+            /** Format: int32 */
+            stationNumber: number;
+            stationName: components["schemas"]["DisplayName"];
+            lockMode: components["schemas"]["StationLockMode"];
+            trialReleaseMinutes?: components["schemas"]["TrialReleaseMinutes"];
+            guestSignInEnabled: boolean;
+            offlineTimeoutSeconds: components["schemas"]["OfflineTimeoutSeconds"];
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        HostConfigEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "host.config";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["HostConfigData"];
+        };
+        SeatSession: {
+            sessionId: components["schemas"]["EntityId"];
+            customerKind: components["schemas"]["CustomerKind"];
+            displayName: components["schemas"]["DisplayName"];
+            startedAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description The whole state of the seat, after authenticate and on every change (ADR 0024). Without session nobody is signed in: the PC locks. Applying it twice changes nothing. */
+        HostSeatStateData: {
+            serverTime: components["schemas"]["UtcTimestamp"];
+            session?: components["schemas"]["SeatSession"];
+            /** @description Staff locked the screen. It never unlocks a PC without a session. */
+            staffLocked: boolean;
+            maintenance: boolean;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        HostSeatStateEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "host.seat_state";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["HostSeatStateData"];
+        };
+        /**
+         * @description The one-off commands. A closed list in v1: a new command gets a new event type, so that an older PC ignores it.
+         * @enum {string}
+         */
+        HostCommandType: "message" | "restart" | "shutdown";
+        /** @description Sent once, never queued or sent again. A PC ignores a command id it has seen and one older than expiresInSeconds, and runs only its own fixed action for each type: nothing in a command is run as text. */
+        HostCommandData: {
+            commandId: components["schemas"]["EntityId"];
+            command: components["schemas"]["HostCommandType"];
+            message?: components["schemas"]["MessageText"];
+            /**
+             * Format: int32
+             * @description From receipt. The PC clock is not used.
+             */
+            expiresInSeconds: number;
+        };
+        /** @description Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise. */
+        HostCommandEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            type: "host.command";
+            /** @constant */
+            v: 1;
+            /**
+             * Format: uuid
+             * @description Absent when the event does not belong to one branch.
+             */
+            branchId?: string;
+            occurredAt: components["schemas"]["UtcTimestamp"];
+            data: components["schemas"]["HostCommandData"];
         };
         /**
          * @description Every permission key of the catalogue (06 section 4). Used in requests, where an unknown key must be refused. Responses use PermissionName, because a newer server may add keys and the C# types refuse an enum value they do not know. operators.idle_signout_exempt is owner-only (OWNER_ONLY_PERMISSION_KEYS, ADR 0021): the Owner set does not include it, and only an Owner may give it or take it away.
@@ -1252,7 +2172,7 @@ export interface components {
         /** @description One row of the append-only audit log. */
         AuditEntry: {
             id: components["schemas"]["EntityId"];
-            /** @description operator, customer or system. An open string. */
+            /** @description operator, customer, device or system. An open string. */
             actorType: string;
             actorId?: components["schemas"]["EntityId"];
             /** @description For example operator.disabled. */
@@ -1265,6 +2185,8 @@ export interface components {
             changes?: Record<string, never>;
             reason?: string;
             occurredAt: components["schemas"]["UtcTimestamp"];
+            /** @description The PC the action came from. */
+            deviceId?: components["schemas"]["EntityId"];
         };
         /** @description A page of results. */
         AuditEntryList: {
@@ -1335,8 +2257,512 @@ export interface components {
              */
             remainingSeconds?: number;
         };
+        /** @description The one written form of a MAC address: six pairs of lower-case hex digits joined by colons. It is the address of the adapter that carries the connection to the server. The server refuses an all-zero, broadcast or multicast address (invalid_value). Unique in the whole installation, not per branch. ADR 0023. */
+        MacAddress: string;
+        /**
+         * Format: uuid
+         * @description A UUID in lower case that the PC makes once at each boot and keeps only until the next one. A service restart without a reboot keeps it (ADR 0024).
+         */
+        BootId: string;
+        /** @description The version of the installed client, for example 2.3.0. Compared number by number. ADR 0027. */
+        ClientVersion: string;
+        /** @description The Windows computer name. Only a hint for the name and number of a new seat. Windows allows characters that this pattern does not: the client then leaves the field out, so that an odd name never stops a PC from being added. */
+        ComputerName: string;
+        /** @description The secret of a setup code: 32 random bytes as unpadded base64url. Only ever in a request. The server stores only its SHA-256. It never goes to a log. */
+        SetupKey: string;
+        /** @description Says which setup key is meant without revealing it: the first 16 lower-case hex digits of SHA-256(SHA-256(key bytes)). */
+        SetupKeyId: string;
+        /** @description 16 to 32 random bytes as unpadded base64url, new for every question. */
+        ProtocolNonce: string;
+        /** @description The setup code put into the PC image, in its one written form: CLUB1:<server name>[:<port>]:<setup key>. The server name is the lower-case DNS name in the server certificate; without a port it is 443. The key is a SetupKey. Secret: assume customers can read it from the image (ADR 0023). */
+        SetupCodeText: string;
+        /** @description A client asks for the server: one UTF-8 JSON object in one UDP datagram, broadcast to DISCOVERY_PORT. The LAN helper ignores anything else, and anything over 200 bytes. ADR 0023, 0025. */
+        DiscoveryQuestion: {
+            /**
+             * @description Always discover.
+             * @constant
+             */
+            club: "discover";
+            /**
+             * Format: int32
+             * @constant
+             */
+            v: 1;
+            nonce: components["schemas"]["ProtocolNonce"];
+        };
+        /** @description The answer, sent only to the sender. A hint of an address and nothing more: the client uses the source IP of the datagram and this port, then checks the certificate and the server proof before it sends anything. */
+        DiscoveryAnswer: {
+            /**
+             * @description Always server.
+             * @constant
+             */
+            club: "server";
+            /**
+             * Format: int32
+             * @constant
+             */
+            v: 1;
+            nonce: components["schemas"]["ProtocolNonce"];
+            /**
+             * Format: int32
+             * @description The HTTPS port of the server.
+             */
+            port: number;
+        };
+        /** @description The server shows that it knows the setup key. proof = base64url(HMAC-SHA-256(key = SHA-256(key bytes), message = UTF-8 of "club-server-proof-v1\n<nonce>\n<keyId>")). */
+        ServerProof: {
+            /** @description 43 characters of unpadded base64url. */
+            proof: string;
+        };
+        /** @description A PC says who it is; an unknown MAC address is added. */
+        DeviceHelloRequest: {
+            setupKey: components["schemas"]["SetupKey"];
+            macAddress: components["schemas"]["MacAddress"];
+            clientVersion: components["schemas"]["ClientVersion"];
+            computerName?: components["schemas"]["ComputerName"];
+        };
+        /** @description Who this PC is to the server. */
+        DeviceIdentity: {
+            deviceId: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            stationId: components["schemas"]["EntityId"];
+            /** Format: int32 */
+            stationNumber: number;
+            stationName: components["schemas"]["DisplayName"];
+        };
+        /** @description Asks for a device token. */
+        DeviceTokenRequest: {
+            setupKey: components["schemas"]["SetupKey"];
+            macAddress: components["schemas"]["MacAddress"];
+            bootId: components["schemas"]["BootId"];
+            clientVersion: components["schemas"]["ClientVersion"];
+        };
+        /** @description A token of the device audience, valid for at most 10 minutes and kept in memory only. It is bound to the device, its branch, the setup key it was asked with and the boot id: it stops working at once when the key is revoked, and the boot id in it is the one the server believes. */
+        DeviceTokenResponse: {
+            accessToken: components["schemas"]["AccessToken"];
+            accessTokenExpiresAt: components["schemas"]["UtcTimestamp"];
+            /**
+             * Format: int32
+             * @description Use this, not accessTokenExpiresAt: the PC clock may be wrong.
+             */
+            expiresInSeconds: number;
+            device: components["schemas"]["DeviceIdentity"];
+        };
+        /** @description A setup key of a branch, without the key itself. */
+        SetupCode: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            keyId: components["schemas"]["SetupKeyId"];
+            createdAt: components["schemas"]["UtcTimestamp"];
+            revokedAt?: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description The only time the code can be read. The server keeps a hash and cannot show it again. */
+        CreatedSetupCode: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            keyId: components["schemas"]["SetupKeyId"];
+            createdAt: components["schemas"]["UtcTimestamp"];
+            setupCode: components["schemas"]["SetupCodeText"];
+        };
+        /** @description A page of results. */
+        SetupCodeList: {
+            items: components["schemas"]["SetupCode"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description A zone of a branch, for example VIP. */
+        HostGroup: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            name: components["schemas"]["DisplayName"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description A page of results. */
+        HostGroupList: {
+            items: components["schemas"]["HostGroup"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        CreateHostGroupRequest: {
+            name: components["schemas"]["DisplayName"];
+        };
+        UpdateHostGroupRequest: {
+            version: components["schemas"]["EntityVersion"];
+            name: components["schemas"]["DisplayName"];
+        };
+        /**
+         * @description Whether a seat may be used. No Phase 2 operation sets out_of_order (SettableServiceState); it is here for the later task that does.
+         * @enum {string}
+         */
+        StationServiceState: "in_service" | "maintenance" | "out_of_order";
+        /**
+         * @description The lock switch of a seat (ADR 0026). follow_image uses the lock default of the PC image. A closed list in v1: PCs read it.
+         * @enum {string}
+         */
+        StationLockMode: "follow_image" | "lock_on" | "lock_off";
+        /**
+         * Format: int32
+         * @description A test safety: while set, a locked PC frees itself after this many minutes and says so on screen.
+         */
+        TrialReleaseMinutes: number;
+        /** @description A seat. Seats are made by adding PCs; there is no create operation. */
+        Station: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            /**
+             * Format: int32
+             * @description Unique in the branch among seats that are not retired.
+             */
+            number: number;
+            name: components["schemas"]["DisplayName"];
+            hostGroupId?: components["schemas"]["EntityId"];
+            serviceState: components["schemas"]["StationServiceState"];
+            lockMode: components["schemas"]["StationLockMode"];
+            trialReleaseMinutes?: components["schemas"]["TrialReleaseMinutes"];
+            /** @description A seat with history that is no longer shown. */
+            retired: boolean;
+            /** @description The PC of this seat. Absent when it has none. */
+            deviceId?: components["schemas"]["EntityId"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description A page of results. */
+        StationList: {
+            items: components["schemas"]["Station"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Send only the fields to change. */
+        UpdateStationRequest: {
+            version: components["schemas"]["EntityVersion"];
+            /** Format: int32 */
+            number?: number;
+            name?: components["schemas"]["DisplayName"];
+            /** @description null takes the seat out of its group. */
+            hostGroupId?: components["schemas"]["EntityId"] | null;
+            lockMode?: components["schemas"]["StationLockMode"];
+            /** @description null ends the trial release. */
+            trialReleaseMinutes?: components["schemas"]["TrialReleaseMinutes"] | null;
+        };
+        /**
+         * @description active may connect. blocked keeps its seat and is refused. removed has no seat and is refused until allowed again.
+         * @enum {string}
+         */
+        DeviceStatus: "active" | "blocked" | "removed";
+        /** @description A PC the server knows, by its MAC address. */
+        Device: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            macAddress: components["schemas"]["MacAddress"];
+            status: components["schemas"]["DeviceStatus"];
+            stationId?: components["schemas"]["EntityId"];
+            /** Format: int32 */
+            stationNumber?: number;
+            stationName?: components["schemas"]["DisplayName"];
+            computerName?: components["schemas"]["ComputerName"];
+            /** @description As the server last saw it. */
+            ipAddress?: string;
+            clientVersion?: components["schemas"]["ClientVersion"];
+            /** @description A second connection with this MAC address was refused recently. */
+            duplicate: boolean;
+            addedAt: components["schemas"]["UtcTimestamp"];
+            lastSeenAt?: components["schemas"]["UtcTimestamp"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description A page of results. */
+        DeviceList: {
+            items: components["schemas"]["Device"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Block, allow again or remove. */
+        ChangeDeviceRequest: {
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description This newly added PC takes over an existing seat, for example after a new network card. */
+        ReplaceDeviceRequest: {
+            /** @description Of the device in the path. */
+            version: components["schemas"]["EntityVersion"];
+            /** @description The seat to take over. */
+            stationId: components["schemas"]["EntityId"];
+        };
+        /**
+         * Format: int32
+         * @description After this long without the server a PC locks itself (ADR 0024).
+         */
+        OfflineTimeoutSeconds: number;
+        /** @description The PC settings of a branch. */
+        PcSettings: {
+            branchId: components["schemas"]["EntityId"];
+            guestSignInEnabled: boolean;
+            offlineTimeoutSeconds: components["schemas"]["OfflineTimeoutSeconds"];
+            /** @description Whether a staff unlock code exists. The code itself is never returned. */
+            staffCodeSet: boolean;
+            /** @description The group of newly added seats. */
+            defaultHostGroupId?: components["schemas"]["EntityId"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description Send only the fields to change. */
+        UpdatePcSettingsRequest: {
+            version: components["schemas"]["EntityVersion"];
+            guestSignInEnabled?: boolean;
+            offlineTimeoutSeconds?: components["schemas"]["OfflineTimeoutSeconds"];
+            /** @description null adds new seats without a group. */
+            defaultHostGroupId?: components["schemas"]["EntityId"] | null;
+        };
+        /** @description The staff unlock code of a branch: 8 to 64 characters. Only ever in a request. Stored as a salted slow hash and never sent to a PC. */
+        StaffCode: string;
+        SetStaffCodeRequest: {
+            version: components["schemas"]["EntityVersion"];
+            staffCode: components["schemas"]["StaffCode"];
+        };
+        /** @description A code typed at the lock screen. */
+        StaffUnlockRequest: {
+            /** @description Only the maximum length is checked, so that every wrong code counts. */
+            staffCode: string;
+        };
+        /**
+         * Format: int32
+         * @description Degrees, clockwise.
+         */
+        LayoutRotation: number;
+        /** @description Where a seat is drawn, in grid cells. */
+        LayoutItem: {
+            stationId: components["schemas"]["EntityId"];
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            rotation: components["schemas"]["LayoutRotation"];
+        };
+        LayoutItemInput: {
+            stationId: components["schemas"]["EntityId"];
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            rotation: components["schemas"]["LayoutRotation"];
+        };
+        /** @description A floor plan of a branch. */
+        Layout: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            name: components["schemas"]["DisplayName"];
+            items: components["schemas"]["LayoutItem"][];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description A page of results. */
+        LayoutList: {
+            items: components["schemas"]["Layout"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        CreateLayoutRequest: {
+            name: components["schemas"]["DisplayName"];
+            items?: components["schemas"]["LayoutItemInput"][];
+        };
+        /** @description items, when sent, replaces every position. Seats of another branch and a seat listed twice are refused. */
+        UpdateLayoutRequest: {
+            version: components["schemas"]["EntityVersion"];
+            name?: components["schemas"]["DisplayName"];
+            items?: components["schemas"]["LayoutItemInput"][];
+        };
+        /**
+         * @description A closed list: PCs read it.
+         * @enum {string}
+         */
+        CustomerKind: "member" | "guest";
+        /**
+         * @description A disabled member cannot sign in.
+         * @enum {string}
+         */
+        CustomerStatus: "active" | "disabled";
+        /** @description A new password of a member: 8 to 128 characters after NFKC normalization, common passwords and the username or display name refused (Q35). A temporary password of a member does not expire (unlike an operator's); it must still be changed at the first sign-in. Only ever in a request. */
+        MemberPassword: string;
+        /** @description A member or guest. Members belong to the whole club, not to one branch. */
+        Customer: {
+            id: components["schemas"]["EntityId"];
+            kind: components["schemas"]["CustomerKind"];
+            /** @description Absent for a guest. */
+            username?: components["schemas"]["Username"];
+            displayName: components["schemas"]["DisplayName"];
+            status: components["schemas"]["CustomerStatus"];
+            mustChangePassword: boolean;
+            consentAt?: components["schemas"]["UtcTimestamp"];
+            homeBranchId: components["schemas"]["EntityId"];
+            createdAt: components["schemas"]["UtcTimestamp"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description A page of results. */
+        CustomerList: {
+            items: components["schemas"]["Customer"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Creates a member. The temporary password must be changed at the first sign-in. */
+        CreateCustomerRequest: {
+            username: components["schemas"]["Username"];
+            displayName: components["schemas"]["DisplayName"];
+            temporaryPassword: components["schemas"]["MemberPassword"];
+            /**
+             * @description The member agreed to the club storing their data. The server records when.
+             * @constant
+             */
+            consent: true;
+            homeBranchId: components["schemas"]["EntityId"];
+        };
+        UpdateCustomerRequest: {
+            version: components["schemas"]["EntityVersion"];
+            displayName: components["schemas"]["DisplayName"];
+        };
+        /** @description Sets a temporary password. */
+        ResetCustomerPasswordRequest: {
+            version: components["schemas"]["EntityVersion"];
+            temporaryPassword: components["schemas"]["MemberPassword"];
+        };
+        ChangeCustomerStatusRequest: {
+            version: components["schemas"]["EntityVersion"];
+            /** @description Goes to the audit log. */
+            reason: string;
+        };
+        /**
+         * @description suspended is not used before a later phase. pending means the PC lost contact (ADR 0024).
+         * @enum {string}
+         */
+        SessionStatus: "suspended" | "active" | "pending" | "ended";
+        /**
+         * @description Why a session ended.
+         * @enum {string}
+         */
+        SessionEndReason: "signed_out" | "ended_by_operator" | "operator_restart" | "operator_shutdown" | "connection_lost" | "pc_rebooted" | "signed_in_elsewhere" | "member_disabled" | "pc_blocked" | "pc_removed" | "recovery_code_used";
+        /**
+         * @description pc: the customer at the seat. operator: staff from the manager app.
+         * @enum {string}
+         */
+        SessionStarter: "pc" | "operator";
+        SessionCustomer: {
+            id: components["schemas"]["EntityId"];
+            kind: components["schemas"]["CustomerKind"];
+            displayName: components["schemas"]["DisplayName"];
+        };
+        /** @description Who sat where and when. Times are from the database clock. Nothing is charged in Phase 2. */
+        Session: {
+            id: components["schemas"]["EntityId"];
+            branchId: components["schemas"]["EntityId"];
+            stationId: components["schemas"]["EntityId"];
+            customer: components["schemas"]["SessionCustomer"];
+            status: components["schemas"]["SessionStatus"];
+            startedAt: components["schemas"]["UtcTimestamp"];
+            startedBy: components["schemas"]["SessionStarter"];
+            pendingSince?: components["schemas"]["UtcTimestamp"];
+            endedAt?: components["schemas"]["UtcTimestamp"];
+            endReason?: components["schemas"]["SessionEndReason"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description Staff sign someone in to a seat. customerId is required for a member and refused for a guest, which gets a new guest record. */
+        StartSessionRequest: {
+            kind: components["schemas"]["CustomerKind"];
+            customerId?: components["schemas"]["EntityId"];
+        };
+        EndSessionRequest: {
+            version: components["schemas"]["EntityVersion"];
+        };
+        /**
+         * @description What staff can do to a seat. lock and unlock change the seat state, so they survive a reconnect; message, restart and shutdown are sent once; wake goes through the LAN helper.
+         * @enum {string}
+         */
+        StationCommandType: "lock" | "unlock" | "message" | "restart" | "shutdown" | "wake";
+        /** @description Plain text shown on the PC. Line breaks are allowed, other control characters are not. */
+        MessageText: string;
+        /** @description message is required for type message and refused for the others. */
+        StationCommandRequest: {
+            type: components["schemas"]["StationCommandType"];
+            message?: components["schemas"]["MessageText"];
+        };
+        /**
+         * @description applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.
+         * @enum {string}
+         */
+        CommandStatus: "applied" | "sent";
+        StationCommandResult: {
+            commandId: components["schemas"]["EntityId"];
+            type: components["schemas"]["StationCommandType"];
+            status: components["schemas"]["CommandStatus"];
+            expiresAt?: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description Maintenance on or off. */
+        SetServiceStateRequest: {
+            /** @description Of the station. */
+            version: components["schemas"]["EntityVersion"];
+            serviceState: components["schemas"]["SettableServiceState"];
+        };
+        /**
+         * @description Calculated by the server, never stored. In order of precedence: out_of_order, maintenance, offline (no live connection and no open session), connection_lost (the session is pending), in_use, locked (staff locked it), idle.
+         * @enum {string}
+         */
+        MapStatus: "offline" | "idle" | "in_use" | "locked" | "connection_lost" | "maintenance" | "out_of_order";
+        LiveSession: {
+            id: components["schemas"]["EntityId"];
+            customerKind: components["schemas"]["CustomerKind"];
+            displayName: components["schemas"]["DisplayName"];
+            status: components["schemas"]["SessionStatus"];
+            startedAt: components["schemas"]["UtcTimestamp"];
+            version: components["schemas"]["EntityVersion"];
+        };
+        /** @description One seat on the map. lockMode lock_off or a trialReleaseMinutes means the lock of this seat is off or releases itself: the map must show it. */
+        LiveStation: {
+            stationId: components["schemas"]["EntityId"];
+            /** Format: int32 */
+            number: number;
+            name: components["schemas"]["DisplayName"];
+            hostGroupId?: components["schemas"]["EntityId"];
+            status: components["schemas"]["MapStatus"];
+            staffLocked: boolean;
+            /** @description Its PC is blocked. */
+            blocked: boolean;
+            /** @description A second PC with the same MAC address was refused recently. */
+            duplicate: boolean;
+            session?: components["schemas"]["LiveSession"];
+            clientVersion?: components["schemas"]["ClientVersion"];
+            /** @description Of the station, for edits and maintenance. */
+            version: components["schemas"]["EntityVersion"];
+            lockMode: components["schemas"]["StationLockMode"];
+            trialReleaseMinutes?: components["schemas"]["TrialReleaseMinutes"];
+        };
+        /** @description Every seat of the branch that is not retired, without paging. */
+        LiveMap: {
+            serverTime: components["schemas"]["UtcTimestamp"];
+            stations: components["schemas"]["LiveStation"][];
+        };
+        ClientLoginRequest: {
+            username: components["schemas"]["Username"];
+            password: components["schemas"]["LoginPassword"];
+        };
+        /** @description Replaces a temporary password and signs in. */
+        ClientChangePasswordRequest: {
+            username: components["schemas"]["Username"];
+            currentPassword: components["schemas"]["LoginPassword"];
+            newPassword: components["schemas"]["MemberPassword"];
+        };
+        /** @description What the PC shows. The time used is counted from startedAt and serverTime with a monotonic timer. */
+        ClientSession: {
+            sessionId: components["schemas"]["EntityId"];
+            customerKind: components["schemas"]["CustomerKind"];
+            displayName: components["schemas"]["DisplayName"];
+            startedAt: components["schemas"]["UtcTimestamp"];
+            serverTime: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description The session of this PC, if any. */
+        ClientMe: {
+            serverTime: components["schemas"]["UtcTimestamp"];
+            session?: components["schemas"]["ClientSession"];
+        };
+        /** @description Ends that session only, so a late report cannot end the next one. */
+        ClientLogoutRequest: {
+            sessionId: components["schemas"]["EntityId"];
+            /** @description The user signed out while the server was unreachable. */
+            signedOutOffline?: boolean;
+        };
+        /**
+         * @description The states staff can set in Phase 2.
+         * @enum {string}
+         */
+        SettableServiceState: "in_service" | "maintenance";
         /** @description Every event of this contract version. Narrow it by type. */
-        KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"] | components["schemas"]["ConnectionAuthenticatedEvent"] | components["schemas"]["SubscriptionUpdatedEvent"] | components["schemas"]["ConnectionHeartbeatEvent"] | components["schemas"]["ConnectionErrorEvent"] | components["schemas"]["BranchUpdatedEvent"];
+        KnownEvent: components["schemas"]["SessionUpdatedEvent"] | components["schemas"]["OperatorSessionRevokedEvent"] | components["schemas"]["ConnectionAuthenticatedEvent"] | components["schemas"]["SubscriptionUpdatedEvent"] | components["schemas"]["ConnectionHeartbeatEvent"] | components["schemas"]["ConnectionErrorEvent"] | components["schemas"]["BranchUpdatedEvent"] | components["schemas"]["StationUpdatedEvent"] | components["schemas"]["HostAuthenticatedEvent"] | components["schemas"]["HostConfigEvent"] | components["schemas"]["HostSeatStateEvent"] | components["schemas"]["HostCommandEvent"];
     };
     responses: {
         /** @description Any error (RFC 9457). */
@@ -1361,7 +2787,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description unauthenticated: no, expired or revoked access token, or a token of another audience. */
+        /** @description unauthenticated: no, expired or revoked access token, or a token of another audience. Device routes may instead name setup_key_invalid or device_unknown. */
         Unauthorized: {
             headers: {
                 "Cache-Control": components["headers"]["CacheControl"];
@@ -1372,7 +2798,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description forbidden: the operator lacks the permission, or password_change_required, or a more specific code named by the operation. */
+        /** @description forbidden: the operator lacks the permission, or password_change_required, or a more specific code named by the operation (for a PC: device_blocked, device_removed, client_too_old). */
         Forbidden: {
             headers: {
                 "Cache-Control": components["headers"]["CacheControl"];
@@ -1474,6 +2900,30 @@ export interface components {
         AuditTo: components["schemas"]["UtcTimestamp"];
         /** @description Must be club-web when the sign-out uses the cookie instead of a bearer token (403 csrf_check_failed otherwise). Not needed with a bearer token. */
         CsrfHeaderOptional: "club-web";
+        /** @description A host group of this branch; any other answers 404. */
+        HostGroupId: components["schemas"]["EntityId"];
+        /** @description A station of this branch; any other answers 404. */
+        StationId: components["schemas"]["EntityId"];
+        /** @description A PC of this branch; any other answers 404. */
+        DeviceId: components["schemas"]["EntityId"];
+        /** @description A setup code of this branch; any other answers 404. */
+        SetupCodeId: components["schemas"]["EntityId"];
+        /** @description A layout of this branch; any other answers 404. */
+        LayoutId: components["schemas"]["EntityId"];
+        /** @description A customer of the club, of any branch. One that does not exist answers 404. */
+        CustomerId: components["schemas"]["EntityId"];
+        /** @description A play session of this branch; any other answers 404. */
+        PlaySessionId: components["schemas"]["EntityId"];
+        /** @description Which setup key the client holds. */
+        ProofKeyId: components["schemas"]["SetupKeyId"];
+        /** @description A new random value for this question. */
+        ProofNonce: components["schemas"]["ProtocolNonce"];
+        /** @description Also list retired stations. */
+        IncludeRetired: boolean;
+        /** @description Only PCs with this status. */
+        DeviceStatusFilter: components["schemas"]["DeviceStatus"];
+        /** @description Only members with this status. */
+        CustomerStatusFilter: components["schemas"]["CustomerStatus"];
     };
     requestBodies: never;
     headers: {
@@ -1516,6 +2966,26 @@ export type ConnectionErrorData = components['schemas']['ConnectionErrorData'];
 export type ConnectionErrorEvent = components['schemas']['ConnectionErrorEvent'];
 export type BranchUpdatedData = components['schemas']['BranchUpdatedData'];
 export type BranchUpdatedEvent = components['schemas']['BranchUpdatedEvent'];
+export type StationUpdatedData = components['schemas']['StationUpdatedData'];
+export type StationUpdatedEvent = components['schemas']['StationUpdatedEvent'];
+export type HostAuthenticateRequest = components['schemas']['HostAuthenticateRequest'];
+export type HostHeartbeatRequest = components['schemas']['HostHeartbeatRequest'];
+export type CommandOutcome = components['schemas']['CommandOutcome'];
+export type HostCommandResultRequest = components['schemas']['HostCommandResultRequest'];
+export type HostLogLevel = components['schemas']['HostLogLevel'];
+export type HostLogEntryInput = components['schemas']['HostLogEntryInput'];
+export type HostLogRequest = components['schemas']['HostLogRequest'];
+export type HostRecoveryUsedRequest = components['schemas']['HostRecoveryUsedRequest'];
+export type HostAuthenticatedData = components['schemas']['HostAuthenticatedData'];
+export type HostAuthenticatedEvent = components['schemas']['HostAuthenticatedEvent'];
+export type HostConfigData = components['schemas']['HostConfigData'];
+export type HostConfigEvent = components['schemas']['HostConfigEvent'];
+export type SeatSession = components['schemas']['SeatSession'];
+export type HostSeatStateData = components['schemas']['HostSeatStateData'];
+export type HostSeatStateEvent = components['schemas']['HostSeatStateEvent'];
+export type HostCommandType = components['schemas']['HostCommandType'];
+export type HostCommandData = components['schemas']['HostCommandData'];
+export type HostCommandEvent = components['schemas']['HostCommandEvent'];
 export type PermissionKey = components['schemas']['PermissionKey'];
 export type PermissionName = components['schemas']['PermissionName'];
 export type Username = components['schemas']['Username'];
@@ -1574,6 +3044,84 @@ export type PermissionSetOperatorList = components['schemas']['PermissionSetOper
 export type TimeZoneChoices = components['schemas']['TimeZoneChoices'];
 export type OrganizationCallerAccess = components['schemas']['OrganizationCallerAccess'];
 export type IdleSignOut = components['schemas']['IdleSignOut'];
+export type MacAddress = components['schemas']['MacAddress'];
+export type BootId = components['schemas']['BootId'];
+export type ClientVersion = components['schemas']['ClientVersion'];
+export type ComputerName = components['schemas']['ComputerName'];
+export type SetupKey = components['schemas']['SetupKey'];
+export type SetupKeyId = components['schemas']['SetupKeyId'];
+export type ProtocolNonce = components['schemas']['ProtocolNonce'];
+export type SetupCodeText = components['schemas']['SetupCodeText'];
+export type DiscoveryQuestion = components['schemas']['DiscoveryQuestion'];
+export type DiscoveryAnswer = components['schemas']['DiscoveryAnswer'];
+export type ServerProof = components['schemas']['ServerProof'];
+export type DeviceHelloRequest = components['schemas']['DeviceHelloRequest'];
+export type DeviceIdentity = components['schemas']['DeviceIdentity'];
+export type DeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
+export type DeviceTokenResponse = components['schemas']['DeviceTokenResponse'];
+export type SetupCode = components['schemas']['SetupCode'];
+export type CreatedSetupCode = components['schemas']['CreatedSetupCode'];
+export type SetupCodeList = components['schemas']['SetupCodeList'];
+export type HostGroup = components['schemas']['HostGroup'];
+export type HostGroupList = components['schemas']['HostGroupList'];
+export type CreateHostGroupRequest = components['schemas']['CreateHostGroupRequest'];
+export type UpdateHostGroupRequest = components['schemas']['UpdateHostGroupRequest'];
+export type StationServiceState = components['schemas']['StationServiceState'];
+export type StationLockMode = components['schemas']['StationLockMode'];
+export type TrialReleaseMinutes = components['schemas']['TrialReleaseMinutes'];
+export type Station = components['schemas']['Station'];
+export type StationList = components['schemas']['StationList'];
+export type UpdateStationRequest = components['schemas']['UpdateStationRequest'];
+export type DeviceStatus = components['schemas']['DeviceStatus'];
+export type Device = components['schemas']['Device'];
+export type DeviceList = components['schemas']['DeviceList'];
+export type ChangeDeviceRequest = components['schemas']['ChangeDeviceRequest'];
+export type ReplaceDeviceRequest = components['schemas']['ReplaceDeviceRequest'];
+export type OfflineTimeoutSeconds = components['schemas']['OfflineTimeoutSeconds'];
+export type PcSettings = components['schemas']['PcSettings'];
+export type UpdatePcSettingsRequest = components['schemas']['UpdatePcSettingsRequest'];
+export type StaffCode = components['schemas']['StaffCode'];
+export type SetStaffCodeRequest = components['schemas']['SetStaffCodeRequest'];
+export type StaffUnlockRequest = components['schemas']['StaffUnlockRequest'];
+export type LayoutRotation = components['schemas']['LayoutRotation'];
+export type LayoutItem = components['schemas']['LayoutItem'];
+export type LayoutItemInput = components['schemas']['LayoutItemInput'];
+export type Layout = components['schemas']['Layout'];
+export type LayoutList = components['schemas']['LayoutList'];
+export type CreateLayoutRequest = components['schemas']['CreateLayoutRequest'];
+export type UpdateLayoutRequest = components['schemas']['UpdateLayoutRequest'];
+export type CustomerKind = components['schemas']['CustomerKind'];
+export type CustomerStatus = components['schemas']['CustomerStatus'];
+export type MemberPassword = components['schemas']['MemberPassword'];
+export type Customer = components['schemas']['Customer'];
+export type CustomerList = components['schemas']['CustomerList'];
+export type CreateCustomerRequest = components['schemas']['CreateCustomerRequest'];
+export type UpdateCustomerRequest = components['schemas']['UpdateCustomerRequest'];
+export type ResetCustomerPasswordRequest = components['schemas']['ResetCustomerPasswordRequest'];
+export type ChangeCustomerStatusRequest = components['schemas']['ChangeCustomerStatusRequest'];
+export type SessionStatus = components['schemas']['SessionStatus'];
+export type SessionEndReason = components['schemas']['SessionEndReason'];
+export type SessionStarter = components['schemas']['SessionStarter'];
+export type SessionCustomer = components['schemas']['SessionCustomer'];
+export type Session = components['schemas']['Session'];
+export type StartSessionRequest = components['schemas']['StartSessionRequest'];
+export type EndSessionRequest = components['schemas']['EndSessionRequest'];
+export type StationCommandType = components['schemas']['StationCommandType'];
+export type MessageText = components['schemas']['MessageText'];
+export type StationCommandRequest = components['schemas']['StationCommandRequest'];
+export type CommandStatus = components['schemas']['CommandStatus'];
+export type StationCommandResult = components['schemas']['StationCommandResult'];
+export type SetServiceStateRequest = components['schemas']['SetServiceStateRequest'];
+export type MapStatus = components['schemas']['MapStatus'];
+export type LiveSession = components['schemas']['LiveSession'];
+export type LiveStation = components['schemas']['LiveStation'];
+export type LiveMap = components['schemas']['LiveMap'];
+export type ClientLoginRequest = components['schemas']['ClientLoginRequest'];
+export type ClientChangePasswordRequest = components['schemas']['ClientChangePasswordRequest'];
+export type ClientSession = components['schemas']['ClientSession'];
+export type ClientMe = components['schemas']['ClientMe'];
+export type ClientLogoutRequest = components['schemas']['ClientLogoutRequest'];
+export type SettableServiceState = components['schemas']['SettableServiceState'];
 export type KnownEvent = components['schemas']['KnownEvent'];
 export type ResponseProblem = components['responses']['Problem'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
@@ -1604,6 +3152,18 @@ export type ParameterAuditActorId = components['parameters']['AuditActorId'];
 export type ParameterAuditFrom = components['parameters']['AuditFrom'];
 export type ParameterAuditTo = components['parameters']['AuditTo'];
 export type ParameterCsrfHeaderOptional = components['parameters']['CsrfHeaderOptional'];
+export type ParameterHostGroupId = components['parameters']['HostGroupId'];
+export type ParameterStationId = components['parameters']['StationId'];
+export type ParameterDeviceId = components['parameters']['DeviceId'];
+export type ParameterSetupCodeId = components['parameters']['SetupCodeId'];
+export type ParameterLayoutId = components['parameters']['LayoutId'];
+export type ParameterCustomerId = components['parameters']['CustomerId'];
+export type ParameterPlaySessionId = components['parameters']['PlaySessionId'];
+export type ParameterProofKeyId = components['parameters']['ProofKeyId'];
+export type ParameterProofNonce = components['parameters']['ProofNonce'];
+export type ParameterIncludeRetired = components['parameters']['IncludeRetired'];
+export type ParameterDeviceStatusFilter = components['parameters']['DeviceStatusFilter'];
+export type ParameterCustomerStatusFilter = components['parameters']['CustomerStatusFilter'];
 export type HeaderCacheControl = components['headers']['CacheControl'];
 export type HeaderPragma = components['headers']['Pragma'];
 export type $defs = Record<string, never>;
@@ -2974,6 +4534,1547 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getServerProof: {
+        parameters: {
+            query: {
+                /** @description Which setup key the client holds. */
+                keyId: components["parameters"]["ProofKeyId"];
+                /** @description A new random value for this question. */
+                nonce: components["parameters"]["ProofNonce"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerProof"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    helloDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceHelloRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceIdentity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTokenResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDeviceSelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceIdentity"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSetupCodes: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCodeList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createSetupCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedSetupCode"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeSetupCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A setup code of this branch; any other answers 404. */
+                setupCodeId: components["parameters"]["SetupCodeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCode"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDevices: {
+        parameters: {
+            query?: {
+                /** @description Only PCs with this status. */
+                status?: components["parameters"]["DeviceStatusFilter"];
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    blockDevice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A PC of this branch; any other answers 404. */
+                deviceId: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    allowDevice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A PC of this branch; any other answers 404. */
+                deviceId: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeDevice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A PC of this branch; any other answers 404. */
+                deviceId: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceDevice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A PC of this branch; any other answers 404. */
+                deviceId: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listHostGroups: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostGroupList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createHostGroup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHostGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostGroup"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteHostGroup: {
+        parameters: {
+            query: {
+                /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
+                version: components["parameters"]["VersionQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A host group of this branch; any other answers 404. */
+                hostGroupId: components["parameters"]["HostGroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateHostGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A host group of this branch; any other answers 404. */
+                hostGroupId: components["parameters"]["HostGroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHostGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostGroup"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listStations: {
+        parameters: {
+            query?: {
+                /** @description Also list retired stations. */
+                includeRetired?: components["parameters"]["IncludeRetired"];
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    retireStation: {
+        parameters: {
+            query: {
+                /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
+                version: components["parameters"]["VersionQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A station of this branch; any other answers 404. */
+                stationId: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateStation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A station of this branch; any other answers 404. */
+                stationId: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Station"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPcSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePcSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePcSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setStaffCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetStaffCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLayouts: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createLayout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLayoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Layout"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLayout: {
+        parameters: {
+            query: {
+                /** @description The version of the row that was read. A mismatch returns 409 stale_version. */
+                version: components["parameters"]["VersionQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A layout of this branch; any other answers 404. */
+                layoutId: components["parameters"]["LayoutId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A layout of this branch; any other answers 404. */
+                layoutId: components["parameters"]["LayoutId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLayoutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Layout"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCustomers: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page. Leave out for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only members with this status. */
+                status?: components["parameters"]["CustomerStatusFilter"];
+                /** @description Matches the start of the username or display name, without regard to case. */
+                q?: components["parameters"]["SearchText"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A customer of the club, of any branch. One that does not exist answers 404. */
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A customer of the club, of any branch. One that does not exist answers 404. */
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetCustomerPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A customer of the club, of any branch. One that does not exist answers 404. */
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetCustomerPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    disableCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A customer of the club, of any branch. One that does not exist answers 404. */
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeCustomerStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    enableCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A customer of the club, of any branch. One that does not exist answers 404. */
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeCustomerStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    startSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A station of this branch; any other answers 404. */
+                stationId: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    endSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A play session of this branch; any other answers 404. */
+                playSessionId: components["parameters"]["PlaySessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendStationCommand: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A station of this branch; any other answers 404. */
+                stationId: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StationCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationCommandResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setStationServiceState: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A lower-case UUID with hyphens, made when the form opens and kept for every retry. Missing: 400. Reused with a different body: 422. Repeated: the first response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+                /** @description A station of this branch; any other answers 404. */
+                stationId: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetServiceStateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Station"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLiveMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A branch the operator has access to; any other answers 404. */
+                branchId: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveMap"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clientLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clientChangePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clientGuestLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSession"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getClientSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMe"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clientLogout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientLogoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clientStaffUnlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffUnlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    Pragma: components["headers"]["Pragma"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };

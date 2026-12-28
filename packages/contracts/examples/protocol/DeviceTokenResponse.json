@@ -1,0 +1,12 @@
+{
+  "accessToken": "device.token.example",
+  "accessTokenExpiresAt": "2026-12-28T06:00:00Z",
+  "expiresInSeconds": 600,
+  "device": {
+    "deviceId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b02",
+    "branchId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b03",
+    "stationId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b04",
+    "stationNumber": 7,
+    "stationName": "PC-07"
+  }
+}

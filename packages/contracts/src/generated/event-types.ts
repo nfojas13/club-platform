@@ -7,4 +7,9 @@ export const EVENT_TYPES = [
   'connection.heartbeat',
   'connection.error',
   'branch.updated',
+  'station.updated',
+  'host.authenticated',
+  'host.config',
+  'host.seat_state',
+  'host.command',
 ] as const;

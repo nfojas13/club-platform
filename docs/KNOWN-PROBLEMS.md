@@ -153,3 +153,5 @@ Do not skip them; fix the timing assumption when one fails.
 - The idle signal proves a client's claim, not a person ([ADR 0021](adr/0021-web-idle-sign-out.md)).
 - Sign-in timing can reveal to a patient attacker that a user name exists (server README, timing oracle).
 - Password-change fingerprints are kept for 24 hours as keyed hashes, on condition that the purge runs.
+- Staff with the customer permission in any one branch can edit, reset the password of and disable any member,
+  and so could sign in as them ([ADR 0027](adr/0027-phase-2-contract.md), Phase 2). Revisit before billing.

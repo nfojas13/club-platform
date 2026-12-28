@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { Controller, Get, Module, Param } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadContractOperations } from '../../src/auth/permissions/contract-operations.js';
 import { AnyOperator } from '../../src/auth/permissions/index.js';
+import { PLANNED_OPERATIONS } from '../../src/auth/permissions/planned-operations.js';
 import { contractOperations, createWorld, planAccessCases, type World } from './access-matrix.js';
 import { ApiHarness, PASSWORD } from './api-harness.js';
 
@@ -168,5 +171,12 @@ describe('the access matrix', () => {
 
   it('reads every operation of the contract', () => {
     expect(contractOperations()).toHaveLength(loadContractOperations().length);
+    // Only the planned operations are left out of the document.
+    const file = createRequire(import.meta.url).resolve('@club/contracts/openapi.json');
+    const { paths } = JSON.parse(readFileSync(file, 'utf8')) as {
+      paths: Record<string, Record<string, { operationId: string }>>;
+    };
+    const all = Object.values(paths).flatMap((item) => Object.values(item));
+    expect(contractOperations().length + PLANNED_OPERATIONS.size).toBe(all.length);
   });
 });

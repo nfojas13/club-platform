@@ -12,6 +12,11 @@ public static class EventTypes
     public const string ConnectionHeartbeat = "connection.heartbeat";
     public const string ConnectionError = "connection.error";
     public const string BranchUpdated = "branch.updated";
+    public const string StationUpdated = "station.updated";
+    public const string HostAuthenticated = "host.authenticated";
+    public const string HostConfig = "host.config";
+    public const string HostSeatState = "host.seat_state";
+    public const string HostCommand = "host.command";
 
     public static readonly System.Collections.Generic.IReadOnlySet<string> All =
         new System.Collections.Generic.HashSet<string>
@@ -23,5 +28,10 @@ public static class EventTypes
             ConnectionHeartbeat,
             ConnectionError,
             BranchUpdated,
+            StationUpdated,
+            HostAuthenticated,
+            HostConfig,
+            HostSeatState,
+            HostCommand,
         };
 }
