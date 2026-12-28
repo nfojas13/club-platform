@@ -13,7 +13,7 @@ type ChildFunction = (
 
 export interface LoggerOptions {
   readonly level: string;
-  readonly service: 'api' | 'worker';
+  readonly service: 'api' | 'worker' | 'lan-helper';
   /** Where the lines go. Tests pass a stream of their own; the default is standard output. */
   readonly destination?: DestinationStream;
 }

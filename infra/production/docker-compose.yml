@@ -4,6 +4,7 @@
 #
 # Only the proxy is published. The API is reachable through the proxy alone, PostgreSQL has no
 # network at all (the server reaches it over a unix socket), and Redis is on an internal network.
+# The one other thing the club network reaches is lan-helper, on a UDP port of the host network.
 name: club-production
 
 x-logging: &logging
@@ -137,6 +138,32 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # Answers the question with which a PC looks for the server (ADR 0025). On the host network,
+  # because a bridge network does not receive broadcasts: it listens on UDP 47810 of the machine
+  # itself. It gets no env file, so it holds no secret.
+  lan-helper:
+    image: localhost/club-platform/server:${CLUB_VERSION:-local}
+    pull_policy: never
+    command: ['node', 'apps/server/dist/main-lan-helper.js']
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    user: node
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # It is on the host network and takes datagrams from anyone there: it may not starve the server.
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    environment:
+      NODE_ENV: production
+      # The published port of the proxy, which the answer names.
+      LAN_HELPER_HTTPS_PORT: ${CLUB_HTTPS_PORT:-443}
+    logging: *logging
 
   postgres:
     image: postgres:18.7-trixie

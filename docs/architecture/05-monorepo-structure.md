@@ -5,10 +5,12 @@ Status: approved by the human on 2026-12-20. Deliverable 5 of PRODUCT_SPEC secti
 ```
 /
 ├─ apps/
-│  ├─ server/                 NestJS; one codebase, two entry points
+│  ├─ server/                 NestJS; one codebase, three entry points
 │  │  ├─ src/
 │  │  │  ├─ main-api.ts       REST + WebSocket
 │  │  │  ├─ main-worker.ts    outbox, jobs, scheduled purges (later: billing, polling)
+│  │  │  ├─ main-lan-helper.ts  server discovery on the host network (ADR 0025)
+│  │  │  ├─ lan-helper/       its code: no database, application module or secret
 │  │  │  ├─ modules/          audit, auth, health, operators, organization, realtime, sessions (more per phase)
 │  │  │  ├─ auth/             permission guard and route check
 │  │  │  ├─ outbox/, retention/, worker/

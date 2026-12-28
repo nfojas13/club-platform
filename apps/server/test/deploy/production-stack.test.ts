@@ -62,17 +62,18 @@ function expanded(name: string): string {
   return text;
 }
 
-const LONG_RUNNING = ['proxy', 'server-api', 'server-worker', 'postgres', 'redis'];
+const LONG_RUNNING = ['proxy', 'server-api', 'server-worker', 'postgres', 'redis', 'lan-helper'];
 const ONE_OFF = ['db-admin', 'setup'];
 
 describe('production compose file', () => {
-  it('has the five services and the two one-off commands', () => {
+  it('has the six services and the two one-off commands', () => {
     expect([...services.keys()].sort()).toEqual([...LONG_RUNNING, ...ONE_OFF].sort());
   });
 
-  it('publishes the proxy and nothing else', () => {
+  it('publishes the proxy and nothing else, with the LAN helper alone on the host network', () => {
     for (const [name, text] of services) {
-      if (name !== 'proxy') expect(text, name).not.toMatch(/^\s+ports:|network_mode: host/m);
+      if (name !== 'proxy') expect(text, name).not.toMatch(/^\s+ports:/m);
+      if (name !== 'lan-helper') expect(expanded(name), name).not.toContain('network_mode: host');
     }
     expect(services.get('proxy')).toContain(':${CLUB_HTTPS_PORT:-443}:443');
   });
@@ -88,7 +89,7 @@ describe('production compose file', () => {
   });
 
   it('never fetches our own images from a registry', () => {
-    for (const name of ['proxy', 'server-api', 'server-worker', ...ONE_OFF]) {
+    for (const name of ['proxy', 'server-api', 'server-worker', 'lan-helper', ...ONE_OFF]) {
       expect(expanded(name), name).toMatch(/image: localhost\/club-platform\//);
       expect(expanded(name), name).toContain('pull_policy: never');
     }
@@ -103,6 +104,50 @@ describe('production compose file', () => {
     expect(compose.match(/cap_add:\s+- \S+/g)).toEqual([
       expect.stringContaining('NET_BIND_SERVICE'),
     ]);
+  });
+
+  it('gives the LAN helper no secret, no volume, no capability and nothing to write to', () => {
+    const helper = services.get('lan-helper') ?? '';
+    expect(helper).toContain('network_mode: host');
+    expect(helper).toContain('read_only: true');
+    expect(helper).toContain('apps/server/dist/main-lan-helper.js');
+    expect(helper).toContain('LAN_HELPER_HTTPS_PORT: ${CLUB_HTTPS_PORT:-443}');
+    expect(helper).not.toMatch(/env_file|volumes:|tmpfs|cap_add|privileged|PASSWORD|KEY|<<:/);
+  });
+
+  it('gives the LAN helper these settings and no other, also through an alias', () => {
+    const helper = expanded('lan-helper');
+    const own = services.get('lan-helper') ?? '';
+    const keys = (text: string, indent: number): string[] =>
+      [...text.matchAll(new RegExp(`^ {${indent}}([^\\s:-][^\\s:]*):`, 'gm'))].map(
+        ([, key]) => key!,
+      );
+    expect(keys(own, 4)).toEqual([
+      'image',
+      'pull_policy',
+      'command',
+      'restart',
+      'init',
+      'network_mode',
+      'user',
+      'read_only',
+      'cap_drop',
+      'security_opt',
+      'mem_limit',
+      'cpus',
+      'pids_limit',
+      'environment',
+      'logging',
+    ]);
+    expect(keys(blocks(own, 4).get('environment') ?? '', 6)).toEqual([
+      'NODE_ENV',
+      'LAN_HELPER_HTTPS_PORT',
+    ]);
+    expect(own).toMatch(/^ {4}environment:$/m);
+    expect(helper).not.toMatch(/env_file|DATABASE_URL|REDIS|PASSWORD|KEY|SECRET|TOKEN|<<:/);
+    expect(helper).toContain('mem_limit: 128m\n');
+    expect(helper).toContain('cpus: 0.5\n');
+    expect(helper).toContain('pids_limit: 64\n');
   });
 
   it('gives the superuser and migration credentials to postgres and db-admin only', () => {

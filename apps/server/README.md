@@ -1,13 +1,23 @@
 # Server
 
-NestJS API and worker, one codebase and two entry points that share the modules.
+NestJS server, one codebase and three entry points. The API and the worker share the modules; the LAN
+helper (ADR 0025) loads none of them.
 
-| Entry point          | Command (after `pnpm --filter @club/server build`) | Does                     |
-| -------------------- | -------------------------------------------------- | ------------------------ |
-| `src/main-api.ts`    | `pnpm --filter @club/server start:api`             | HTTP API under `/api/v1` |
-| `src/main-worker.ts` | `pnpm --filter @club/server start:worker`          | Background jobs, no HTTP |
+| Entry point              | Command (after `pnpm --filter @club/server build`) | Does                        |
+| ------------------------ | -------------------------------------------------- | --------------------------- |
+| `src/main-api.ts`        | `pnpm --filter @club/server start:api`             | HTTP API under `/api/v1`    |
+| `src/main-worker.ts`     | `pnpm --filter @club/server start:worker`          | Background jobs, no HTTP    |
+| `src/main-lan-helper.ts` | `pnpm --filter @club/server start:lan-helper`      | Server discovery, UDP 47810 |
 
-Both read the environment (and `.env` in the repository root if it exists) and stop on SIGTERM or SIGINT.
+All three read the environment (their `start:` scripts also load `.env` in the repository root if it exists)
+and stop on SIGTERM or SIGINT.
+
+## LAN helper (P2-37)
+
+Answers the discovery question of the contract (one JSON object in one UDP datagram to port 47810, 200 bytes
+at most) to its sender, and ignores everything else. It reads `LAN_HELPER_HTTPS_PORT` (required: the HTTPS
+port to name) and `LOG_LEVEL`, opens no database and needs no key. Production runs it on the host network
+([infra/production](../../infra/production/README.md#finding-the-server-lan-helper)).
 
 ## Configuration
 

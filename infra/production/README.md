@@ -1,7 +1,7 @@
 # Production stack
 
 One server per club: `proxy` (Caddy with the manager web app), `server-api`, `server-worker`,
-`postgres` and `redis`. Development uses the other stack (`infra/compose`); the two share nothing.
+`postgres`, `redis` and `lan-helper`. Development uses the other stack (`infra/compose`); the two share nothing.
 
 **This guide is for a Linux server.** A Windows host is not supported for real use: Docker Desktop
 needs a signed-in user and hides the client addresses, so the sign-in limits per address would be
@@ -54,9 +54,35 @@ The compose file sets `NODE_ENV=production` for the server and its commands, and
 API and the `setup` commands. That is how this server is marked as production; there is nothing else to switch. Do not set
 `NODE_ENV` in the env files.
 
-Allow only the HTTPS port in the network's firewall. Ports that Docker publishes are not held back by
-`ufw` on the server itself. The name in `CLUB_HOSTNAME` must resolve to this machine on the club's
+Allow only the HTTPS port and **UDP port 47810** (finding the server, below), both from the club's own
+network only. **Never forward either port from the router or open it to the internet.** Ports that Docker
+publishes are not held back by `ufw` on the server itself; the UDP port of `lan-helper` is, so allow it
+there for the PCs' subnet (or their LAN interface) only, never from anywhere:
+
+```bash
+sudo ufw allow from <PC subnet, for example 192.168.1.0/24> to any port 47810 proto udp
+```
+
+The name in `CLUB_HOSTNAME` must resolve to this machine on the club's
 network (router DNS, for example).
+
+## Finding the server (LAN helper)
+
+A club PC looks for the server by broadcasting a question to **UDP port 47810**. `lan-helper` answers the
+sender with the HTTPS port (`CLUB_HTTPS_PORT`, or 443) and nothing else. It holds no secret: the PC still
+checks the certificate and the setup key before it sends anything.
+
+- It uses the host network, so it listens on every IPv4 address of the machine, whatever
+  `CLUB_BIND_ADDRESS` says. Where that is set, it must be the address on the PCs' network.
+- Broadcasts do not cross routers or VLANs. PCs on another segment find the server by its name (DNS) or by
+  a fixed address in the image.
+- Nothing else may use the port. If the container keeps restarting, `sh infra/production/club.sh logs
+lan-helper` says why; `sudo ss -lunp | grep 47810` shows who holds the port.
+- It works on Linux only: Docker Desktop does not pass broadcasts to a container.
+- In development it is an ordinary process. Set `LAN_HELPER_HTTPS_PORT` in the `.env` of the repository
+  root, which `start:lan-helper` loads, then run `pnpm --filter @club/server build` and
+  `pnpm --filter @club/server start:lan-helper`. The value 8443 names the development proxy. That proxy
+  listens on `127.0.0.1` only, so another machine gets the answer but cannot connect through it.
 
 ## Certificates
 
@@ -138,6 +164,9 @@ version>`, then `sh infra/production/club.sh up -d --wait`.
   or tested yet, so do not delete anything.
 
 Scheduled backups are not built yet (`infra/backup`); the command above also serves as a manual one.
+
+**An existing install** that gets the `lan-helper` service with an update listens on a new port, UDP 47810. Add the firewall rule for it from [Set up](#set-up): the PCs' subnet only, and never forwarded or
+open to the internet.
 
 ## Data
 
