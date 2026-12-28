@@ -396,7 +396,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [ ] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
 - [ ] The web app tells an operator when a new version is ready and offers to reload
 - [ ] Checked in real Chrome and Edge: saving a new or reset temporary password does not overwrite the administrator's own saved login
-- [ ] A native speaker has checked the Filipino text, above all the permission descriptions for money, personal data and remote access
+- [ ] A native speaker has checked the Filipino text, above all the permission descriptions for money, personal data and remote access (deferred to before real use, human, 2026-12-27: not needed for the phase demo; see [PRE-LAUNCH](../PRE-LAUNCH.md) and the sheet [filipino-review](../filipino-review.md))
 - [ ] Production sets `TRUST_PROXY` and the API port is reachable only through the proxy; otherwise the per-address socket limits apply to everyone together (ADR 0019)
 
 #### P1-36 Scheduled purge jobs

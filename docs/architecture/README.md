@@ -1,7 +1,13 @@
 # Architecture for review
 
-Status: **approved by the human on 2026-12-20 (P0-02)**. Nothing has been built. Phase 1 starts only after
-the human's "go".
+Status: **approved by the human on 2026-12-20 (P0-02)**. Phase 1 (foundation) is built; its documents were
+checked against the code on 2026-12-28 (P1-35). The designs for later phases are not built. These documents
+describe the whole product: what runs today is in the [root README](../../README.md), and what is missing in
+[KNOWN-PROBLEMS](../KNOWN-PROBLEMS.md).
+
+Decisions taken while building Phase 1 are ADRs [0016](../adr/0016-contract-generators.md) to
+[0022](../adr/0022-production-stack.md): contract generators, identity and permissions (0017, 0020), the
+foundation schema (0018), the WebSocket gateway (0019), web idle sign-out (0021) and the production stack (0022).
 
 **If you have ten minutes:** read the summary below, then sections 1 to 3 of
 [08-questions-and-risks.md](08-questions-and-risks.md).

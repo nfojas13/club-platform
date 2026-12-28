@@ -66,6 +66,9 @@ per-username delay is possible later.
   route and the other way round.
 - No grace window after rotation (**HUMAN:** a 10 second grace for a lost response would help flaky mobile
   networks but lets a stolen token be used once more). P1-23 serializes refresh across tabs.
+  **As built (P1-15):** there is a short grace for a lost response, web 5 s and mobile 10 s by default
+  (`AUTH_REFRESH_GRACE_*`, 0 switches it off, at most 30 s), once per token and audited. The risk is described in
+  the [server README](../../apps/server/README.md).
 - Web cookie: `__Secure-club_refresh; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, no `Domain`, and
   `Secure` is never switched off by a configuration flag (browsers treat localhost as secure). The header
   `X-Requested-With: club-web` and a strict CORS Origin check (a wrong Origin answers 403 `csrf_check_failed`
