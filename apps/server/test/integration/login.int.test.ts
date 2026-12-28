@@ -252,6 +252,28 @@ afterAll(async () => {
 });
 
 describe('successful login', () => {
+  it('a UTF-8 client signs in with a non-ASCII password; the same body in Latin-1 is a 400 and no strike', async () => {
+    const password = 'contraseña 12345 ₱';
+    const username = nextName('utf');
+    await seedOperator(username, { password });
+    const send = (body: Buffer) =>
+      fetch(`${api.base}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      });
+    const text = JSON.stringify({ username, password });
+    expect((await send(Buffer.from(text, 'utf8'))).status).toBe(200);
+
+    const attempts = () => rows('SELECT count(*)::int AS n FROM login_attempts');
+    const before = await attempts();
+    const latin1 = await send(Buffer.from(text.replace('₱', '?'), 'latin1'));
+    expect(latin1.status).toBe(400);
+    expect(await latin1.json()).toMatchObject({ code: 'bad_request' });
+    expect(await attempts()).toEqual(before);
+    expect(api.capture.text).not.toContain('contrase');
+  });
+
   it('answers with the contract shape, sets the refresh cookie and no refresh token in the body', async () => {
     const res = await login(api, 'maria.santos', PASSWORD, { deviceLabel: 'Chrome on front desk' });
     expect(res.status).toBe(200);

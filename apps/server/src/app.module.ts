@@ -1,5 +1,5 @@
 import { Global, Module, type DynamicModule, type Type } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import type { Logger } from 'pino';
 import type { AppConfig } from './common/config/config.js';
 import {
@@ -9,6 +9,7 @@ import {
 } from './auth/permissions/index.js';
 import { ProblemFilter } from './common/errors/problem.filter.js';
 import { APP_CONFIG, LOGGER } from './common/tokens.js';
+import { Utf8BodyInterceptor } from './common/validation/utf8-body.interceptor.js';
 import {
   HealthController,
   HealthModule,
@@ -60,7 +61,10 @@ export class ApiModule {
         HealthModule,
         ...extraModules,
       ],
-      providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
+      providers: [
+        { provide: APP_FILTER, useClass: ProblemFilter },
+        { provide: APP_INTERCEPTOR, useClass: Utf8BodyInterceptor },
+      ],
     };
   }
 }

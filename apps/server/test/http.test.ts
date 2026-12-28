@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -179,6 +180,66 @@ describe('errors use the contract problem format', () => {
       'bad_request',
     );
     expect(JSON.stringify(body)).not.toMatch(/Unexpected|position|token/i);
+  });
+
+  it('UTF-8 text outside ASCII arrives unchanged', async () => {
+    const res = await post('/test-only/things', { name: 'ñ ₱ 😀', quantity: 1 });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ name: 'ñ ₱ 😀' });
+  });
+
+  it('a body that is not valid UTF-8: 400 bad_request, and the body is not logged', async () => {
+    api.capture.raw.length = 0;
+    // What Windows PowerShell 5.1 sends for a string body: "ñ" as the single Latin-1 byte F1.
+    const res = await fetch(url('/test-only/things'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: Buffer.from('{"name":"secret-ñ-1","quantity":1}', 'latin1'),
+    });
+    const body = await expectProblem(res, 400, 'bad_request');
+    expect(body.detail).toBe('The request body is not valid UTF-8.');
+    expect(res.headers.get('x-request-id')).toBeTruthy();
+    expect(api.capture.text).not.toContain('secret-');
+  });
+
+  const latin1 = Buffer.from('{"name":"ñ","quantity":1}', 'latin1');
+  const utf8 = Buffer.from('{"name":"ñ","quantity":1}', 'utf8');
+  const send = (body: Buffer, headers: Record<string, string> = {}) =>
+    fetch(url('/test-only/things'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body,
+    });
+
+  it.each(['charset=UTF-8', 'charset="utf-8"'])(
+    'Latin-1 bytes sent with %s: 400',
+    async (charset) => {
+      const res = await send(latin1, { 'content-type': `application/json; ${charset}` });
+      const body = await expectProblem(res, 400, 'bad_request');
+      expect(body.detail).toBe('The request body is not valid UTF-8.');
+    },
+  );
+
+  it('a utf-16le body that says so is accepted', async () => {
+    const res = await send(Buffer.from('{"name":"ñ","quantity":1}', 'utf16le'), {
+      'content-type': 'application/json; charset=utf-16le',
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ name: 'ñ' });
+  });
+
+  it('a compressed body is checked after it is unpacked', async () => {
+    const gzip = { 'content-encoding': 'gzip' };
+    const refused = await send(gzipSync(latin1), gzip);
+    const body = await expectProblem(refused, 400, 'bad_request');
+    expect(body.detail).toBe('The request body is not valid UTF-8.');
+    const accepted = await send(gzipSync(utf8), gzip);
+    expect(accepted.status).toBe(201);
+    expect(await accepted.json()).toMatchObject({ name: 'ñ' });
+  });
+
+  it('an empty body gets the validation answer, not the UTF-8 one', async () => {
+    await expectProblem(await send(Buffer.alloc(0)), 400, 'validation_failed');
   });
 
   it('too large a body: 413', async () => {

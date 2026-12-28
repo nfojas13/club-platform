@@ -9,7 +9,7 @@ const KEY_WORDS =
  * `X-Api-Key`, `Set-Cookie`, `newPassword`, `x-auth`).
  */
 const SENSITIVE_KEY = new RegExp(
-  `${KEY_WORDS}|\\botp\\b|\\bpin\\b|card|iban|account[-_]?number`,
+  `${KEY_WORDS}|raw[-_]?body|\\botp\\b|\\bpin\\b|card|iban|account[-_]?number`,
   'i',
 );
 
@@ -39,6 +39,8 @@ export function isSensitiveKey(key: string): boolean {
 export function redact(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
   if (typeof value === 'string') return redactString(value);
   if (value === null || typeof value !== 'object') return value;
+  // Bytes can hold anything (a request body holds its password): never written, not even as numbers.
+  if (ArrayBuffer.isView(value)) return '[binary]';
   if (depth >= MAX_DEPTH) return '[truncated]';
   if (seen.has(value)) return '[circular]';
   seen.add(value);

@@ -22,13 +22,21 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 | Refresh has no cap on requests in progress per client address. A proxy rate limit, when built, must cover `/auth/mobile/refresh` as well as `/auth/refresh` and both sign-in routes | One client can keep the server busy with refresh attempts | P1-15, [server README](../apps/server/README.md) |
 | Windows as a server is not supported: Docker Desktop hides client addresses and needs a signed-in user | All clients share the per-address limits. Use Linux (Q7) | [install guide](../infra/production/README.md) |
 | Retention of personal data has not had a legal review (login attempts with IP addresses 90 days; the audit log is kept for ever; recommended: 2 years online, then archive) | Data Privacy Act exposure; a business decision (Q21) | ADR 0017, [ADR 0018](adr/0018-foundation-schema-decisions.md) |
+| **Medium. Another website can drive sign-in (login CSRF).** The default form-encoded parser is on, so a form on another site can post to `/auth/login` and `/auth/mobile/login`. Read from the code, not tried in a browser. Suggested fix: `bodyParser: false` plus `useBodyParser('json')`, and an Origin check on web sign-in (contract change) | From a club PC, a page can sign the browser in to an account of its choosing, or lock a name out by failing on purpose. **Fix before real club use** | Security audit of P2-03 |
+| Low. A form posted from another site to `/auth/logout` gets a 401 that carries the cookie-clearing header (`clear-cookie-on-401.filter.ts`). Read from the code, not tried in a browser | Another website may be able to sign an operator out of the browser | Security audit of P2-03 |
 | Club PCs that run the Manager web app keep "reopen last session" or background running on | Closing the browser does not sign out; only the idle limit does | [ADR 0021](adr/0021-web-idle-sign-out.md) |
 
-### Seen at the Phase 1 demo, cause not found
+### Seen at the Phase 1 demo
 
 - The API check in demo step 3: sign-in from Windows PowerShell was refused (`invalid_credentials`) although the
-  same password worked in the browser. It was not reported whether sending the body as UTF-8 bytes fixes it.
-- That script also carries on after a failed sign-in and prints four misleading 401 answers.
+  same password worked in the browser. P2-03 **found one possible cause**: Windows PowerShell 5.1 sends a text
+  body as Latin-1. The script now sends UTF-8 bytes and stops after a failed sign-in, and the server answers a
+  body that is not UTF-8 with 400.
+  - **What was tried:** only the bytes PowerShell 5.1 sends, captured by a throwaway local listener, with made-up
+    passwords and the body as a string. ASCII (with `" \ < > & '`) arrived intact; `ñ` arrived as the byte `F1`,
+    which is not UTF-8; `₱` arrived as `?`. The new script block was run against a stand-in server.
+  - **Not tried:** a sign-in against a real server, or with a password set in the browser. P2-03 criterion 1
+    stays open. An ASCII password arrives intact, so this cause does not explain a refusal of one.
 
 ### Not yet tried
 

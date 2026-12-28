@@ -92,18 +92,29 @@ Now ask the API directly, past the screens (terminal 3). A window asks for the n
 
 ```powershell
 $base = 'http://localhost:5173/api/v1'
-$c = Get-Credential -UserName frontdesk -Message 'The password frontdesk chose'
-$body = @{ username = $c.UserName; password = $c.GetNetworkCredential().Password; deviceLabel = 'PowerShell check' } | ConvertTo-Json
-$token = (Invoke-RestMethod -Method Post -Uri "$base/auth/login" -ContentType 'application/json' -Body $body).accessToken
 function Get-Code($path) {
   try { (Invoke-WebRequest -UseBasicParsing "$base$path" -Headers @{ Authorization = "Bearer $token" }).StatusCode }
   catch { $_.Exception.Response.StatusCode.value__ }
 }
-Get-Code '/branches'          # 200
-Get-Code '/operators'         # 403
-Get-Code '/permission-sets'   # 403
-Get-Code '/organization'      # 403
+try {
+  $token = $null
+  $c = Get-Credential -UserName frontdesk -Message 'The password frontdesk chose'
+  $json = @{ username = $c.UserName; password = $c.GetNetworkCredential().Password; deviceLabel = 'PowerShell check' } | ConvertTo-Json
+  # Windows PowerShell 5.1 does not send a text body as UTF-8, so send the bytes.
+  $token = (Invoke-RestMethod -Method Post -Uri "$base/auth/login" -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($json))).accessToken
+  Get-Code '/branches'          # 200
+  Get-Code '/operators'         # 403
+  Get-Code '/permission-sets'   # 403
+  Get-Code '/organization'      # 403
+} catch {
+  "Sign-in failed, nothing else was run: $($_.ErrorDetails.Message) $($_.Exception.Message)"
+}
 ```
+
+**You should see:** `200`, `403`, `403`, `403`. If you see "Sign-in failed", read the `code` printed after it. For
+`invalid_credentials`, run the `try` block again and type the password that `frontdesk` chose (not the temporary
+one). For any other code, or none, do not keep retrying: repeated failures can lock the sign-in. Do not go on to
+step 4 until it works.
 
 ## 4. Revoke the session
 

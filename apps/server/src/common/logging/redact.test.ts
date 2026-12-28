@@ -37,6 +37,23 @@ describe('redact', () => {
     });
   });
 
+  it.each(['rawBody', 'raw_body', 'raw-body'])('masks the value of the key %s', (key) => {
+    expect(redact({ [key]: 'value-to-hide' })).toEqual({ [key]: REDACTED });
+  });
+
+  it.each([
+    ['rawBody', (bytes: Buffer) => ({ rawBody: bytes })],
+    ['req.rawBody', (bytes: Buffer) => ({ req: { rawBody: bytes } })],
+    ['a Buffer under an ordinary key', (bytes: Buffer) => ({ data: bytes })],
+    ['a typed array in a list', (bytes: Buffer) => ({ list: [new Uint8Array(bytes)] })],
+  ])('writes neither the text nor the byte values of %s', (_name, wrap) => {
+    const out = JSON.stringify(redact(wrap(Buffer.from('hunter2'))));
+    expect(out).not.toContain('hunter2');
+    // "hu" as numbers, in an array or as an object with numbered keys.
+    expect(out).not.toMatch(/104\D+117/);
+    expect(out).toMatch(/\[binary\]|\[redacted\]/);
+  });
+
   it('masks credentials in connection strings and bearer tokens inside text', () => {
     expect(redactString('connect postgres://app:hunter2@db:5432/club failed')).toBe(
       `connect postgres://${REDACTED}@db:5432/club failed`,
