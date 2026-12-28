@@ -1,0 +1,10 @@
+{
+  "type": "log",
+  "entries": [
+    {
+      "level": "warning",
+      "message": "The pipe name was taken.",
+      "secondsAgo": 4
+    }
+  ]
+}

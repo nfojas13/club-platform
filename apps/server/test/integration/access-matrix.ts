@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
 import { isOrganizationLevel } from '@club/domain';
 import { expect } from 'vitest';
+import { PLANNED_OPERATIONS } from '../../src/auth/permissions/planned-operations.js';
 import type { ApiHarness, ApiReply, SignedIn } from './api-harness.js';
 
 /**
@@ -24,6 +25,8 @@ export interface Operation {
   readonly method: string;
   readonly path: string;
   readonly isPublic: boolean;
+  /** For a PC only (`x-device`): no operator token may pass. */
+  readonly isDevice?: boolean;
   /** Set when the operation needs a permission. */
   readonly permission?: { readonly key: PermissionKey; readonly scope: string };
   readonly allowedWhilePasswordChange: boolean;
@@ -41,6 +44,8 @@ export function contractOperations(): Operation[] {
   return Object.entries(document.paths).flatMap(([path, item]) =>
     Object.entries(item)
       .filter(([method]) => ['get', 'post', 'put', 'patch', 'delete'].includes(method))
+      // No route yet; planned-operations.ts says why and who removes the line.
+      .filter(([, op]) => !PLANNED_OPERATIONS.has(op.operationId as string))
       .map(([method, op]) => {
         const parameters = ((op.parameters ?? []) as Record<string, string>[]).map((p) =>
           p.$ref === undefined ? p : document.components.parameters[p.$ref.split('/').pop() ?? ''],
@@ -51,6 +56,7 @@ export function contractOperations(): Operation[] {
           method: method.toUpperCase(),
           path,
           isPublic: op['x-public'] === true,
+          isDevice: op['x-device'] === true,
           ...(key === undefined
             ? {}
             : { permission: { key, scope: op['x-permission-scope'] as string } }),
@@ -137,10 +143,23 @@ function casesFor(op: Operation): AccessCase[] {
     name: `${op.operationId}: ${check}`,
     run,
   });
+  const signedOut = named('signed out is 401', async (world) => {
+    expect((await send(world, op)).status).toBe(401);
+  });
+  if (op.isDevice === true) {
+    // The reverse, a device token on operator routes, needs device sign-in (P2-35).
+    return [
+      signedOut,
+      named('an operator with every key is 401', async (world) => {
+        const as = await world.harness.signedInOperator({
+          assignments: [{ permissions: everyKey }],
+        });
+        expect((await send(world, op, { as })).status).toBe(401);
+      }),
+    ];
+  }
   const cases = [
-    named('signed out is 401', async (world) => {
-      expect((await send(world, op)).status).toBe(401);
-    }),
+    signedOut,
     named(
       op.allowedWhilePasswordChange
         ? 'stays open while a password change is due'

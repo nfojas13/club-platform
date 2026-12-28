@@ -94,3 +94,47 @@ export const NAME_FORBIDDEN_CLASS = String.raw`\u0000-\u001f\u007f-\u009f\u00ad\
 // The class lists combining marks and joiners on purpose: they are what it refuses.
 // eslint-disable-next-line no-misleading-character-class
 export const NAME_FORBIDDEN_CHARACTERS = new RegExp(`[${NAME_FORBIDDEN_CLASS}]`, 'u');
+
+/** The host socket, for PCs (README, "Host socket"). */
+export const HOST_SOCKET_PATH = '/ws/v1/host';
+
+export const HOST_SOCKET_LIMITS = {
+  /** From the upgrade to the first accepted authenticate. */
+  authTimeoutMs: 5_000,
+  maxMessageBytes: 32_768,
+  /** Per socket: a token bucket of this size, refilled at messagesPerSecond. */
+  messageBurst: 20,
+  messagesPerSecond: 2,
+  heartbeatIntervalSeconds: 10,
+  /** Silence after which a session is pending and the socket is closed (ADR 0024). */
+  idleTimeoutMs: 30_000,
+  /** Apart from the manager limits, so PCs can never shut managers out. */
+  maxSockets: 1_000,
+  maxUnauthenticatedSockets: 500,
+  /*
+   * Per client address, so that one machine cannot take every place. maxSocketsPerAddress leaves
+   * room for a whole club that reaches the server through one address.
+   */
+  maxSocketsPerAddress: 250,
+  maxUnauthenticatedSocketsPerAddress: 20,
+} as const;
+
+export const HOST_SOCKET_CLOSE = {
+  ...SOCKET_CLOSE,
+  /** Another connection with this MAC address still answers. */
+  duplicateDevice: 4409,
+  /** Blocked or removed: stay locked and ask for a token again later. */
+  deviceRefused: 4410,
+  clientTooOld: 4426,
+} as const;
+
+/** Server discovery and the device protocol (ADR 0023, 0027). C# repeats these in DeviceProtocol. */
+export const DEVICE_PROTOCOL = {
+  discoveryPort: 47_810,
+  maxDiscoveryBytes: 200,
+  proofContext: 'club-server-proof-v1',
+  deviceTokenMaxSeconds: 600,
+  commandTimeoutSeconds: 30,
+  /** A PC that lost contact longer ago than this does not resume its session (Q36). */
+  resumeLimitSeconds: 900,
+} as const;

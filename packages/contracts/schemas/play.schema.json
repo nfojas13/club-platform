@@ -1,0 +1,533 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://club.invalid/schemas/play.schema.json",
+  "$defs": {
+    "CustomerKind": {
+      "type": "string",
+      "description": "A closed list: PCs read it.",
+      "enum": ["member", "guest"]
+    },
+    "CustomerStatus": {
+      "type": "string",
+      "description": "A disabled member cannot sign in.",
+      "enum": ["active", "disabled"]
+    },
+    "MemberPassword": {
+      "type": "string",
+      "description": "A new password of a member: 8 to 128 characters after NFKC normalization, common passwords and the username or display name refused (Q35). A temporary password of a member does not expire (unlike an operator's); it must still be changed at the first sign-in. Only ever in a request.",
+      "writeOnly": true,
+      "minLength": 8,
+      "maxLength": 128
+    },
+    "Customer": {
+      "type": "object",
+      "description": "A member or guest. Members belong to the whole club, not to one branch.",
+      "required": [
+        "id",
+        "kind",
+        "displayName",
+        "status",
+        "mustChangePassword",
+        "homeBranchId",
+        "createdAt",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "kind": {
+          "$ref": "#/$defs/CustomerKind"
+        },
+        "username": {
+          "$ref": "identity.schema.json#/$defs/Username",
+          "description": "Absent for a guest."
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "status": {
+          "$ref": "#/$defs/CustomerStatus"
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "consentAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "homeBranchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "CustomerList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Customer"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "CreateCustomerRequest": {
+      "type": "object",
+      "description": "Creates a member. The temporary password must be changed at the first sign-in.",
+      "required": ["username", "displayName", "temporaryPassword", "consent", "homeBranchId"],
+      "properties": {
+        "username": {
+          "$ref": "identity.schema.json#/$defs/Username"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "temporaryPassword": {
+          "$ref": "#/$defs/MemberPassword"
+        },
+        "consent": {
+          "type": "boolean",
+          "const": true,
+          "description": "The member agreed to the club storing their data. The server records when."
+        },
+        "homeBranchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UpdateCustomerRequest": {
+      "type": "object",
+      "required": ["version", "displayName"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResetCustomerPasswordRequest": {
+      "type": "object",
+      "description": "Sets a temporary password.",
+      "required": ["version", "temporaryPassword"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "temporaryPassword": {
+          "$ref": "#/$defs/MemberPassword"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ChangeCustomerStatusRequest": {
+      "type": "object",
+      "required": ["version", "reason"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Goes to the audit log.",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false
+    },
+    "SessionStatus": {
+      "type": "string",
+      "description": "suspended is not used before a later phase. pending means the PC lost contact (ADR 0024).",
+      "enum": ["suspended", "active", "pending", "ended"]
+    },
+    "SessionEndReason": {
+      "type": "string",
+      "description": "Why a session ended.",
+      "enum": [
+        "signed_out",
+        "ended_by_operator",
+        "operator_restart",
+        "operator_shutdown",
+        "connection_lost",
+        "pc_rebooted",
+        "signed_in_elsewhere",
+        "member_disabled",
+        "pc_blocked",
+        "pc_removed",
+        "recovery_code_used"
+      ]
+    },
+    "SessionStarter": {
+      "type": "string",
+      "description": "pc: the customer at the seat. operator: staff from the manager app.",
+      "enum": ["pc", "operator"]
+    },
+    "SessionCustomer": {
+      "type": "object",
+      "required": ["id", "kind", "displayName"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "kind": {
+          "$ref": "#/$defs/CustomerKind"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        }
+      }
+    },
+    "Session": {
+      "type": "object",
+      "description": "Who sat where and when. Times are from the database clock. Nothing is charged in Phase 2.",
+      "required": [
+        "id",
+        "branchId",
+        "stationId",
+        "customer",
+        "status",
+        "startedAt",
+        "startedBy",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "customer": {
+          "$ref": "#/$defs/SessionCustomer"
+        },
+        "status": {
+          "$ref": "#/$defs/SessionStatus"
+        },
+        "startedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "startedBy": {
+          "$ref": "#/$defs/SessionStarter"
+        },
+        "pendingSince": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "endedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "endReason": {
+          "$ref": "#/$defs/SessionEndReason"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "StartSessionRequest": {
+      "type": "object",
+      "description": "Staff sign someone in to a seat. customerId is required for a member and refused for a guest, which gets a new guest record.",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/CustomerKind"
+        },
+        "customerId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EndSessionRequest": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StationCommandType": {
+      "type": "string",
+      "description": "What staff can do to a seat. lock and unlock change the seat state, so they survive a reconnect; message, restart and shutdown are sent once; wake goes through the LAN helper.",
+      "enum": ["lock", "unlock", "message", "restart", "shutdown", "wake"]
+    },
+    "MessageText": {
+      "type": "string",
+      "description": "Plain text shown on the PC. Line breaks are allowed, other control characters are not.",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+    },
+    "StationCommandRequest": {
+      "type": "object",
+      "description": "message is required for type message and refused for the others.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/StationCommandType"
+        },
+        "message": {
+          "$ref": "#/$defs/MessageText"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CommandStatus": {
+      "type": "string",
+      "description": "applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.",
+      "enum": ["applied", "sent"]
+    },
+    "StationCommandResult": {
+      "type": "object",
+      "required": ["commandId", "type", "status"],
+      "properties": {
+        "commandId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "type": {
+          "$ref": "#/$defs/StationCommandType"
+        },
+        "status": {
+          "$ref": "#/$defs/CommandStatus"
+        },
+        "expiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "SetServiceStateRequest": {
+      "type": "object",
+      "description": "Maintenance on or off.",
+      "required": ["version", "serviceState"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion",
+          "description": "Of the station."
+        },
+        "serviceState": {
+          "$ref": "#/$defs/SettableServiceState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MapStatus": {
+      "type": "string",
+      "description": "Calculated by the server, never stored. In order of precedence: out_of_order, maintenance, offline (no live connection and no open session), connection_lost (the session is pending), in_use, locked (staff locked it), idle.",
+      "enum": [
+        "offline",
+        "idle",
+        "in_use",
+        "locked",
+        "connection_lost",
+        "maintenance",
+        "out_of_order"
+      ]
+    },
+    "LiveSession": {
+      "type": "object",
+      "required": ["id", "customerKind", "displayName", "status", "startedAt", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "customerKind": {
+          "$ref": "#/$defs/CustomerKind"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "status": {
+          "$ref": "#/$defs/SessionStatus"
+        },
+        "startedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "LiveStation": {
+      "type": "object",
+      "description": "One seat on the map. lockMode lock_off or a trialReleaseMinutes means the lock of this seat is off or releases itself: the map must show it.",
+      "required": [
+        "stationId",
+        "number",
+        "name",
+        "status",
+        "lockMode",
+        "staffLocked",
+        "blocked",
+        "duplicate",
+        "version"
+      ],
+      "properties": {
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "number": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "hostGroupId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "status": {
+          "$ref": "#/$defs/MapStatus"
+        },
+        "staffLocked": {
+          "type": "boolean"
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Its PC is blocked."
+        },
+        "duplicate": {
+          "type": "boolean",
+          "description": "A second PC with the same MAC address was refused recently."
+        },
+        "session": {
+          "$ref": "#/$defs/LiveSession"
+        },
+        "clientVersion": {
+          "$ref": "places.schema.json#/$defs/ClientVersion"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion",
+          "description": "Of the station, for edits and maintenance."
+        },
+        "lockMode": {
+          "$ref": "places.schema.json#/$defs/StationLockMode"
+        },
+        "trialReleaseMinutes": {
+          "$ref": "places.schema.json#/$defs/TrialReleaseMinutes"
+        }
+      }
+    },
+    "LiveMap": {
+      "type": "object",
+      "description": "Every seat of the branch that is not retired, without paging.",
+      "required": ["serverTime", "stations"],
+      "properties": {
+        "serverTime": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "stations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LiveStation"
+          }
+        }
+      }
+    },
+    "ClientLoginRequest": {
+      "type": "object",
+      "required": ["username", "password"],
+      "properties": {
+        "username": {
+          "$ref": "identity.schema.json#/$defs/Username"
+        },
+        "password": {
+          "$ref": "identity.schema.json#/$defs/LoginPassword"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientChangePasswordRequest": {
+      "type": "object",
+      "description": "Replaces a temporary password and signs in.",
+      "required": ["username", "currentPassword", "newPassword"],
+      "properties": {
+        "username": {
+          "$ref": "identity.schema.json#/$defs/Username"
+        },
+        "currentPassword": {
+          "$ref": "identity.schema.json#/$defs/LoginPassword"
+        },
+        "newPassword": {
+          "$ref": "#/$defs/MemberPassword"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientSession": {
+      "type": "object",
+      "description": "What the PC shows. The time used is counted from startedAt and serverTime with a monotonic timer.",
+      "required": ["sessionId", "customerKind", "displayName", "startedAt", "serverTime"],
+      "properties": {
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "customerKind": {
+          "$ref": "#/$defs/CustomerKind"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "startedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "serverTime": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "ClientMe": {
+      "type": "object",
+      "description": "The session of this PC, if any.",
+      "required": ["serverTime"],
+      "properties": {
+        "serverTime": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "session": {
+          "$ref": "#/$defs/ClientSession"
+        }
+      }
+    },
+    "ClientLogoutRequest": {
+      "type": "object",
+      "description": "Ends that session only, so a late report cannot end the next one.",
+      "required": ["sessionId"],
+      "properties": {
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "signedOutOffline": {
+          "type": "boolean",
+          "description": "The user signed out while the server was unreachable."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettableServiceState": {
+      "type": "string",
+      "description": "The states staff can set in Phase 2.",
+      "enum": ["in_service", "maintenance"]
+    }
+  }
+}

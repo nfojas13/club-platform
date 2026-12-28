@@ -21,6 +21,7 @@ import {
   PERMISSION_KEYS,
   WEB_IDLE_SIGN_OUT,
 } from '../src/index.ts';
+import { PHASE_2 } from './phase-2-operations.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const { document } = loadContract(ROOT);
@@ -82,15 +83,18 @@ const PHASE_1: [string, string][] = [
   ['GET /status', 'public'],
 ];
 
-describe('coverage of 06 section 2, Phase 1', () => {
-  it('has exactly the Phase 1 operations', () => {
-    expect(operations.map((entry) => entry.key).sort()).toEqual(PHASE_1.map(([key]) => key).sort());
+describe('coverage of 06 section 2, Phases 1 and 2', () => {
+  const ALL = [...PHASE_1, ...PHASE_2];
+
+  it('has exactly the operations of these phases', () => {
+    expect(operations.map((entry) => entry.key).sort()).toEqual(ALL.map(([key]) => key).sort());
   });
 
-  it.each(PHASE_1)('%s declares %s', (key, access) => {
+  it.each(ALL)('%s declares %s', (key, access) => {
     const operation = find(key);
     if (access === 'public') expect(operation).toMatchObject({ 'x-public': true, security: [] });
     else if (access === 'any') expect(operation).toMatchObject({ 'x-any-operator': true });
+    else if (access === 'device') expect(operation).toMatchObject({ 'x-device': true });
     else expect(operation).toMatchObject({ 'x-required-permission': access });
   });
 
@@ -130,6 +134,17 @@ describe('coverage of 06 section 2, Phase 1', () => {
     'POST /auth/logout',
     // Repeating the activity signal is harmless.
     'POST /auth/activity',
+    // A PC: hello, sign-in and sign-out cannot act twice (one device per address, one session per
+    // seat), and the token response must not be stored (ADR 0027).
+    'POST /devices/hello',
+    'POST /devices/token',
+    'POST /client/login',
+    'POST /client/change-password',
+    'POST /client/guest',
+    'POST /client/logout',
+    'POST /client/staff-unlock',
+    // Its response holds the setup key, which must not be stored.
+    'POST /branches/{branchId}/setup-codes',
   ];
   it.each(operations.filter((entry) => entry.method === 'post'))(
     '$key uses an Idempotency-Key as 06 requires',
@@ -225,7 +240,19 @@ describe('secrets', () => {
     const requests = Object.entries(document.components.schemas).filter(([, schema]) =>
       JSON.stringify(schema).includes('"writeOnly":true'),
     );
-    expect(requests.map(([name]) => name).sort()).toEqual(['LoginPassword', 'Password']);
+    const passwords = requests.filter(([name]) => name.endsWith('Password'));
+    expect(passwords.map(([name]) => name).sort()).toEqual([
+      'LoginPassword',
+      'MemberPassword',
+      'Password',
+    ]);
+    // The other write-only values: the setup key and the staff unlock code.
+    expect(
+      requests
+        .map(([name]) => name)
+        .filter((name) => !name.endsWith('Password'))
+        .sort(),
+    ).toEqual(['SetupKey', 'StaffCode', 'StaffUnlockRequest']);
     const users = Object.entries(document.components.schemas)
       .filter(([, schema]) => JSON.stringify(schema).includes('schemas/Password"'))
       .map(([name]) => name)
@@ -239,7 +266,12 @@ describe('secrets', () => {
       .filter(([, schema]) => JSON.stringify(schema).includes('schemas/LoginPassword"'))
       .map(([name]) => name)
       .sort();
-    expect(login).toEqual(['LoginRequest', 'MobileLoginRequest']);
+    expect(login).toEqual([
+      'ClientChangePasswordRequest',
+      'ClientLoginRequest',
+      'LoginRequest',
+      'MobileLoginRequest',
+    ]);
   });
 
   const secrets = (properties: JsonObject) => {
@@ -636,9 +668,16 @@ describe('hardening from the P1-05 reviews', () => {
         (entry) => !/\.header\./.test(entry) && !/refreshToken/.test(entry),
       ).sort(),
     ).toEqual(
-      ['LoginResponse', 'RefreshResponse', 'MobileLoginResponse', 'MobileRefreshResponse']
-        .flatMap((name) => [`${name}.accessToken`, `${name}.accessTokenExpiresAt`])
-        .sort(),
+      [
+        ...[
+          'LoginResponse',
+          'RefreshResponse',
+          'MobileLoginResponse',
+          'MobileRefreshResponse',
+          'DeviceTokenResponse',
+        ].flatMap((name) => [`${name}.accessToken`, `${name}.accessTokenExpiresAt`]),
+        'CreatedSetupCode.setupCode',
+      ].sort(),
     );
   });
 
@@ -701,6 +740,12 @@ describe('hardening from the P1-05 reviews', () => {
       'GET /audit-log',
       'GET /auth/sessions',
       'GET /branches',
+      'GET /branches/{branchId}/devices',
+      'GET /branches/{branchId}/host-groups',
+      'GET /branches/{branchId}/layouts',
+      'GET /branches/{branchId}/setup-codes',
+      'GET /branches/{branchId}/stations',
+      'GET /customers',
       'GET /operators',
       'GET /operators/{operatorId}/sessions',
       'GET /permission-sets',

@@ -943,7 +943,7 @@
         },
         "actorType": {
           "type": "string",
-          "description": "operator, customer or system. An open string.",
+          "description": "operator, customer, device or system. An open string.",
           "pattern": "^[a-z][a-z_]*$"
         },
         "actorId": {
@@ -979,6 +979,10 @@
         },
         "occurredAt": {
           "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "deviceId": {
+          "$ref": "common.schema.json#/$defs/EntityId",
+          "description": "The PC the action came from."
         }
       }
     },

@@ -1,0 +1,790 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://club.invalid/schemas/places.schema.json",
+  "$defs": {
+    "MacAddress": {
+      "type": "string",
+      "description": "The one written form of a MAC address: six pairs of lower-case hex digits joined by colons. It is the address of the adapter that carries the connection to the server. The server refuses an all-zero, broadcast or multicast address (invalid_value). Unique in the whole installation, not per branch. ADR 0023.",
+      "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"
+    },
+    "BootId": {
+      "type": "string",
+      "description": "A UUID in lower case that the PC makes once at each boot and keeps only until the next one. A service restart without a reboot keeps it (ADR 0024).",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "ClientVersion": {
+      "type": "string",
+      "description": "The version of the installed client, for example 2.3.0. Compared number by number. ADR 0027.",
+      "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}(\\.\\d{1,5})?$"
+    },
+    "ComputerName": {
+      "type": "string",
+      "description": "The Windows computer name. Only a hint for the name and number of a new seat. Windows allows characters that this pattern does not: the client then leaves the field out, so that an odd name never stops a PC from being added.",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "SetupKey": {
+      "type": "string",
+      "description": "The secret of a setup code: 32 random bytes as unpadded base64url. Only ever in a request. The server stores only its SHA-256. It never goes to a log.",
+      "writeOnly": true,
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "SetupKeyId": {
+      "type": "string",
+      "description": "Says which setup key is meant without revealing it: the first 16 lower-case hex digits of SHA-256(SHA-256(key bytes)).",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "ProtocolNonce": {
+      "type": "string",
+      "description": "16 to 32 random bytes as unpadded base64url, new for every question.",
+      "pattern": "^[A-Za-z0-9_-]{22,43}$"
+    },
+    "SetupCodeText": {
+      "type": "string",
+      "description": "The setup code put into the PC image, in its one written form: CLUB1:<server name>[:<port>]:<setup key>. The server name is the lower-case DNS name in the server certificate; without a port it is 443. The key is a SetupKey. Secret: assume customers can read it from the image (ADR 0023).",
+      "pattern": "^CLUB1:[a-z0-9.-]{1,253}(:[0-9]{1,5})?:[A-Za-z0-9_-]{43}$"
+    },
+    "DiscoveryQuestion": {
+      "type": "object",
+      "description": "A client asks for the server: one UTF-8 JSON object in one UDP datagram, broadcast to DISCOVERY_PORT. The LAN helper ignores anything else, and anything over 200 bytes. ADR 0023, 0025.",
+      "required": ["club", "v", "nonce"],
+      "properties": {
+        "club": {
+          "type": "string",
+          "description": "Always discover.",
+          "const": "discover"
+        },
+        "v": {
+          "type": "integer",
+          "format": "int32",
+          "const": 1
+        },
+        "nonce": {
+          "$ref": "#/$defs/ProtocolNonce"
+        }
+      }
+    },
+    "DiscoveryAnswer": {
+      "type": "object",
+      "description": "The answer, sent only to the sender. A hint of an address and nothing more: the client uses the source IP of the datagram and this port, then checks the certificate and the server proof before it sends anything.",
+      "required": ["club", "v", "nonce", "port"],
+      "properties": {
+        "club": {
+          "type": "string",
+          "description": "Always server.",
+          "const": "server"
+        },
+        "v": {
+          "type": "integer",
+          "format": "int32",
+          "const": 1
+        },
+        "nonce": {
+          "$ref": "#/$defs/ProtocolNonce"
+        },
+        "port": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The HTTPS port of the server.",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "ServerProof": {
+      "type": "object",
+      "description": "The server shows that it knows the setup key. proof = base64url(HMAC-SHA-256(key = SHA-256(key bytes), message = UTF-8 of \"club-server-proof-v1\\n<nonce>\\n<keyId>\")).",
+      "required": ["proof"],
+      "properties": {
+        "proof": {
+          "type": "string",
+          "description": "43 characters of unpadded base64url.",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        }
+      }
+    },
+    "DeviceHelloRequest": {
+      "type": "object",
+      "description": "A PC says who it is; an unknown MAC address is added.",
+      "required": ["setupKey", "macAddress", "clientVersion"],
+      "properties": {
+        "setupKey": {
+          "$ref": "#/$defs/SetupKey"
+        },
+        "macAddress": {
+          "$ref": "#/$defs/MacAddress"
+        },
+        "clientVersion": {
+          "$ref": "#/$defs/ClientVersion"
+        },
+        "computerName": {
+          "$ref": "#/$defs/ComputerName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DeviceIdentity": {
+      "type": "object",
+      "description": "Who this PC is to the server.",
+      "required": ["deviceId", "branchId", "stationId", "stationNumber", "stationName"],
+      "properties": {
+        "deviceId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "stationNumber": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "stationName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        }
+      }
+    },
+    "DeviceTokenRequest": {
+      "type": "object",
+      "description": "Asks for a device token.",
+      "required": ["setupKey", "macAddress", "bootId", "clientVersion"],
+      "properties": {
+        "setupKey": {
+          "$ref": "#/$defs/SetupKey"
+        },
+        "macAddress": {
+          "$ref": "#/$defs/MacAddress"
+        },
+        "bootId": {
+          "$ref": "#/$defs/BootId"
+        },
+        "clientVersion": {
+          "$ref": "#/$defs/ClientVersion"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DeviceTokenResponse": {
+      "type": "object",
+      "description": "A token of the device audience, valid for at most 10 minutes and kept in memory only. It is bound to the device, its branch, the setup key it was asked with and the boot id: it stops working at once when the key is revoked, and the boot id in it is the one the server believes.",
+      "required": ["accessToken", "accessTokenExpiresAt", "expiresInSeconds", "device"],
+      "properties": {
+        "accessToken": {
+          "$ref": "identity.schema.json#/$defs/AccessToken"
+        },
+        "accessTokenExpiresAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "expiresInSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Use this, not accessTokenExpiresAt: the PC clock may be wrong.",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "device": {
+          "$ref": "#/$defs/DeviceIdentity"
+        }
+      }
+    },
+    "SetupCode": {
+      "type": "object",
+      "description": "A setup key of a branch, without the key itself.",
+      "required": ["id", "branchId", "keyId", "createdAt"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "keyId": {
+          "$ref": "#/$defs/SetupKeyId"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "revokedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "CreatedSetupCode": {
+      "type": "object",
+      "description": "The only time the code can be read. The server keeps a hash and cannot show it again.",
+      "required": ["id", "branchId", "keyId", "createdAt", "setupCode"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "keyId": {
+          "$ref": "#/$defs/SetupKeyId"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "setupCode": {
+          "$ref": "#/$defs/SetupCodeText"
+        }
+      }
+    },
+    "SetupCodeList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetupCode"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "HostGroup": {
+      "type": "object",
+      "description": "A zone of a branch, for example VIP.",
+      "required": ["id", "branchId", "name", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "HostGroupList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HostGroup"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "CreateHostGroupRequest": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UpdateHostGroupRequest": {
+      "type": "object",
+      "required": ["version", "name"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StationServiceState": {
+      "type": "string",
+      "description": "Whether a seat may be used. No Phase 2 operation sets out_of_order (SettableServiceState); it is here for the later task that does.",
+      "enum": ["in_service", "maintenance", "out_of_order"]
+    },
+    "StationLockMode": {
+      "type": "string",
+      "description": "The lock switch of a seat (ADR 0026). follow_image uses the lock default of the PC image. A closed list in v1: PCs read it.",
+      "enum": ["follow_image", "lock_on", "lock_off"]
+    },
+    "TrialReleaseMinutes": {
+      "type": "integer",
+      "format": "int32",
+      "description": "A test safety: while set, a locked PC frees itself after this many minutes and says so on screen.",
+      "minimum": 1,
+      "maximum": 60
+    },
+    "Station": {
+      "type": "object",
+      "description": "A seat. Seats are made by adding PCs; there is no create operation.",
+      "required": [
+        "id",
+        "branchId",
+        "number",
+        "name",
+        "serviceState",
+        "lockMode",
+        "retired",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "number": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Unique in the branch among seats that are not retired.",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "hostGroupId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "serviceState": {
+          "$ref": "#/$defs/StationServiceState"
+        },
+        "lockMode": {
+          "$ref": "#/$defs/StationLockMode"
+        },
+        "trialReleaseMinutes": {
+          "$ref": "#/$defs/TrialReleaseMinutes"
+        },
+        "retired": {
+          "type": "boolean",
+          "description": "A seat with history that is no longer shown."
+        },
+        "deviceId": {
+          "$ref": "common.schema.json#/$defs/EntityId",
+          "description": "The PC of this seat. Absent when it has none."
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "StationList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Station"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "UpdateStationRequest": {
+      "type": "object",
+      "description": "Send only the fields to change.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "number": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "hostGroupId": {
+          "description": "null takes the seat out of its group.",
+          "oneOf": [
+            {
+              "$ref": "common.schema.json#/$defs/EntityId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lockMode": {
+          "$ref": "#/$defs/StationLockMode"
+        },
+        "trialReleaseMinutes": {
+          "description": "null ends the trial release.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TrialReleaseMinutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "DeviceStatus": {
+      "type": "string",
+      "description": "active may connect. blocked keeps its seat and is refused. removed has no seat and is refused until allowed again.",
+      "enum": ["active", "blocked", "removed"]
+    },
+    "Device": {
+      "type": "object",
+      "description": "A PC the server knows, by its MAC address.",
+      "required": ["id", "branchId", "macAddress", "status", "duplicate", "addedAt", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "macAddress": {
+          "$ref": "#/$defs/MacAddress"
+        },
+        "status": {
+          "$ref": "#/$defs/DeviceStatus"
+        },
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "stationNumber": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "stationName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "computerName": {
+          "$ref": "#/$defs/ComputerName"
+        },
+        "ipAddress": {
+          "type": "string",
+          "description": "As the server last saw it.",
+          "maxLength": 45
+        },
+        "clientVersion": {
+          "$ref": "#/$defs/ClientVersion"
+        },
+        "duplicate": {
+          "type": "boolean",
+          "description": "A second connection with this MAC address was refused recently."
+        },
+        "addedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "lastSeenAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "DeviceList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "ChangeDeviceRequest": {
+      "type": "object",
+      "description": "Block, allow again or remove.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReplaceDeviceRequest": {
+      "type": "object",
+      "description": "This newly added PC takes over an existing seat, for example after a new network card.",
+      "required": ["version", "stationId"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion",
+          "description": "Of the device in the path."
+        },
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId",
+          "description": "The seat to take over."
+        }
+      },
+      "additionalProperties": false
+    },
+    "OfflineTimeoutSeconds": {
+      "type": "integer",
+      "format": "int32",
+      "description": "After this long without the server a PC locks itself (ADR 0024).",
+      "minimum": 60,
+      "maximum": 600
+    },
+    "PcSettings": {
+      "type": "object",
+      "description": "The PC settings of a branch.",
+      "required": [
+        "branchId",
+        "guestSignInEnabled",
+        "offlineTimeoutSeconds",
+        "staffCodeSet",
+        "version"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "guestSignInEnabled": {
+          "type": "boolean"
+        },
+        "offlineTimeoutSeconds": {
+          "$ref": "#/$defs/OfflineTimeoutSeconds"
+        },
+        "staffCodeSet": {
+          "type": "boolean",
+          "description": "Whether a staff unlock code exists. The code itself is never returned."
+        },
+        "defaultHostGroupId": {
+          "$ref": "common.schema.json#/$defs/EntityId",
+          "description": "The group of newly added seats."
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "UpdatePcSettingsRequest": {
+      "type": "object",
+      "description": "Send only the fields to change.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "guestSignInEnabled": {
+          "type": "boolean"
+        },
+        "offlineTimeoutSeconds": {
+          "$ref": "#/$defs/OfflineTimeoutSeconds"
+        },
+        "defaultHostGroupId": {
+          "description": "null adds new seats without a group.",
+          "oneOf": [
+            {
+              "$ref": "common.schema.json#/$defs/EntityId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "StaffCode": {
+      "type": "string",
+      "description": "The staff unlock code of a branch: 8 to 64 characters. Only ever in a request. Stored as a salted slow hash and never sent to a PC.",
+      "writeOnly": true,
+      "minLength": 8,
+      "maxLength": 64
+    },
+    "SetStaffCodeRequest": {
+      "type": "object",
+      "required": ["version", "staffCode"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "staffCode": {
+          "$ref": "#/$defs/StaffCode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StaffUnlockRequest": {
+      "type": "object",
+      "description": "A code typed at the lock screen.",
+      "required": ["staffCode"],
+      "properties": {
+        "staffCode": {
+          "type": "string",
+          "description": "Only the maximum length is checked, so that every wrong code counts.",
+          "writeOnly": true,
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "LayoutRotation": {
+      "type": "integer",
+      "format": "int32",
+      "description": "Degrees, clockwise.",
+      "minimum": 0,
+      "maximum": 359
+    },
+    "LayoutItem": {
+      "type": "object",
+      "description": "Where a seat is drawn, in grid cells.",
+      "required": ["stationId", "x", "y", "rotation"],
+      "properties": {
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "x": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "rotation": {
+          "$ref": "#/$defs/LayoutRotation"
+        }
+      }
+    },
+    "LayoutItemInput": {
+      "type": "object",
+      "required": ["stationId", "x", "y", "rotation"],
+      "properties": {
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "x": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "rotation": {
+          "$ref": "#/$defs/LayoutRotation"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Layout": {
+      "type": "object",
+      "description": "A floor plan of a branch.",
+      "required": ["id", "branchId", "name", "items", "version"],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "branchId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LayoutItem"
+          }
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        }
+      }
+    },
+    "LayoutList": {
+      "type": "object",
+      "description": "A page of results.",
+      "required": ["items", "page"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Layout"
+          }
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/PageInfo"
+        }
+      }
+    },
+    "CreateLayoutRequest": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/LayoutItemInput"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "UpdateLayoutRequest": {
+      "type": "object",
+      "description": "items, when sent, replaces every position. Seats of another branch and a seat listed twice are refused.",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "name": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/LayoutItemInput"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

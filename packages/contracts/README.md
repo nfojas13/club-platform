@@ -7,7 +7,9 @@ The single source of truth for the REST API and the WebSocket events. Only lead-
 | `openapi/openapi.json`                                             | Endpoints, parameters, shared responses                         |
 | `schemas/common.schema.json`                                       | Money, time, version, paging, problem errors                    |
 | `schemas/identity.schema.json`                                     | Operators, permissions, organization, branches, audit log       |
-| `schemas/events.schema.json`                                       | The WebSocket envelope and every event                          |
+| `schemas/places.schema.json`                                       | Discovery, PCs, setup codes, groups, stations, layouts          |
+| `schemas/play.schema.json`                                         | Members, sessions, seat actions, live map, `/client`            |
+| `schemas/events.schema.json`                                       | The WebSocket envelope, every event and the socket messages     |
 | `examples/`                                                        | Example messages that the TypeScript and the C# tests both read |
 | `generated/`, `src/generated/`, `csharp/Club.Contracts/Generated/` | Generated and committed. Never edit                             |
 
@@ -57,9 +59,11 @@ Every operation declares exactly one of these, and `pnpm generate` refuses a con
 | `x-public: true`                 | No token. Needs `security: []`. Add `x-internal-only: true` for health and metrics |
 | `x-any-operator: true`           | Any signed-in operator, for their own data                                         |
 | `x-required-permission: "<key>"` | A key of the `PermissionKey` enum, plus `x-permission-scope`                       |
+| `x-device: true`                 | A PC, with `security: [{ "DeviceBearer": [] }]`; no operator token (ADR 0027)      |
 
 `x-permission-scope` is `organization` (held in an all-branches assignment) or `branch-filtered` (held in at
-least one branch; rows of other branches answer 404). The server's start-up check (rule 10) reads these
+least one branch; rows of other branches answer 404, except records that belong to the whole club, today
+members: ADR 0027). The server's start-up check (rule 10) reads these
 fields. `PermissionKey` is an enum for requests; responses use the open string `PermissionName`. TypeScript
 also gets `PERMISSION_KEYS`.
 
@@ -116,6 +120,24 @@ In every case a client reconnects with backoff and jitter. It does not sign out.
 No socket message is activity for web idle sign-out (`docs/adr/0021-web-idle-sign-out.md`). The server
 closes the socket of an idle-expired session after `operator_session.revoked` with reason `idle_timeout`;
 that client does sign out.
+
+## Host socket (PCs)
+
+`/ws/v1/host`, text frames, one JSON object each. Design: ADR 0024 and 0027.
+
+| PC sends (closed schema)                                 | Server sends                                     |
+| -------------------------------------------------------- | ------------------------------------------------ |
+| `HostAuthenticateRequest`, first and again before expiry | `host.authenticated`, `host.config`, seat state  |
+| `HostHeartbeatRequest`, every 10 s                       | `connection.heartbeat`                           |
+| `HostCommandResultRequest`                               |                                                  |
+| `HostLogRequest`, `HostRecoveryUsedRequest`              |                                                  |
+|                                                          | `host.config`, `host.seat_state` on every change |
+|                                                          | `host.command`                                   |
+|                                                          | `connection.error`, then close                   |
+
+`HOST_SOCKET_PATH`, `HOST_SOCKET_LIMITS`, `HOST_SOCKET_CLOSE` and `DEVICE_PROTOCOL` are in `src/index.ts`;
+C# repeats what it needs in `DeviceProtocol`. Examples, with a test vector for the server proof, are in
+`examples/protocol/`.
 
 ## Adding an event
 
