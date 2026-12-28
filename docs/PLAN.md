@@ -20,6 +20,8 @@ Questions still open for later phases: [architecture/08-questions-and-risks.md](
 > **Approved by the human on 2026-12-20**, with the defaults for Q1 to Q5 and the install list in
 > `architecture/01-tech-stack.md` section 9. Order, parallel waves and the demo goal are in
 > `architecture/07-phase-1-tasks.md`, which holds the same task list.
+> Changed by the human the same day: PCs are identified by MAC address; P2-34 (TPM spike) is removed.
+> Also: the client finds the server itself and new PCs are added automatically, without approval.
 
 #### P1-01 Approve, verify and install the toolchain
 Owner: lead-architect with the human | Rules: none | High-risk: no | Depends on: P0-02, Q1, Q2 | Status: done (2026-12-20)
@@ -503,13 +505,14 @@ Follow-ups (2026-12-27):
 
 
 
-#### P2-01 Contract: places, PCs and PC settings
+#### P2-01 Contract: places, PCs, discovery and PC settings
 Owner: lead-architect | Rules: 10 | High-risk: yes | Size: L | Depends on: H1 | Status: not started
-- [ ] Schemas and permissions for host groups, stations, layouts, PC registration (hello, pending list, approve, reject, replace hardware), device challenge, token, `me`, revoke, branch setup keys and branch PC settings
-- [ ] An identity proof is either `tpm` (signature) or `hardware` (identifiers), so the result of P2-34 changes no shape
+- [ ] Schemas and permissions for host groups, stations, layouts, server proof, PC hello (adds the PC if new), device token, `me`, block, remove, allow again, replace, setup codes and branch PC settings
+- [ ] The discovery question and answer and the setup code (server name and key) have one written form
+- [ ] A PC sends one MAC address, in one written form, at hello and when asking for a token
 - [ ] Device is a separate audience: an operator token is refused on device routes and the other way round, by declaration
-- [ ] No response holds a private key, a password, the staff unlock code or a stored setup key
-- [ ] Every new problem code is listed; 06 matches (registration and approval replace `/devices/register` and enrollment codes)
+- [ ] No response holds a password, the staff unlock code or a stored setup key
+- [ ] Every new problem code is listed; 06 and 02 section 5 match (automatic adding replaces register and approve, a per-device key and enrollment codes)
 
 #### P2-02 Contract: members, sessions, PC protocol and live map
 Owner: lead-architect | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-01 | Status: not started
@@ -529,8 +532,8 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Size: S | Depends on: none
 
 #### P2-04 Migration: places and PCs
 Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-01 | Status: not started
-- [ ] `host_groups`, `stations`, `hosts`, `devices` (identity method, public key or hardware identifiers), pending registrations, branch setup keys, `layouts`, `layout_items` and branch PC settings, with branch foreign keys that stop a row pointing into another branch
-- [ ] At most one non-revoked device per station and per hardware identity; setup keys are stored only as hashes, at most two live per branch
+- [ ] `host_groups`, `stations`, `hosts`, `devices` (MAC address; active, blocked or removed), branch setup keys, `layouts`, `layout_items` and branch PC settings including the default group for new PCs, with branch foreign keys that stop a row pointing into another branch
+- [ ] One device per MAC address and at most one active device per station; setup keys are stored only as hashes, at most two live per branch
 - [ ] `audit_log.device_id` gets its foreign key to `devices`, and the audit log can record a device or a member as the source of an action
 - [ ] `db:check` passes; the application role has no more rights than it needs; 03 section 4 matches
 
@@ -543,19 +546,19 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] Member sign-in attempts cannot lock an operator of the same name, and the other way round
 - [ ] `db:check` passes; 03 matches, including what Phase 3 adds
 
-#### P2-06 PC registration and approval
-Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: P2-04, P2-34 | Status: not started
-- [ ] A hello without a live setup key of the branch is refused; hellos are rate limited, and 200 PCs booting at once are not refused
-- [ ] An unknown PC becomes one pending entry however often it boots; at most 100 pending per branch, and they expire
-- [ ] Approval needs `devices.manage`, shows the pairing number and assigns a station; it is audited and happens once per physical PC
-- [ ] An approved TPM PC cannot come back with hardware identifiers only; it goes to pending
-- [ ] For hardware identity, a changed board ID or MAC goes to pending; identifiers that are all zeros or shared by several PCs are flagged
-- [ ] "Replace hardware" gives the station a new device and revokes the old one
-- [ ] Setup keys can be created (shown once) and revoked
+#### P2-06 Adding PCs automatically, and setup codes
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: P2-04 | Status: not started
+- [ ] The server answers a proof question so that a client can check it knows the setup key before the client sends the key
+- [ ] A hello without a live setup key is refused; hellos are rate limited, and 200 PCs booting at once are not refused
+- [ ] A new MAC gets a station in the branch of the key, in the default group, in one transaction; repeated or simultaneous hellos add it once
+- [ ] Its name is the computer name, or `PC-nn`; its number is the one ending the computer name if free, otherwise the next free one; 200 new PCs get 200 different numbers
+- [ ] A blocked or removed MAC is refused and nothing is created
+- [ ] An all-zero, broadcast or multicast address is refused
+- [ ] Setup codes can be created (shown once) and revoked, need `devices.manage`, and adding a PC is audited
 
 #### P2-07 Host groups, stations and layouts API
 Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-04 | Status: not started
-- [ ] Create, change and list, with `version`; station number unique per branch
+- [ ] Host groups can be created, changed and listed; stations renamed, renumbered, regrouped and listed, with `version`; station number unique per branch
 - [ ] A station with history is retired, not deleted; a group in use cannot be deleted
 - [ ] Layouts save positions for stations of the same branch only; a station may be on several layouts
 - [ ] Permission-denied and other-branch cases are tested; changes are audited
@@ -564,7 +567,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P
 Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04 | Status: not started
 - [ ] Guest sign-in on or off, offline timeout (60 to 600 s, default 180), and the staff unlock code per branch
 - [ ] The code is write-only, at least 8 characters, stored only as a salted slow hash, never sent to a PC and never in logs or the audit
-- [ ] The server checks a code typed at an approved PC, rate limited per PC and audited
+- [ ] The server checks a code typed at a known PC, rate limited per PC and audited
 - [ ] Changing needs `devices.manage`; PCs get the new settings when connected, or at their next boot
 
 #### P2-09 Members API
@@ -578,7 +581,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 #### P2-10 PC connection, heartbeat and seat state
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-35 | Status: not started
 - [ ] `/ws/v1/host` accepts only a valid device token; a revoked PC loses its connection within 5 s
-- [ ] A heartbeat every 10 s updates `last_seen_at`, name, IP, MAC and client version; only the server clock is stored
+- [ ] A heartbeat every 10 s updates `last_seen_at`, name, IP and client version; only the server clock is stored
 - [ ] On connect and on every change the PC receives the whole seat state, the seat's lock switch and branch settings
 - [ ] PC connections have their own limits, so 200 PCs reconnecting at once cannot shut managers out; revocation is checked with one query per round, not one per PC
 - [ ] A second connection for one identity is refused while the first still answers, replaces it otherwise, and the seat is flagged "duplicate"
@@ -619,26 +622,26 @@ Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2
 - [ ] Topic `branch:{id}:map` needs `hosts.view` and sends changes within 1 s of the commit
 - [ ] A station going offline produces an event although the PC sends nothing
 
-#### P2-15 Wake-on-LAN sender
-Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13 | Status: not started
-- [ ] A separate small process on the host network sends the magic packet; it listens only on a local socket, not on the network
+#### P2-15 LAN helper: Wake-on-LAN
+Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13, P2-37 | Status: not started
+- [ ] The LAN helper sends magic packets only when the server asks over a local socket, never because of a network message
 - [ ] It sends only magic packets for a MAC address it is given by the server, to the local broadcast address
-- [ ] The wake command needs `hosts.control`, uses the MAC stored for that station and is audited; the answer says "sent", not "woken"
-- [ ] It runs natively in development; the production compose file runs it with no capabilities and a read-only file system
-- [ ] If the sender is missing, the command fails with a clear code
+- [ ] The wake command needs `hosts.control`, uses the MAC of that station and is audited; the answer says "sent", not "woken"
+- [ ] If the helper is missing, the command fails with a clear code
 
-#### P2-16 PC identity and server connection (Windows)
-Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02, P2-34 | Status: not started
-- [ ] `packages/windows-shared` sends hello with the setup key and proves identity by the method P2-34 chose, with the hardware method as fallback
-- [ ] Nothing is needed from a previous boot: it works on a freshly restored image
-- [ ] Tokens stay in memory only; no token or key reaches a log
-- [ ] The connection retries with random back-off, also while the PC waits for approval
-- [ ] HTTPS is required and certificates are checked; there is no switch to accept a bad certificate
+#### P2-16 Finding the server, PC identity and connection (Windows)
+Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02 | Status: not started
+- [ ] `packages/windows-shared` asks the network for the server, then tries the name in the setup code, then the fixed address if set, with nothing typed on the PC
+- [ ] Every answer is tried; a server is used only if its certificate is valid for the name in the setup code and it proves it knows the setup key. The key, and any password, are sent only after both
+- [ ] There is no switch to accept a bad certificate; fake and second servers are covered by tests
+- [ ] It sends hello and asks for tokens with the MAC address of the adapter carrying the connection; on a PC with several adapters only that one, chosen again at every connection, with tests
+- [ ] Nothing is needed from a previous boot; tokens stay in memory only; no token or key reaches a log
+- [ ] Searching and reconnecting use random back-off
 - [ ] Sends its warnings and errors to the server, from a small buffer in memory
 
 #### P2-17 Client state machine
 Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-02 | Status: not started
-- [ ] Pure logic in `ClientShell.Core`: waiting for server, waiting for approval, locked, signed in, staff-locked, offline grace, maintenance, staff mode, lock off
+- [ ] Pure logic in `ClientShell.Core`: searching for server, refused (blocked or removed), locked, signed in, staff-locked, offline grace, maintenance, staff mode, lock off
 - [ ] Start-up follows the image's lock default until the server answers, then the seat's switch (ADR 0026)
 - [ ] With no server contact for the offline timeout it locks, measured with a monotonic clock; changing the PC's clock changes nothing
 - [ ] A sign-out while offline locks at once and is reported after reconnecting
@@ -653,7 +656,7 @@ Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-0
 #### P2-19 Lock screen and sign-in screens
 Owner: windows-builder | Rules: 1, 10 | High-risk: yes | Size: L | Depends on: P2-16, P2-17, P2-18 | Status: not started
 - [ ] Full screen on every monitor, on top, without changing the shell, registry policy or keyboard
-- [ ] Waiting for approval shows the pairing number; "server not reachable" is shown as such
+- [ ] "Searching for the server" and "this PC is blocked or removed, ask staff" are shown as such, the latter with the MAC address
 - [ ] Member sign-in, forced password change, guest button (hidden when turned off), end session, staff message
 - [ ] After sign-in the window shows the name and time used from server times
 - [ ] The window never stores a password; all text is in English and Filipino
@@ -677,8 +680,9 @@ Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13
 
 #### P2-22 Put the client into the diskless image, update and remove it
 Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2-18, P2-20 | Status: not started
-- [ ] One administrator script, run in maintenance mode, installs into Program Files with read-only rights for the guest, registers the service with automatic recovery and writes server address, setup key, guest account and lock default
-- [ ] It creates nothing that identifies one PC (no key, id or name), so every PC booting the image is told apart by its hardware
+- [ ] One administrator script, run in maintenance mode, installs into Program Files with read-only rights for the guest, registers the service with automatic recovery and writes the setup code, guest account, lock default and, only if given, a fixed server address
+- [ ] It lets the answer to the discovery question through the Windows firewall, and nothing else
+- [ ] It creates nothing that identifies one PC (no key, id or name), so every PC booting the image is told apart by its MAC address
 - [ ] It generates the recovery code, shows it once and stores only its hash; the lock stays off unless asked for
 - [ ] Running it again updates the client and keeps the settings; one script removes everything it added
 - [ ] It warns clearly when the guest account is an administrator, and refuses Entra ID accounts
@@ -686,7 +690,7 @@ Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2
 
 #### P2-23 Web: hosts, groups and PC settings
 Owner: web-builder | Rules: 10 | High-risk: no | Size: M | Depends on: P2-07, P2-08 | Status: not started
-- [ ] Manage host groups and stations, including each seat's lock switch and trial release
+- [ ] Manage host groups and stations, including each seat's lock switch and trial release, and choose the group for new PCs
 - [ ] Set guest sign-in, offline timeout and staff unlock code
 - [ ] Actions the operator may not do are hidden; texts in English and Filipino
 
@@ -732,48 +736,49 @@ Owner: backend-builder, after a contract change by lead-architect | Rules: 10 | 
 
 #### P2-30 PC simulator
 Owner: test-engineer | Rules: 1 | High-risk: no | Size: M | Depends on: P2-10, P2-11 | Status: not started
-- [ ] `tools/simulator` registers N fake PCs, proves identity both ways, heartbeats, signs in and out, reboots and answers commands
-- [ ] 200 PCs booting at once, then 10 minutes, then an API restart: no refused manager and map updates under 1 s; numbers are recorded
+- [ ] `tools/simulator` adds N fake PCs with different MAC addresses, heartbeats, signs in and out, reboots and answers commands
+- [ ] 200 new PCs booting at once, then 10 minutes, then an API restart: no refused manager and map updates under 1 s; numbers are recorded
 - [ ] CI runs the Windows shared connection against the real server
 
 #### P2-31 API and connection acceptance tests
 Owner: test-engineer | Rules: 1, 10, 11 | High-risk: no | Size: L | Depends on: P2-12, P2-13, P2-14, P2-15 | Status: not started
 - [ ] Written from this plan and the contract, not from the builders' code
 - [ ] Every Phase 2 endpoint has allowed, denied and other-branch cases; every audience is refused on the others' routes
-- [ ] Impersonation is covered: wrong or revoked setup key, copied identifiers while the real PC is connected, TPM PC offering hardware identity
+- [ ] Refusals are covered: wrong or revoked setup key, blocked or removed MAC coming back, a second PC using a known MAC while the first is connected
 - [ ] Named tests exist for rules 1, 10 and 11, for example `rule-11 a server restart keeps an active session`
 - [ ] Races are covered: two sign-ins for one member, two for one PC, revoke during sign-in
 
 #### P2-32 Web end-to-end tests
 Owner: test-engineer | Rules: 10 | High-risk: no | Size: M | Depends on: P2-23, P2-24, P2-26, P2-27, P2-30, P2-36 | Status: not started
-- [ ] Approve a simulated PC, add a member, sign in from the simulator, see the map change, run each seat action
-- [ ] A cashier without `devices.manage` cannot approve or revoke
+- [ ] A new simulated PC appears by itself; rename it, add a member, sign in from the simulator, see the map change, run each seat action; remove it and see it stay away
+- [ ] A cashier without `devices.manage` cannot block or remove
 
 #### P2-33 Documentation, PC trial checklist and phase demo
 Owner: lead-architect | Rules: none | High-risk: no | Depends on: P2-15, P2-21, P2-22, P2-26, P2-31, P2-32 | Size: M | Status: not started
-- [ ] Trial checklist for the spare PC: each way out first with the trial release on; reboot twice; two PCs from one image; update the image; wake from off into network boot; pipe checks with a second account and a second computer
-- [ ] Demo script for the goal in 13; install guide covers the image, the setup key, the recovery code and the Wake-on-LAN sender
+- [ ] Trial checklist for the spare PC: each way out first with the trial release on; reboot twice; two PCs from one image; discovery, and the fallback with the helper stopped; a removed PC stays away; update the image; wake from off into network boot; pipe checks with a second account and a second computer
+- [ ] Demo script for the goal in 13; install guide covers the image, the setup code, the recovery code, other network segments and the LAN helper
 - [ ] Architecture documents, KNOWN-PROBLEMS, PRE-LAUNCH and the wiki match what was built
 - [ ] The human has run the checklist and approved the demo
 
-#### P2-34 Spike: can a diskless PC keep a TPM identity?
-Owner: windows-builder, run by the human on the spare PC | Rules: none | High-risk: yes | Size: M | Depends on: H1, H4 | Status: not started
-- [ ] A probe that changes nothing lasting (no TPM clear, no ownership change, nothing stored in the TPM) reports TPM presence and version, board UUID and serial, boot MAC and computer name
-- [ ] As LocalSystem, run before and after a reboot: whether a key created through the Windows TPM key provider survives (expected: no), whether a TPM primary key created from a fixed template is the same, and whether the endorsement public key can be read
-- [ ] If a second PC can boot the image, its values are shown to differ
-- [ ] ADR 0023 is updated with the results and the chosen method. Pass: the same TPM key after reboot, different per PC, private part not exportable. Otherwise the named fallback is used, and any stronger TPM route (credential activation) is a new, separately sized task
-- [ ] No third-party library is added without the human's approval
+#### P2-35 PC tokens, block, remove and replace
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-06 | Status: not started
+- [ ] A token is issued only for a live setup key and the MAC address of an active device; it lasts 10 minutes at most and is kept nowhere by the server
+- [ ] Every device request checks the device row, so a blocked or removed PC is refused on its next request
+- [ ] Block keeps the seat on the map, marked; remove takes it off the map; both end the session and survive reboots
+- [ ] Allow again unblocks a blocked PC; a removed one is added afresh at its next start, in the branch of its key
+- [ ] Replace moves a newly added PC's address onto an existing station, removes the old address and retires the extra station
+- [ ] All need `devices.manage` in the station's branch and are audited
 
-#### P2-35 PC authentication and revocation
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06 | Status: not started
-- [ ] A token is issued only for an approved device: a correct signature over a fresh, single-use challenge (TPM), or a live setup key with matching identifiers (hardware)
-- [ ] It lasts 10 minutes at most and is kept nowhere by the server
-- [ ] Every device request checks the device row, so a revoked PC is refused on its next request
-- [ ] Revoking ends the seat's session, needs `devices.manage` in the station's branch, and is audited
-
-#### P2-36 Web: new PCs and PC identity
-Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P2-35 | Status: not started
-- [ ] A "New PCs" list with pairing number, name, MAC and IP; approve to a station, reject, or replace a station's hardware
-- [ ] Create a setup key (shown once) and revoke one; revoke a PC with a confirmation
-- [ ] Shows weak identity, duplicate connection and client version per PC
+#### P2-36 Web: managing added PCs
+Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P2-07, P2-35 | Status: not started
+- [ ] A PC list with number, name, MAC, IP, client version, when it was added and the duplicate flag
+- [ ] Rename, renumber, change group, replace, block, allow again and remove, with a confirmation for the last three and replace
+- [ ] "Add PCs" creates a setup code (shown once) with the steps for the image, and revokes codes
 - [ ] Actions the operator may not do are hidden; texts in English and Filipino
+
+#### P2-37 LAN helper: server discovery
+Owner: backend-builder, with lead-architect for `infra` | Rules: none | High-risk: yes | Size: M | Depends on: P2-02 | Status: not started
+- [ ] A separate small process on the host network answers a discovery question with the server's HTTPS port, to the sender only
+- [ ] It holds no secret and reads nothing else from the network; malformed questions are ignored
+- [ ] It runs natively in development; the production compose file runs it with no capabilities and a read-only file system
+- [ ] The install guide names the port

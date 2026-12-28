@@ -4,7 +4,7 @@ A management platform for PC gaming clubs and internet cafes, first for the Phil
 
 ## Progress
 
-Last updated: 2026-12-28. Phase 1 is 97% done (222 of 230 checklist items) and its demo was approved on 2026-12-28. The whole build is roughly 10% done, counting the 10 phases as equal. They are not, and only Phases 1 and 2 are broken into tasks (Phase 2: 36 steps, 167 checklist items, none done), so treat that figure as a rough guide.
+Last updated: 2026-12-28. Phase 1 is 97% done (222 of 230 checklist items) and its demo was approved on 2026-12-28. The whole build is roughly 10% done, counting the 10 phases as equal. They are not, and only Phases 1 and 2 are broken into tasks (Phase 2: 36 steps, 170 checklist items, none done), so treat that figure as a rough guide.
 
 | Phase | Status |
 | --- | --- |

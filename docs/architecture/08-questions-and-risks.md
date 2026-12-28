@@ -53,9 +53,12 @@ install list still needs a yes before anything is installed (P1-01).
 | Q36 | After an outage, how long may a PC still resume the old session without a new sign-in? | 15 minutes | Phase 2 (P2-12) |
 | Q37 | May Caddy also download a rate-limit module when it is rebuilt for the certificate? | Yes | Phase 2 (P2-28); needed before real use in any case |
 | Q38 | Do customers use a standard (not administrator) Windows account on the PCs? Some games and launchers are often run as administrator in clubs | Standard account; the lock and our files depend on it | Phase 2 (P2-22); decisive for Phase 6 |
-| Q39 | Is TPM 2.0 switched on in the BIOS of all club PCs, and may staff switch it on? | Yes; PCs without it use the weak identity | Phase 2 (P2-34) |
+| Q39 | Is TPM 2.0 switched on in the BIOS of all club PCs? | **Closed 2026-12-28:** not needed; PCs are identified by MAC address (ADR 0023) | none |
 | Q40 | May signing out restart the PC, so that the previous user's files and launcher logins are wiped? | Not in Phase 2; offer it as a setting with Phase 6 | Before pilot |
-| Q41 | If the TPM spike fails, is weak identity (spoofable by a customer who knows how) acceptable for the pilot? | Yes until Phase 3 money is involved, then decide again | Phase 3 |
+| Q41 | If the TPM spike fails, is a spoofable identity acceptable for the pilot? | **Closed 2026-12-28:** the human chose the MAC address; there is no spike. See Q42 | none |
+| Q42 | Before money is involved, should the server check something besides the MAC address, for example that each seat's PC keeps its fixed network (IP) address? It raises the effort to pose as a PC but does not prevent it | Decide when planning Phase 3; nothing extra in Phase 2 | Phase 3 |
+| Q43 | Should there be a switch that stops new PCs being added automatically, once the club is set up? | Not in Phase 2 | Before pilot |
+| Q44 | Should a branch have a highest number of PCs, or staff be told when one is added? It limits filling the map with false PCs | Not in Phase 2 | Before pilot |
 
 ## 3. Conflicts and compliance points to know about
 

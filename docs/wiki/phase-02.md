@@ -5,18 +5,18 @@ Status: plan approved, 0% (0 of 36 steps complete). Last updated: 2026-12-28.
 ## Scope
 
 Host registration, heartbeat, live map, a minimal Client (lock screen, login, logout), host groups and layouts.
-The PCs are diskless (Windows 11 or later). Members and guests can sign in at a PC; guest sign-in can be turned off. Nothing is charged until Phase 3.
+The PCs are diskless (Windows 11 or later) and are identified by their MAC address. The client finds the server itself and new PCs are added automatically. Members and guests can sign in at a PC; guest sign-in can be turned off. Nothing is charged until Phase 3.
 
 ## Steps
 
 | Step | What it is | Progress |
 | --- | --- | --- |
-| P2-01 | Contract: places, PCs and PC settings | 0% |
+| P2-01 | Contract: places, PCs, discovery and PC settings | 0% |
 | P2-02 | Contract: members, sessions, PC protocol and live map | 0% |
 | P2-03 | Explain the sign-in refusal from PowerShell | 0% |
 | P2-04 | Migration: places and PCs | 0% |
 | P2-05 | Migration: members and sessions | 0% |
-| P2-06 | PC registration and approval | 0% |
+| P2-06 | Adding PCs automatically, and setup codes | 0% |
 | P2-07 | Host groups, stations and layouts API | 0% |
 | P2-08 | Branch PC settings and staff unlock code | 0% |
 | P2-09 | Members API | 0% |
@@ -25,8 +25,8 @@ The PCs are diskless (Windows 11 or later). Members and guests can sign in at a 
 | P2-12 | Lost connections, resume, reboot and server restart | 0% |
 | P2-13 | Staff seat actions and PC commands | 0% |
 | P2-14 | Live map API and events | 0% |
-| P2-15 | Wake-on-LAN sender | 0% |
-| P2-16 | PC identity and server connection (Windows) | 0% |
+| P2-15 | LAN helper: Wake-on-LAN | 0% |
+| P2-16 | Finding the server, PC identity and connection (Windows) | 0% |
 | P2-17 | Client state machine | 0% |
 | P2-18 | Service starts and watches the window; secured pipe | 0% |
 | P2-19 | Lock screen and sign-in screens | 0% |
@@ -44,9 +44,9 @@ The PCs are diskless (Windows 11 or later). Members and guests can sign in at a 
 | P2-31 | API and connection acceptance tests | 0% |
 | P2-32 | Web end-to-end tests | 0% |
 | P2-33 | Documentation, PC trial checklist and phase demo | 0% |
-| P2-34 | Spike: can a diskless PC keep a TPM identity? | 0% |
-| P2-35 | PC authentication and revocation | 0% |
-| P2-36 | Web: new PCs and PC identity | 0% |
+| P2-35 | PC tokens, block, remove and replace | 0% |
+| P2-36 | Web: managing added PCs | 0% |
+| P2-37 | LAN helper: server discovery | 0% |
 
 The demo goal, order of work and the human's own tasks (domain, spare PC, Linux box) are in
 [the Phase 2 task breakdown](../architecture/13-phase-2-tasks.md).

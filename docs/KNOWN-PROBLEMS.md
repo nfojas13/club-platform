@@ -46,6 +46,9 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### Before any money operation
 
+- **Revisit before billing:** any device on the club network that has the setup code from the PC image can
+  add itself as a PC, or pose as one by copying its MAC address (human decisions 2026-12-28, accepted;
+  [ADR 0023](adr/0023-device-identity-and-enrollment.md), Q42 to Q44).
 - A lost COMMIT answer can save a change while the caller gets an error: every money write needs a unique
   constraint besides its idempotency key. Check refresh-token rotation too (P1-37).
 - Idempotency keys are purged after 24 hours, so they are never the only guard on money (server README, R2).
