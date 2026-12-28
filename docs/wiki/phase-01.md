@@ -1,6 +1,6 @@
 # Phase 1: Foundation
 
-Status: in progress, 96% (36 of 38 steps complete). Last updated: 2026-12-28.
+Status: demo approved, 97% (36 of 38 steps complete). Last updated: 2026-12-28.
 
 ## Scope
 
@@ -44,7 +44,7 @@ Monorepo for every app and shared package, server skeleton, database and migrati
 | P1-32 | Integration test harness | 100% |
 | P1-33 | API acceptance tests | 100% |
 | P1-34 | Web end-to-end tests | 100% |
-| P1-35 | Documentation and phase demo | 70% |
+| P1-35 | Documentation and phase demo | 80% |
 | P1-36 | Scheduled purge jobs | 100% |
 | P1-37 | Login and session follow-ups | 100% |
 | P1-38 | Web idle sign-out | 100% |
@@ -60,6 +60,14 @@ pnpm stack:up && pnpm dev
 
 ## Demo and approval
 
-Not held yet.
+Approved by the human on 2026-12-28, after following [the demo script](../PHASE-1-DEMO.md). What was built: the
+server with sign-in, operators, permissions, branches and audit, the Manager web app, idle sign-out, owner
+recovery, a production setup, and first versions of the mobile, client shell and Companion apps.
+
+Still open, carried forward rather than done:
+
+- Check in real Chrome and Edge that saving a temporary password keeps your own saved login (P1-35)
+- A native speaker checks the Filipino text, before real use (P1-35)
+- The mobile app checks that need real devices (P1-29)
 
 [Wiki home](Home.md)

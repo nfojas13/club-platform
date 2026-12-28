@@ -24,6 +24,12 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 | Retention of personal data has not had a legal review (login attempts with IP addresses 90 days; the audit log is kept for ever; recommended: 2 years online, then archive) | Data Privacy Act exposure; a business decision (Q21) | ADR 0017, [ADR 0018](adr/0018-foundation-schema-decisions.md) |
 | Club PCs that run the Manager web app keep "reopen last session" or background running on | Closing the browser does not sign out; only the idle limit does | [ADR 0021](adr/0021-web-idle-sign-out.md) |
 
+### Seen at the Phase 1 demo, cause not found
+
+- The API check in demo step 3: sign-in from Windows PowerShell was refused (`invalid_credentials`) although the
+  same password worked in the browser. It was not reported whether sending the body as UTF-8 bytes fixes it.
+- That script also carries on after a failed sign-in and prints four misleading 401 answers.
+
 ### Not yet tried
 
 | What has not been tried | Source |

@@ -353,7 +353,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P1-33, P1-34 |
 - [x] The README lets a new developer start the system on a clean machine
 - [x] Architecture documents and ADRs match what was built
 - [x] Known problems are listed; contract drift is checked
-- [ ] The human has seen the demo and approved it
+- [x] The human has seen the demo and approved it
 - [x] The install guide says how to mark a server as production and how to recover a lost owner account
 - [x] The built web app is served from the same address as the server, and the service worker file is not held in the HTTP cache
 - [x] The web app tells an operator when a new version is ready and offers to reload
