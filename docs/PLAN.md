@@ -506,29 +506,29 @@ Follow-ups (2026-12-27):
 
 
 #### P2-01 Contract: places, PCs, discovery and PC settings
-Owner: lead-architect | Rules: 10 | High-risk: yes | Size: L | Depends on: H1 | Status: not started
-- [ ] Schemas and permissions for host groups, stations, layouts, server proof, PC hello (adds the PC if new), device token, `me`, block, remove, allow again, replace, setup codes and branch PC settings
-- [ ] The discovery question and answer and the setup code (server name and key) have one written form
-- [ ] A PC sends one MAC address, in one written form, at hello and when asking for a token
-- [ ] Device is a separate audience: an operator token is refused on device routes and the other way round, by declaration
-- [ ] No response holds a password, the staff unlock code or a stored setup key
-- [ ] Every new problem code is listed; 06 and 02 section 5 match (automatic adding replaces register and approve, a per-device key and enrollment codes)
+Owner: lead-architect | Rules: 10 | High-risk: yes | Size: L | Depends on: H1 | Status: done
+- [x] Schemas and permissions for host groups, stations, layouts, server proof, PC hello (adds the PC if new), device token, `me`, block, remove, allow again, replace, setup codes and branch PC settings
+- [x] The discovery question and answer and the setup code (server name and key) have one written form
+- [x] A PC sends one MAC address, in one written form, at hello and when asking for a token
+- [x] Device is a separate audience: an operator token is refused on device routes and the other way round, by declaration
+- [x] No response holds a password, the staff unlock code or a stored setup key
+- [x] Every new problem code is listed; 06 and 02 section 5 match (automatic adding replaces register and approve, a per-device key and enrollment codes)
 
 #### P2-02 Contract: members, sessions, PC protocol and live map
-Owner: lead-architect | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-01 | Status: not started
-- [ ] Member endpoints, `/client/login`, `/client/guest`, `/client/change-password`, `/client/logout`, `/client/me`, `/client/staff-unlock`, staff sign-in and sign-out, station commands, maintenance and live map have schemas and permissions
-- [ ] `/ws/v1/host` messages (authenticate, config, seat state, command, heartbeat with boot id and client version, command result, warning log) and `station.updated` / `session.updated` exist in TypeScript and C#
-- [ ] Session status, end reasons and command types are enums
-- [ ] Command and staff session POSTs require `Idempotency-Key`; concurrent edits use `version`
-- [ ] The rule for an older PC image is written down: additive changes only within `v1`, and a "client too old" answer
+Owner: lead-architect | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-01 | Status: done
+- [x] Member endpoints, `/client/login`, `/client/guest`, `/client/change-password`, `/client/logout`, `/client/me`, `/client/staff-unlock`, staff sign-in and sign-out, station commands, maintenance and live map have schemas and permissions
+- [x] `/ws/v1/host` messages (authenticate, config, seat state, command, heartbeat with boot id and client version, command result, warning log) and `station.updated` / `session.updated` exist in TypeScript and C#
+- [x] Session status, end reasons and command types are enums
+- [x] Command and staff session POSTs require `Idempotency-Key`; concurrent edits use `version`
+- [x] The rule for an older PC image is written down: additive changes only within `v1`, and a "client too old" answer
 
 #### P2-03 Explain the sign-in refusal from PowerShell
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: S | Depends on: none | Status: not started
+Owner: backend-builder | Rules: 10 | High-risk: yes | Size: S | Depends on: none | Status: in progress
 - [ ] Tried from Windows PowerShell 5.1 with the body as a string and as UTF-8 bytes, with ASCII and non-ASCII passwords, against a password set in the browser; the cause is written down, or what was tried and that it did not reproduce
-- [ ] A test shows that a non-browser client sending UTF-8 JSON signs in with a non-ASCII password
-- [ ] A body that is not valid UTF-8 has a defined, tested answer, or the reason for leaving it is written down
-- [ ] The demo script stops after a failed sign-in instead of printing four 401 answers
-- [ ] No password or token is logged while investigating
+- [x] A test shows that a non-browser client sending UTF-8 JSON signs in with a non-ASCII password
+- [x] A body that is not valid UTF-8 has a defined, tested answer, or the reason for leaving it is written down
+- [x] The demo script stops after a failed sign-in instead of printing four 401 answers
+- [x] No password or token is logged while investigating
 
 #### P2-04 Migration: places and PCs
 Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-01 | Status: not started
