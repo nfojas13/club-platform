@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { cleanText, matches, nameHygiene, nameHygiene2 } from './helpers.js';
 import { operators } from './operators.js';
+import { devices } from './places.js';
 
 /**
  * [W] One row per refresh-token family (ADR 0018). `id` is the JWT `sid` and never changes; a
@@ -102,9 +103,18 @@ export const loginAttempts = pgTable(
     ip: inet('ip').notNull(),
     succeeded: boolean('succeeded').notNull(),
     attemptedAt: timestamp('attempted_at', { withTimezone: true }).notNull().defaultNow(),
+    /** The PC a member's password or the staff code was typed at (migration 0013). */
+    deviceId: uuid('device_id').references(() => devices.id),
   },
   (t) => [
-    check('login_attempts_kind_check', sql`${t.kind} IN ('login', 'password_change')`),
+    check(
+      'login_attempts_kind_check',
+      sql`${t.kind} IN ('login', 'password_change', 'customer_login', 'staff_unlock')`,
+    ),
+    check(
+      'login_attempts_device_check',
+      sql`(${t.deviceId} IS NOT NULL) = (${t.kind} IN ('customer_login', 'staff_unlock'))`,
+    ),
     check('login_attempts_identifier_check', matches(t.identifierHash, '^[0-9a-f]{64}$')),
     index('login_attempts_identifier_idx').on(t.identifierHash, t.attemptedAt),
     index('login_attempts_ip_idx').on(t.ip, t.attemptedAt),

@@ -30,7 +30,12 @@ const files = parseMigrationFiles([
   { filename: '0005_foundation_hardening_3.sql', sql: 'five' },
 ]);
 const applied = files.map((f) => ({ version: f.version, name: f.name, checksum: f.checksum }));
-const expectedCount = SECURITY_TRIGGERS.length + SECURITY_FUNCTIONS.length + SECURITY_CHECKS.length;
+// The files here end at 0005, so entries added by a later migration are not expected.
+const early = (entry: { migration?: unknown }) => entry.migration === undefined;
+const expectedCount =
+  SECURITY_TRIGGERS.filter(early).length +
+  SECURITY_FUNCTIONS.length +
+  SECURITY_CHECKS.filter(early).length;
 
 function db(securityRows: Record<string, unknown>[]): Queryable {
   return {

@@ -21,11 +21,19 @@ const table = (overrides: Partial<TableModel> = {}): TableModel => ({
 });
 
 describe('the Drizzle schema of the foundation', () => {
-  it('describes the 14 tables of the migration', () => {
+  it('describes the 26 tables of the migrations', () => {
     expect(Object.keys(model).sort()).toEqual([
       'audit_log',
+      'branch_pc_settings',
       'branches',
+      'customers',
+      'devices',
+      'host_commands',
+      'host_groups',
+      'hosts',
       'idempotency_keys',
+      'layout_items',
+      'layouts',
       'login_attempts',
       'operator_assignments',
       'operator_session_retired_tokens',
@@ -36,7 +44,11 @@ describe('the Drizzle schema of the foundation', () => {
       'outbox_events',
       'permission_set_items',
       'permission_sets',
+      'session_events',
+      'sessions',
       'settings',
+      'setup_keys',
+      'stations',
     ]);
   });
 

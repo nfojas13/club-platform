@@ -141,22 +141,23 @@ erDiagram
   }
   login_attempts {
     bigint id PK
-    text kind "login or password_change"
+    text kind "login, password_change, customer_login, staff_unlock"
     text identifier_hash
     inet ip
     bool succeeded
     timestamptz attempted_at
+    uuid device_id "nullable, FK to devices (section 4)"
   }
   audit_log {
     uuid id PK
-    text actor_type
+    text actor_type "operator, customer, device, system"
     uuid actor_id "nullable"
     text action
     text entity_type
     uuid entity_id
     uuid branch_id "nullable"
     text app
-    uuid device_id "nullable, FK added in Phase 2"
+    uuid device_id "nullable, FK to devices (section 4)"
     jsonb changes "secrets removed"
     text reason "nullable"
     timestamptz occurred_at
@@ -262,93 +263,187 @@ Notes
 
 ## 4. Places, devices and sessions (Phase 2)
 
+Migrations `0012_places_and_pcs` and `0013_members_and_sessions`.
+
 ```mermaid
 erDiagram
+  branches ||--o{ host_groups : zones
   branches ||--o{ stations : contains
-  host_groups ||--o{ stations : zones
-  stations ||--o| hosts : details
-  devices ||--o| hosts : authenticates
+  host_groups |o--o{ stations : groups
+  branches ||--o{ setup_keys : has
+  branches ||--o| branch_pc_settings : configured_by
+  branches ||--o{ devices : knows
+  stations ||--o| hosts : has_pc
+  devices ||--o| hosts : sits_on
   layouts ||--o{ layout_items : places
   stations ||--o{ layout_items : shown_as
   stations ||--o{ sessions : hosts
   customers ||--o{ sessions : plays
   sessions ||--o{ session_events : logs
-  hosts ||--o{ host_commands : receives
+  stations ||--o{ host_commands : receives
+  host_groups {
+    uuid id PK
+    uuid branch_id FK
+    text name UK "per branch, ignoring case"
+    int version
+  }
   stations {
     uuid id PK
     uuid branch_id FK
-    uuid host_group_id FK
+    uuid host_group_id FK "nullable"
     text kind "host or endpoint"
-    int number "unique per branch"
+    int number "unique per branch while not retired"
     text name
     text service_state "in_service, maintenance, out_of_order"
-  }
-  hosts {
-    uuid station_id PK
-    uuid device_id FK
-    macaddr mac_address
-    inet ip_address
-    text client_version
-    timestamptz last_seen_at
-    bool locked
+    bool staff_locked
+    text lock_mode "follow_image, lock_on, lock_off"
+    int trial_release_minutes "nullable, 1 to 60"
+    bool retired
+    int version
   }
   devices {
     uuid id PK
     uuid branch_id FK
-    text kind "host or companion"
-    text key_hash UK
-    text status "pending, approved, revoked"
+    macaddr mac_address UK "whole installation"
+    text status "active, blocked, removed"
+    text computer_name "nullable"
+    inet ip_address "nullable"
+    text client_version "nullable"
+    timestamptz added_at
+    timestamptz last_seen_at "nullable"
+    timestamptz duplicate_seen_at "nullable"
+    int version
   }
-  sessions {
-    uuid id PK
-    uuid customer_id FK
-    uuid station_id FK
-    uuid billing_period_id FK
-    text status "suspended, active, pending, ended"
-    timestamptz started_at
-    timestamptz next_charge_at "nullable"
-    timestamptz pending_since "nullable"
-    timestamptz ended_at "nullable"
-    text end_reason "nullable"
+  hosts {
+    uuid station_id PK
+    uuid branch_id FK
+    uuid device_id UK
   }
-  session_events {
+  setup_keys {
     uuid id PK
-    uuid session_id FK
-    text type "started, moved, pending, resumed, ended"
-    uuid station_id FK
-    timestamptz occurred_at
+    uuid branch_id FK
+    smallint slot "1 or 2"
+    text key_hash UK "SHA-256 of the key"
+    text key_id UK
+    timestamptz created_at
+    timestamptz revoked_at "nullable"
   }
-  host_commands {
-    uuid id PK
-    uuid station_id FK
-    text type
-    jsonb args
-    text status "queued, sent, acked, failed, expired"
-    uuid requested_by FK
-    timestamptz expires_at
+  branch_pc_settings {
+    uuid branch_id PK
+    bool guest_sign_in_enabled "default true"
+    int offline_timeout_seconds "60 to 600, default 180"
+    text staff_code_hash "nullable, Argon2id"
+    uuid default_host_group_id FK "nullable"
+    int version
   }
   layouts {
     uuid id PK
     uuid branch_id FK
-    text name
+    text name UK "per branch, ignoring case"
+    int version
   }
   layout_items {
     uuid layout_id PK
     uuid station_id PK
+    uuid branch_id FK
     int x
     int y
     int rotation
   }
+  customers {
+    uuid id PK
+    uuid home_branch_id FK
+    text kind "member or guest"
+    text username UK "nullable, ignoring case"
+    text display_name
+    text password_hash "nullable, Argon2id"
+    text status "active or disabled"
+    bool must_change_password
+    timestamptz consent_at "nullable"
+    timestamptz created_at
+    int version
+  }
+  sessions {
+    uuid id PK
+    uuid branch_id FK
+    uuid station_id FK
+    uuid customer_id FK
+    text status "suspended, active, pending, ended"
+    timestamptz started_at
+    text started_by "pc or operator"
+    uuid started_by_operator_id FK "nullable"
+    uuid boot_id
+    timestamptz pending_since "nullable"
+    timestamptz ended_at "nullable"
+    text end_reason "nullable"
+    int version
+  }
+  session_events {
+    uuid id PK
+    uuid session_id FK
+    uuid branch_id FK
+    text type "started, moved, pending, resumed, ended"
+    uuid station_id FK
+    uuid host_group_id "nullable, no FK"
+    text end_reason "nullable"
+    timestamptz occurred_at
+  }
+  host_commands {
+    uuid id PK
+    uuid branch_id FK
+    uuid station_id FK
+    text type "lock, unlock, message, restart, shutdown, wake"
+    text message "nullable"
+    text status "applied, sent, done, expired, duplicate, failed"
+    uuid requested_by FK
+    timestamptz requested_at
+    timestamptz expires_at "nullable"
+    timestamptz result_at "nullable"
+  }
 ```
 
 Notes
-- Partial unique indexes: one non-ended session per `customer_id`, and one per `station_id`.
-- Billing index: `sessions(next_charge_at) WHERE status = 'active'`.
-- The status shown on the map (offline / idle / in use / locked / maintenance / out of order) is
-  computed from `last_seen_at`, session and `service_state`. It is not stored twice.
+- **Kinds.** [C] `host_groups`, `stations`, `layouts`, `layout_items`, `branch_pc_settings`, `customers`;
+  [W] `devices`, `hosts`, `setup_keys`, `sessions`, `host_commands`; [F] `session_events`.
+- **One branch.** Rows of a branch carry `branch_id` and refer to each other by `(id, branch_id)`, so no row can
+  point into another branch. `branch_id` is immutable, except on `devices`, where it can change only while the PC
+  has no `hosts` row. Members belong to the whole club: a session does not require the member's home branch.
+- **PCs** ([ADR 0023](../adr/0023-device-identity-and-enrollment.md)). One `devices` row per MAC address, never
+  deleted. `hosts` says which PC is on which seat: one PC per seat, one seat per PC. Removing a PC deletes its
+  `hosts` row; "removed, then allowed again" is `active` with no `hosts` row. That a removed PC has no `hosts` row
+  is kept by the server, not by a constraint.
+- **Setup keys** are stored only as SHA-256. A live key takes slot 1 or 2 (partial unique index), so a branch
+  has at most two. A revoked key stays revoked (trigger).
+- **Sessions.** Partial unique indexes: one non-ended session per `customer_id` and one per `station_id`. An ended
+  session cannot be updated (trigger). `boot_id` tells a reboot from a lost connection.
+- `session_events` is append-only; `started` and `ended` occur once per session.
+- The status shown on the map (offline / idle / in use / locked / connection lost / maintenance / out of order)
+  is computed from the connection, the session, `staff_locked` and `service_state`. It is not stored.
+- `login_attempts` (section 3) gains the kinds `customer_login` (a member's password at a PC, change-password
+  included) and `staff_unlock` (the staff code; the identifier is the branch), and `device_id`, which exactly
+  those two have. Every operator count asks for kind `login`, so these never count against an operator.
+- `audit_log.device_id` refers to `devices`. `actor_type` is operator, customer, device or system; in a device
+  row `actor_id` and `device_id` are the same PC. `app` for a PC or a member at a PC is `client`.
+- `customers.consent_at` cannot be changed. A command message holds no control or bidirectional character
+  except a line break.
+- **Start-up check.** The server refuses to start if a trigger or a hash or actor CHECK of these migrations is
+  missing or changed, or if it may delete, truncate or add triggers to `devices`, `setup_keys`, `sessions`,
+  `customers` or `host_commands`.
+- **Rights of the application role** (nothing gets TRUNCATE, TRIGGER or REFERENCES):
+
+  | Table | SELECT | INSERT | UPDATE | DELETE |
+  |---|---|---|---|---|
+  | host_groups, stations, hosts, layouts | yes | yes | yes | yes |
+  | layout_items | yes | yes | no | yes |
+  | devices, setup_keys, branch_pc_settings, customers, sessions, host_commands | yes | yes | yes | no |
+  | session_events [F] | yes | yes | no | no |
+
 - `host_groups` refer to an app group, security profile and skin, added in Phase 6.
-- Moving seat updates `sessions.station_id` and adds a `session_events` row; billing continues.
-- Phase 2 sessions need a minimal `customers` table. `sessions.billing_period_id` is added in Phase 3.
+- **Phase 3 adds** `sessions.billing_period_id` and `sessions.next_charge_at` (both nullable), the index
+  `sessions(next_charge_at) WHERE status = 'active'`, `customers.customer_group_id`, `birthdate`,
+  `leaderboard_opt_out` and the statuses `banned` and `anonymized`. A session without a billing period is never
+  billed, so Phase 2 history is not charged later. Moving a seat updates `sessions.station_id` and `boot_id` and
+  adds a `session_events` row; billing continues.
 
 ## 5. Customers, pricing and time (Phase 3)
 

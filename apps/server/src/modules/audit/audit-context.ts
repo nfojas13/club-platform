@@ -1,9 +1,11 @@
 import { AuditRecordError } from './audit-errors.js';
 import { UUID_PATTERN } from './audit-patterns.js';
 
-export type AuditActorType = 'operator' | 'customer' | 'system';
+export type AuditActorType = 'operator' | 'customer' | 'device' | 'system';
 export type AuditApp = 'manager_web' | 'manager_mobile' | 'client' | 'companion' | 'server';
 const APPS: readonly string[] = ['manager_web', 'manager_mobile', 'client', 'companion', 'server'];
+
+const PRINCIPAL_ACTORS: readonly string[] = ['operator', 'customer', 'device'];
 
 declare const issued: unique symbol;
 
@@ -42,17 +44,21 @@ const uuid = (value: string): string => {
 export const AuditContexts = {
   /**
    * RESTRICTED: call this only from the authentication code (`src/modules/auth/**`, P1-14 to P1-16)
-   * with the verified principal of the request: the operator or customer of the access token, the
+   * with the verified principal of the request: the operator, customer or PC of the access token, the
    * `app` of its session and the device that authenticated. A repository test fails when any
    * other source file uses it. Tests use it freely.
    */
   forPrincipal(principal: {
-    readonly actorType: 'operator' | 'customer';
+    readonly actorType: 'operator' | 'customer' | 'device';
     readonly actorId: string;
     readonly app: AuditApp;
     readonly deviceId?: string | null;
   }): AuditContext {
-    if (principal.actorType !== 'operator' && principal.actorType !== 'customer') {
+    if (!PRINCIPAL_ACTORS.includes(principal.actorType)) {
+      throw new AuditRecordError('invalid_actor');
+    }
+    // A PC that acts for itself is also where the action came from.
+    if (principal.actorType === 'device' && principal.deviceId !== principal.actorId) {
       throw new AuditRecordError('invalid_actor');
     }
     if (!APPS.includes(principal.app)) throw new AuditRecordError('invalid_app');

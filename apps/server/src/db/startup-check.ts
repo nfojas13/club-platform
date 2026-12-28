@@ -12,6 +12,10 @@ import {
   PGBOSS_LOCKED_COLUMNS,
   PGBOSS_MIGRATION,
   PGBOSS_QUEUE_CHECK_SHA256,
+  PLACES_FORBIDDEN_RIGHTS,
+  PLACES_MIGRATION,
+  PLAY_FORBIDDEN_RIGHTS,
+  PLAY_MIGRATION,
   SECURITY_DEFINER_ALLOWED,
   SECURITY_CHECKS,
   SECURITY_FUNCTIONS,
@@ -297,8 +301,13 @@ export async function assertReadyForService(
         (f) => f.version === SECURITY_MIGRATION.version && f.name === SECURITY_MIGRATION.name,
       )
     ) {
+      const among = (entry: { migration?: { version: number; name: string } }) =>
+        entry.migration === undefined ||
+        files.some(
+          (f) => f.version === entry.migration?.version && f.name === entry.migration.name,
+        );
       const items = {
-        triggers: SECURITY_TRIGGERS.map((t) =>
+        triggers: SECURITY_TRIGGERS.filter(among).map((t) =>
           [t.table, t.name, t.function, t.fingerprint].join('|'),
         ),
         functions: SECURITY_FUNCTIONS.map((f) =>
@@ -310,7 +319,7 @@ export async function assertReadyForService(
             f.appExecute ? 'exec' : 'none',
           ].join('|'),
         ),
-        checks: SECURITY_CHECKS.map((k) => [k.table, k.name, k.sha256].join('|')),
+        checks: SECURITY_CHECKS.filter(among).map((k) => [k.table, k.name, k.sha256].join('|')),
       };
       const { rows } = await db.query(SECURITY_QUERY, [
         items.triggers,
@@ -340,6 +349,14 @@ export async function assertReadyForService(
           f.version === SESSION_PURGE_MIGRATION.version && f.name === SESSION_PURGE_MIGRATION.name,
       )
         ? SESSION_FORBIDDEN_RIGHTS
+        : []),
+      ...(files.some(
+        (f) => f.version === PLACES_MIGRATION.version && f.name === PLACES_MIGRATION.name,
+      )
+        ? PLACES_FORBIDDEN_RIGHTS
+        : []),
+      ...(files.some((f) => f.version === PLAY_MIGRATION.version && f.name === PLAY_MIGRATION.name)
+        ? PLAY_FORBIDDEN_RIGHTS
         : []),
     ];
     if (forbidden.length > 0) {

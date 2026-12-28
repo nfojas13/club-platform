@@ -116,7 +116,7 @@ async function insertSession(
 }
 
 describe('tables', () => {
-  it('creates exactly the tables of 03 section 3, the retired-token table, and nothing else', async () => {
+  it('creates exactly the tables of 03 sections 3 and 4, the retired-token table, and nothing else', async () => {
     const rows = await asApp((c) =>
       rowsOf(
         c,
@@ -126,8 +126,16 @@ describe('tables', () => {
     );
     expect(rows.map((r) => r.table_name)).toEqual([
       'audit_log',
+      'branch_pc_settings',
       'branches',
+      'customers',
+      'devices',
+      'host_commands',
+      'host_groups',
+      'hosts',
       'idempotency_keys',
+      'layout_items',
+      'layouts',
       'login_attempts',
       'operator_assignments',
       'operator_session_retired_tokens',
@@ -139,7 +147,11 @@ describe('tables', () => {
       'permission_set_items',
       'permission_sets',
       'schema_migrations',
+      'session_events',
+      'sessions',
       'settings',
+      'setup_keys',
+      'stations',
     ]);
   });
 
@@ -896,8 +908,16 @@ describe('audit_log is append-only', () => {
 describe('rights of the application role', () => {
   const EXPECTED: Record<string, string> = {
     audit_log: 'INSERT,SELECT',
+    branch_pc_settings: 'INSERT,SELECT,UPDATE',
     branches: 'INSERT,SELECT,UPDATE',
+    customers: 'INSERT,SELECT,UPDATE',
+    devices: 'INSERT,SELECT,UPDATE',
+    host_commands: 'INSERT,SELECT,UPDATE',
+    host_groups: 'DELETE,INSERT,SELECT,UPDATE',
+    hosts: 'DELETE,INSERT,SELECT,UPDATE',
     idempotency_keys: 'INSERT,SELECT',
+    layout_items: 'DELETE,INSERT,SELECT',
+    layouts: 'DELETE,INSERT,SELECT,UPDATE',
     login_attempts: 'INSERT,SELECT',
     operator_assignments: 'DELETE,INSERT,SELECT',
     operator_session_retired_tokens: 'SELECT',
@@ -909,7 +929,11 @@ describe('rights of the application role', () => {
     permission_set_items: 'DELETE,INSERT,SELECT',
     permission_sets: 'DELETE,INSERT,SELECT,UPDATE',
     schema_migrations: 'SELECT',
+    session_events: 'INSERT,SELECT',
+    sessions: 'INSERT,SELECT,UPDATE',
     settings: 'DELETE,INSERT,SELECT,UPDATE',
+    setup_keys: 'INSERT,SELECT,UPDATE',
+    stations: 'DELETE,INSERT,SELECT,UPDATE',
   };
 
   it('is exactly this table by table, with no TRUNCATE, TRIGGER or REFERENCES anywhere', async () => {
@@ -1168,8 +1192,8 @@ describe('start-up check of the append-only tables', () => {
   const asMigratorOfTamper = <T>(work: (c: Client) => Promise<T>) =>
     tamper.as(tamper.migratorUrl(), work);
 
-  it('is registered for audit_log, and the database passes', async () => {
-    expect(APPEND_ONLY_REGISTRY.flatMap((r) => r.tables)).toEqual(['audit_log']);
+  it('is registered for audit_log and session_events, and the database passes', async () => {
+    expect(APPEND_ONLY_REGISTRY.flatMap((r) => r.tables)).toEqual(['audit_log', 'session_events']);
     expect(await verdict()).toBe('ready');
   });
 
@@ -1259,7 +1283,7 @@ describe('Drizzle schema and database match', () => {
 
   it('covers every table, column, key and index: the model is not empty', async () => {
     const model = await asApp((c) => introspectDatabase(c));
-    expect(Object.keys(model)).toHaveLength(14);
+    expect(Object.keys(model)).toHaveLength(26);
     expect(model.audit_log?.indexes.audit_log_recent_idx?.keys).toEqual([
       'occurred_at DESC',
       'id DESC',
