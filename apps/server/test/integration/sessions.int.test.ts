@@ -553,9 +553,15 @@ describe('logout', () => {
     expect(await revokedReason(f.sessionId)).toBe('signed_out');
     expect(await auditActions(su, f.sessionId)).toEqual(['operator_session.signed_out']);
     // Signing out twice answers 401.
-    const again = await h.call('POST', '/auth/logout', { headers: h.withBearer(f.access) });
+    const again = await h.call('POST', '/auth/logout', {
+      headers: { ...web, ...h.withBearer(f.access) },
+    });
     expect(again.status).toBe(401);
     expect(again.setCookies[0]).toContain('Max-Age=0');
+    // Without the Origin and header of the web app, the same 401 leaves the cookie alone.
+    const bare = await h.call('POST', '/auth/logout', { headers: h.withBearer(f.access) });
+    expect(bare.status).toBe(401);
+    expect(bare.setCookies).toEqual([]);
   });
 
   it('with the cookie alone the HTTP route answers 401 and revokes nothing (the contract marks it x-any-operator)', async () => {

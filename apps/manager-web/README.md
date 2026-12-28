@@ -10,7 +10,7 @@ React admin app, installable as a PWA.
   once first. It passes `/api` and `/ws` on to `http://127.0.0.1:<API_PORT>` (3000), so the browser sees
   one origin. That origin must be in `AUTH_ALLOWED_ORIGINS`.
 - `pnpm --filter @club/manager-web build` then `preview`: the built app with its service worker, on
-  <http://localhost:4173>.
+  <http://localhost:4173>. Add that origin to `AUTH_ALLOWED_ORIGINS`, or sign-in answers 403.
 
 Sign in with an operator of the local server (`pnpm db:create-owner`, or the demo operators of
 `pnpm db:seed`). The refresh cookie is `Secure`: browsers accept it on `localhost` or https only

@@ -27,3 +27,4 @@ export {
   type SessionSettingsInput,
 } from './sessions.tokens.js';
 export { normalizeOrigin } from './refresh-cookie.js';
+export { LoginOriginGuard } from './login-origin.guard.js';
