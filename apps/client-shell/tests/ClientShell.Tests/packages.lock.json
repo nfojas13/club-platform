@@ -432,7 +432,10 @@
         }
       },
       "clientshell.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Club.Contracts": "[1.0.0, )"
+        }
       },
       "clientshell.ipc": {
         "type": "Project",

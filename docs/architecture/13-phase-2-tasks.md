@@ -304,6 +304,7 @@ Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13
 #### P2-22 Put the client into the diskless image, update and remove it
 Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2-18, P2-20 | Status: not started
 - [ ] One administrator script, run in maintenance mode, installs into Program Files with read-only rights for the guest, registers the service with automatic recovery and writes the setup code, guest account, lock default and, only if given, a fixed server address
+- [ ] The settings file that holds the setup code is readable by SYSTEM and Administrators only; the code is never put in a machine environment variable or on a command line
 - [ ] It lets the answer to the discovery question through the Windows firewall, and nothing else
 - [ ] It creates nothing that identifies one PC (no key, id or name), so every PC booting the image is told apart by its MAC address
 - [ ] It generates the recovery code, shows it once and stores only its hash; the lock stays off unless asked for

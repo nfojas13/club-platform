@@ -17,4 +17,12 @@ generated `PublicStatus` type. The result is `Ok`, `NotReady` (503), `Unreachabl
 
 - `https` is required, except `http` to this computer. The address may not hold a user name or password.
 - Redirects are not followed. A call has a 5 second limit and the body a 4 KB limit.
-- There is no device pairing or authentication yet, because the server has none. No secrets are stored.
+- It is only the public status check. No secrets are stored.
+
+## PC connection
+
+`ServerFinder` and `DeviceConnection` are the connection of a PC (ADR 0023, 0024, 0027): discovery,
+certificate and server proof, hello, device token and the host socket. A `VerifiedConnection` is one
+TCP connection that never reopens, so the setup key, tokens and passwords cannot reach an endpoint
+that was not checked. Tokens stay in memory and nothing is kept between runs. `BootId` and
+`HostLogBuffer` belong to it.

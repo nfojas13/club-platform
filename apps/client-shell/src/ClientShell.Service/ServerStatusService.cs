@@ -14,7 +14,11 @@ internal sealed partial class ServerStatusService(
     {
         if (settings.ServerUrl is null)
         {
-            LogNotConfigured(logger);
+            // With a setup code the client finds the server itself.
+            if (settings.SetupCode is null)
+            {
+                LogNotConfigured(logger);
+            }
             return;
         }
 

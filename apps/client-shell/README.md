@@ -42,10 +42,32 @@ The window expects the service to run as LocalSystem. `CLUBSHELL_SERVICE_SID` ch
 Debug build**, which is what `dotnet run` builds by default. A Release window reports that a console
 service is not the expected one.
 
+## The setup code
+
+An installed client keeps it in `appsettings.json`, **readable by SYSTEM and Administrators only**
+(a requirement of the installer, P2-22), and never in a machine environment variable or on a command
+line, which other accounts can read. The service accepts those for development only; it does not
+refuse them. The guest therefore cannot read it from the installed PC, but whoever has the image or
+administrator rights can ([ADR 0023](../../docs/adr/0023-device-identity-and-enrollment.md)).
+
+## Server connection
+
+With a setup code the service finds the server itself (ADR 0023): it asks the network, then tries
+the name in the code, then `Server:FixedAddress`. A server is used only if Windows trusts its
+certificate for that name **and** it proves it knows the setup key. There is no switch to skip either
+check, and no plain `http`. The service then says hello with the MAC address of the adapter in use,
+gets a device token (memory only) and holds `/ws/v1/host`, reconnecting with random waits.
+
+What the server says goes into the state machine in `ClientShell.Core`, which the window does not
+show yet (P2-19): the service logs each change of phase. **Nothing is locked.** Warnings and errors
+are also sent to the server, from memory.
+
+The server does not serve the device routes yet (P2-06, P2-10); the tests use a fake server.
+
 ## Service settings
 
 Read from `appsettings.json` next to the program, environment variables (`Pipe__Name`, ...) or the
-command line (`--Pipe:Name=...`). None of them is a secret.
+command line (`--Pipe:Name=...`). Only the setup code is secret: see `Server:SetupCode` below.
 
 | Setting               | Default             | Meaning                                                                                                                                                                        |
 | --------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -54,6 +76,9 @@ command line (`--Pipe:Name=...`). None of them is a secret.
 | `Pipe:ClientSid`      | current user        | The only account that is answered: the one the window runs as. It must be a user account (`S-1-5-21-...`); groups such as Administrators, Users or "Local account" are refused |
 | `Server:Url`          | none                | Server address. `https` required, except `http` to this computer. Without it the server is not checked                                                                         |
 | `Server:CheckSeconds` | 30                  | 5 to 3600                                                                                                                                                                      |
+| `Server:SetupCode`    | none                | `CLUB1:...` from the manager app. Secret. Without it there is no device connection                                                                                             |
+| `Server:FixedAddress` | none                | `host` or `host:port`, tried last. The certificate is still checked against the name in the setup code                                                                         |
+| `Lock:Default`        | `off`               | `on` or `off`. The image's lock default until the server answers (ADR 0026)                                                                                                    |
 
 ## Window settings (environment variables)
 
@@ -90,6 +115,11 @@ The scaffold is only safe for a ping. Still to do:
 ## Needs a real PC
 
 None of this can be checked on one account or on CI:
+
+- Discovery by broadcast, including that Windows Firewall lets the answers in.
+- The real certificate, the MAC address of the adapter in use, and a PC with several adapters.
+- The boot id: the same after the service restarts, different after Windows restarts. Fast startup
+  must be off in the image, or "Shut down" keeps the old one.
 
 - A second Windows account is refused.
 - The service as LocalSystem with the window run by a guest user: the window connects, the guest
