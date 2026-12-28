@@ -15,7 +15,7 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 |---|---|---|
 | **No sign-in rate limit at the proxy** | Only the server's own limits protect sign-in and refresh. The server must not be exposed to the internet. Caddy needs a plugin for it | [install guide](../infra/production/README.md), [server README](../apps/server/README.md) |
 | **No scheduled backups, and no tested restore** (`infra/backup` is empty) | A lost disk loses the club's records. Restoring the pre-update dump is not scripted or tested. Q26 (how much data may be lost) | [ADR 0022](adr/0022-production-stack.md) |
-| **Certificates are Caddy's own authority** (Q6 open) | Every device must trust a private root that could sign any website; hand it only to devices the club owns | [install guide](../infra/production/README.md#certificates) |
+| **Certificates are Caddy's own authority** (Q6 answered; real certificates are P2-28) | Every device must trust a private root that could sign any website; hand it only to devices the club owns | [install guide](../infra/production/README.md#certificates) |
 | Purge alerts are log lines only, and an unhealthy container is reported, not restarted | Nobody is told when the worker stops or a purge fails; old password fingerprints then stay. Monitor from outside | P1-36 |
 | `purge_login_attempts` and `purge_idempotency_keys` delete everything old in one statement; no index on `login_attempts(attempted_at)` | A large backlog can exceed the statement timeout and fail on every run | P1-36, [ADR 0018](adr/0018-foundation-schema-decisions.md) |
 | One address can lock a name for everyone behind it, and there is no known-address exemption (human decision pending) | A customer on the club Wi-Fi can lock the manager's sign-in for up to 15 minutes | [server README](../apps/server/README.md) |
@@ -80,7 +80,7 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### Before a pilot or an upgrade of a real installation
 
-- Decide Q6 (certificates), Q7 (server machine), Q26 (backups), Q32 (Redis or Valkey).
+- Build real certificates (Q6 answered, P2-28). Decide Q26 (backups) and Q32 (Redis or Valkey).
 - With a real domain (Q6): a sibling subdomain could plant a second refresh cookie and keep sign-in
   renewal failing. Recommended: the `__Host-` cookie prefix, a contract change (server README, cookie
   tossing).

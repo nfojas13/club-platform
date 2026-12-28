@@ -20,8 +20,8 @@ install list still needs a yes before anything is installed (P1-01).
 
 | # | Question | Proposed default | Needed by |
 |---|---|---|---|
-| Q6 | How will phones and browsers trust the server on the LAN? | Own domain name pointing to the LAN address, with a public certificate; self-signed with pinning as fallback | Phase 2 |
-| Q7 | Which machine and operating system runs the server in a real club? | Small Linux box; a Linux VM if it must be a Windows PC | Phase 2 pilot |
+| Q6 | How will phones and browsers trust the server on the LAN? | **Answered 2026-12-28:** own domain name pointing to the LAN address, with a public certificate. Open: the domain (the human buys it), DNS provider for the DNS challenge, Caddy module download | Phase 2 (P2-28) |
+| Q7 | Which machine and operating system runs the server in a real club? | **Answered 2026-12-28:** a small Linux box | Phase 2 |
 | Q8 | Product name and app identifiers? These are hard to change after store release | Placeholder names | Phase 5 |
 | **Q9** | **Will the system issue official tax invoices or receipts in the Philippines?** This may need registration or accreditation, special numbering and reports, VAT handling, and senior / PWD discounts. I have not checked the rules; ask an accountant | Print "not an official receipt"; keep invoice numbers gapless and tax per line so compliance can be added | Phase 3 invoice schema |
 | **Q10** | **May deposit that was topped up cashlessly pay a tournament entry fee?** Some gateways prohibit contests with a buy-in or cash prize. See section 3, item 1 | No: only cash-funded deposit, points or cash, until a provider agrees in writing | Phase 4 ledger, Phase 9 |
@@ -41,12 +41,21 @@ install list still needs a yes before anything is installed (P1-01).
 | Q24 | Does an unverified manual e-wallet payment count for XP and tournament fees? | XP yes (the invoice is paid); tournament fees no | Phase 4, 8 |
 | Q25 | Two-factor login for owners, especially for access from the internet? | Yes, authenticator app, before remote access goes live | Phase 5 |
 | Q26 | How much data may be lost if the server disk fails? | At most 5 minutes: continuous database log copies to a second disk or cloud | Before pilot |
-| Q27 | Which Windows editions do the club PCs use, and which games with anti-cheat? | Support Pro; use stronger lockdown on Enterprise / IoT. Test on real PCs early | Phase 2, 6 |
+| Q27 | Which Windows editions do the club PCs use, and which games with anti-cheat? | **Partly answered 2026-12-28:** Windows 11 or later. Edition and games still open (they matter for Phase 6 lockdown) | Phase 2, 6 |
 | Q28 | Rule 27 says the gateway confirms entry fees, but fees may also be cash, deposit or points. | Those count as confirmed when posted in our ledger | Phase 9 |
 | Q29 | Are there age or curfew limits for minors in the cities served? | Configurable by age and hours; off until rules are confirmed | Phase 3 |
 | **Q30** | **Which day does a rate or time product window that crosses midnight belong to?** For example, does "Friday 22:00 to 06:00" cover Saturday at 02:00? | The day it starts, so yes | Phase 3 |
 | Q31 | May discount and tax be rounded on each invoice line for official receipts, or only on the total? Ask the accountant together with Q9 | Per line, as in 03 section 2 | Phase 3 invoice schema |
 | Q32 | Redis or Valkey on club servers? Redis 8 and Valkey have different licences; check both before shipping to clubs | Redis for development; decide before the pilot | Before pilot |
+| Q33 | Do the club PCs boot from a shared or restored image? | **Answered 2026-12-28:** yes, diskless, the spare test PC too; it must work with any diskless software (ADR 0023) | Phase 2 |
+| Q34 | May a guest start a session by pressing a button at the PC, or only staff from the map? | Both, when guest sign-in is on. From Phase 3 a guest also needs money before play starts | Phase 2 (P2-11) |
+| Q35 | Minimum password length for members (operators need 10)? | 8, and common passwords refused | Phase 2 (P2-09) |
+| Q36 | After an outage, how long may a PC still resume the old session without a new sign-in? | 15 minutes | Phase 2 (P2-12) |
+| Q37 | May Caddy also download a rate-limit module when it is rebuilt for the certificate? | Yes | Phase 2 (P2-28); needed before real use in any case |
+| Q38 | Do customers use a standard (not administrator) Windows account on the PCs? Some games and launchers are often run as administrator in clubs | Standard account; the lock and our files depend on it | Phase 2 (P2-22); decisive for Phase 6 |
+| Q39 | Is TPM 2.0 switched on in the BIOS of all club PCs, and may staff switch it on? | Yes; PCs without it use the weak identity | Phase 2 (P2-34) |
+| Q40 | May signing out restart the PC, so that the previous user's files and launcher logins are wiped? | Not in Phase 2; offer it as a setting with Phase 6 | Before pilot |
+| Q41 | If the TPM spike fails, is weak identity (spoofable by a customer who knows how) acceptable for the pilot? | Yes until Phase 3 money is involved, then decide again | Phase 3 |
 
 ## 3. Conflicts and compliance points to know about
 
