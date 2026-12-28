@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { OWNER_ONLY_PERMISSION_KEYS, PERMISSION_KEYS } from '@club/contracts';
 import { describe, expect, it } from 'vitest';
-import { loadContractOperations } from './contract-operations.js';
+import { loadContractOperations, operationsOf } from './contract-operations.js';
 import { RequirePermission } from './decorators.js';
+import { PLANNED_OPERATIONS } from './planned-operations.js';
 import { PermissionSnapshot } from './permission.service.js';
 import { OWNER_ONLY_KEYS, buildGrants } from '@club/domain';
 
@@ -72,6 +73,29 @@ describe('permission catalogue', () => {
     expect(() => RequirePermission('branches.view', 'organization', { list: true })).toThrow(
       /branch-filtered/,
     );
+  });
+
+  it('every planned operation is one of the contract, so a stale or mistyped line shows', () => {
+    const file = createRequire(import.meta.url).resolve('@club/contracts/openapi.json');
+    const doc = JSON.parse(readFileSync(file, 'utf8')) as {
+      paths: Record<string, Record<string, { operationId?: string }>>;
+    };
+    const known = Object.values(doc.paths).flatMap((item) =>
+      Object.values(item).map((op) => op.operationId),
+    );
+    expect([...PLANNED_OPERATIONS].filter((id) => !known.includes(id))).toEqual([]);
+    // Nothing else is left out: what is served plus what is planned is the whole contract.
+    const served = loadContractOperations().map((op) => op.operationId);
+    expect([...served, ...PLANNED_OPERATIONS].sort()).toEqual(known.sort());
+  });
+
+  it('reads an x-device operation as the device audience', () => {
+    const file = createRequire(import.meta.url).resolve('@club/contracts/openapi.json');
+    const all = operationsOf(JSON.parse(readFileSync(file, 'utf8')) as object);
+    const access = (id: string) => all.find((op) => op.operationId === id)?.access.kind;
+    expect(access('clientLogin')).toBe('device');
+    expect(access('getDeviceSelf')).toBe('device');
+    expect(access('getLiveMap')).toBe('permission');
   });
 
   it('every operation of the real contract has a valid access mark', () => {

@@ -17,12 +17,13 @@ endpoints follow from P1-05 (identity and organization are done; later phases fo
 | Branch | Branch-scoped data uses `/branches/{branchId}/...` or checks the row's branch. A row in a branch the operator cannot access returns 404 |
 | Concurrent edits | `version` in the body; mismatch returns 409 `stale_version` |
 | Idempotency | `Idempotency-Key` header **required** on every money POST and on command POSTs. Missing: 400. Reused with a different body: 422. Repeat: the first response |
-| Problem codes | Beyond the shared ones, the contract lists (`KnownProblemCode`): `bad_request`, `method_not_allowed`, `payload_too_large`, `unsupported_media_type`, `not_ready`, `invalid_credentials`, `refresh_token_invalid`, `csrf_check_failed`, `password_change_required`, `temporary_password_expired`, `current_password_incorrect`, `username_taken`, `owner_required`, `last_owner_required`, `cannot_modify_self`, `cannot_grant_permission`, `target_outranks_caller`, `permission_set_name_taken`, `permission_set_in_use`, `system_permission_set_locked`, `branch_code_taken`, `last_branch_required`, `branch_in_use`. Field codes are in `KnownFieldProblemCode` |
+| Problem codes | Beyond the shared ones, the contract lists (`KnownProblemCode`): `bad_request`, `method_not_allowed`, `payload_too_large`, `unsupported_media_type`, `not_ready`, `invalid_credentials`, `refresh_token_invalid`, `csrf_check_failed`, `password_change_required`, `temporary_password_expired`, `current_password_incorrect`, `username_taken`, `owner_required`, `last_owner_required`, `cannot_modify_self`, `cannot_grant_permission`, `target_outranks_caller`, `permission_set_name_taken`, `permission_set_in_use`, `system_permission_set_locked`, `branch_code_taken`, `last_branch_required`, `branch_in_use`, and for Phase 2 `setup_key_invalid`, `setup_key_limit`, `device_unknown`, `device_blocked`, `device_removed`, `device_other_branch`, `duplicate_device`, `client_too_old`, `host_group_name_taken`, `host_group_in_use`, `station_number_taken`, `station_has_pc`, `station_has_no_pc`, `station_offline`, `station_in_use`, `station_unavailable`, `station_retired`, `layout_name_taken`, `member_in_use`, `member_disabled`, `guest_sign_in_off`, `invalid_staff_code`, `staff_code_not_set`, `wake_unavailable`. Field codes are in `KnownFieldProblemCode` |
 | Tokens | Operator access JWT 15 min. Refresh token rotated on use; HttpOnly cookie on web, Keychain / Keystore on mobile |
 | Balance | No endpoint writes a balance. Only deposits, payments, refunds and adjustments can be created |
 
 There are four separate audiences, and a token for one is refused by the others: **operator**,
-**customer session** (guest on a PC), **device** (client or Companion), and **public** (read-only).
+**customer session** (a signed-in customer), **device** (client or Companion), and **public** (read-only).
+Phase 2 needs no customer token: a PC acts for its own seat with its device token (ADR 0027).
 
 ## 2. REST resources
 
@@ -55,24 +56,39 @@ Every operation declares `x-public`, `x-any-operator` or `x-required-permission`
 
 ### Phase 2: hosts and sessions
 
-| Method and path | Permission |
+In the contract since P2-01 and P2-02 ([ADR 0027](../adr/0027-phase-2-contract.md)). Paths starting `…` are
+under `/branches/{branchId}`.
+
+| Method and path | Who |
 |---|---|
-| `POST /devices/register`, `GET /devices/me` | device |
-| `POST /devices/{id}/approve`, `/revoke` | `devices.manage` |
-| `GET /branches/{id}/live-map` | `hosts.view` |
-| `GET/POST/PATCH /stations`, `/host-groups`, `/layouts` | `hosts.view` / `hosts.manage` |
-| `POST /stations/{id}/commands` (lock, restart, shutdown, wake, message) | `hosts.control` |
-| `POST /stations/{id}/commands` (screenshot, processes / files / scripts) | `hosts.screenshot` / `hosts.remote_access` |
-| `POST /sessions`, `POST /sessions/{id}/end`, `/move` | `sessions.manage` |
-| `POST /client/login`, `/client/logout`, `GET /client/me` | device, then session |
+| `GET /devices/proof`, `POST /devices/hello`, `POST /devices/token` | public, rate limited. A live setup key is needed; hello adds an unknown PC by itself |
+| `GET /devices/me` | device |
+| `POST /client/login`, `/client/change-password`, `/client/guest`, `/client/logout`, `/client/staff-unlock`, `GET /client/me` | device |
+| `GET/POST …/setup-codes`, `POST …/setup-codes/{id}/revoke` | `devices.manage` |
+| `GET …/devices` | `hosts.view` |
+| `POST …/devices/{id}/block`, `/allow`, `/remove`, `/replace` | `devices.manage` |
+| `GET/POST …/host-groups`, `PATCH/DELETE …/host-groups/{id}` | `hosts.view` / `hosts.manage` |
+| `GET …/stations`, `PATCH/DELETE …/stations/{id}` (no create: adding a PC makes the seat) | `hosts.view` / `hosts.manage` |
+| `GET/POST …/layouts`, `PATCH/DELETE …/layouts/{id}` | `hosts.view` / `hosts.manage` |
+| `GET …/pc-settings`, `PATCH …/pc-settings`, `PUT …/pc-settings/staff-code` | `hosts.view` / `devices.manage` |
+| `GET …/live-map` | `hosts.view` |
+| `POST …/stations/{id}/commands` (lock, unlock, message, restart, shutdown, wake), `…/service-state` | `hosts.control` |
+| `POST …/stations/{id}/sessions`, `…/sessions/{id}/end` | `sessions.manage` |
+| `GET/POST /customers`, `GET/PATCH /customers/{id}`, `POST /customers/{id}/reset-password`, `/disable`, `/enable` | `customers.view` / `customers.manage` |
+
+Members belong to the whole club. `customers.view` or `customers.manage` held in **any** branch reaches every
+member: view, edit, reset the password, disable and enable ([ADR 0027](../adr/0027-phase-2-contract.md)).
+Their other branches do not answer 404. Creating one needs `customers.manage` in the home branch given.
+
+Screenshot, process, file and script commands (`hosts.screenshot`, `hosts.remote_access`) and moving a seat
+come later.
 
 ### Phase 3: customers, pricing and billing
 
 | Method and path | Permission |
 |---|---|
-| `GET/POST/PATCH /customers[/{id}]` | `customers.view` / `customers.manage` |
 | `GET /customers/{id}/account` (balance and its three parts, read only) | `customers.view` |
-| `POST /customers/{id}/ban`, `/unban`, `/reset-password` | `customers.manage` |
+| `POST /customers/{id}/ban`, `/unban` | `customers.manage` |
 | `POST /customers/{id}/merge` | `customers.merge` |
 | `POST /customers/{id}/export`, `/erase` | `customers.privacy` |
 | `GET/POST/PATCH /customer-groups`, `/tariffs`, `/time-products` | `pricing.view` / `pricing.manage` |
@@ -143,9 +159,9 @@ The manager socket is specified in `packages/contracts/README.md` and ADR 0019; 
 
 | Direction | Types |
 |---|---|
-| Server to manager | `station.updated`, `session.updated`, `session.warning`, `order.created`, `shift.updated`, `invoice.updated`, `payment_intent.updated`, `refund_request.updated`, `payment_exception.created`, `notification.created`, `stock.low`, `season.updated`, `leaderboard.updated`, `tournament.updated`, `match.updated`, `operator_session.revoked`, `branch.updated`, `connection.authenticated`, `connection.heartbeat`, `connection.error`, `subscription.updated` |
-| Server to host | `host.command`, `session.started`, `session.updated`, `session.ended`, `session.warning`, `payment_intent.updated`, `challenge.progress`, `level.up`, `season.results`, `match.ready`, `chat.message` |
-| Host to server | `host.heartbeat`, `host.command_result`, `host.activity` (for AFK), `host.tamper_detected`, `chat.message` |
+| Server to manager (map events on `branch:{id}:map`) | `station.updated`, `session.updated`, `session.warning`, `order.created`, `shift.updated`, `invoice.updated`, `payment_intent.updated`, `refund_request.updated`, `payment_exception.created`, `notification.created`, `stock.low`, `season.updated`, `leaderboard.updated`, `tournament.updated`, `match.updated`, `operator_session.revoked`, `branch.updated`, `connection.authenticated`, `connection.heartbeat`, `connection.error`, `subscription.updated` |
+| Server to host | `host.authenticated`, `host.config`, `host.seat_state` (the whole seat, ADR 0024), `host.command`, `connection.heartbeat`, `connection.error`; later `session.warning`, `payment_intent.updated`, `challenge.progress`, `level.up`, `season.results`, `match.ready`, `chat.message` |
+| Host to server (message `type`) | `authenticate`, `heartbeat`, `command_result`, `log`, `recovery_used`; later activity (for AFK), tamper reports and chat |
 | Server to Companion | `print.job`, `drawer.open`, `display.show_qr`, `display.clear` |
 | Companion to server | `companion.heartbeat`, `job.result`, `scanner.code` |
 

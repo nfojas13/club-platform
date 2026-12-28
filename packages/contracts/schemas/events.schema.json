@@ -37,7 +37,7 @@
     },
     "SessionUpdatedData": {
       "type": "object",
-      "description": "The example event of P1-04. Phase 2 adds the remaining session fields.",
+      "description": "A session started or changed. Topic branch:{branchId}:map. The server sends every field that has a value; those added in Phase 2 are optional in the schema only because v1 adds fields that way.",
       "required": ["sessionId", "stationId", "startedAt", "version"],
       "properties": {
         "sessionId": {
@@ -53,6 +53,24 @@
         },
         "version": {
           "$ref": "common.schema.json#/$defs/EntityVersion"
+        },
+        "status": {
+          "$ref": "play.schema.json#/$defs/SessionStatus"
+        },
+        "customerKind": {
+          "$ref": "play.schema.json#/$defs/CustomerKind"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "pendingSince": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "endedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "endReason": {
+          "$ref": "play.schema.json#/$defs/SessionEndReason"
         }
       }
     },
@@ -113,7 +131,7 @@
     },
     "Topic": {
       "type": "string",
-      "description": "A subscription topic. Phase 1 has only branch:{branchId} (permission branches.view in that branch). An open string: the server refuses what it does not know as topic_unavailable.",
+      "description": "A subscription topic: branch:{branchId} (permission branches.view in that branch) or branch:{branchId}:map (hosts.view). An open string: the server refuses what it does not know as topic_unavailable.",
       "minLength": 1,
       "maxLength": 100
     },
@@ -305,7 +323,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "description": "bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string.",
+          "description": "bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable; on the host socket also client_too_old, device_blocked, device_removed, setup_key_invalid or duplicate_device. An open string.",
           "pattern": "^[a-z][a-z_]*$"
         }
       }
@@ -358,6 +376,380 @@
             },
             "data": {
               "$ref": "#/$defs/BranchUpdatedData"
+            }
+          }
+        }
+      ]
+    },
+    "StationUpdatedData": {
+      "type": "object",
+      "description": "The new state of one seat on the map. Topic branch:{branchId}:map. The status changes without the row changing (a PC goes offline), so apply the event with the latest occurredAt. When removed is true the seat left the map.",
+      "required": ["station", "removed"],
+      "properties": {
+        "station": {
+          "$ref": "play.schema.json#/$defs/LiveStation"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "StationUpdatedEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "station.updated"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/StationUpdatedData"
+            }
+          }
+        }
+      ]
+    },
+    "HostAuthenticateRequest": {
+      "type": "object",
+      "description": "PC to host socket. The first message, and sent again with a new device token before the current one expires. Never log it. The boot id in the token is authoritative: bootId must equal it (else bad_message and close). The first accepted authenticate with a boot id other than that of the open session ends the session (pc_rebooted), audited with the PC as source. A token request never ends a session.",
+      "required": ["type", "accessToken", "bootId", "clientVersion"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Always authenticate.",
+          "const": "authenticate"
+        },
+        "accessToken": {
+          "type": "string",
+          "description": "A device token.",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "bootId": {
+          "$ref": "places.schema.json#/$defs/BootId"
+        },
+        "clientVersion": {
+          "$ref": "places.schema.json#/$defs/ClientVersion"
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostHeartbeatRequest": {
+      "type": "object",
+      "description": "PC to host socket, every heartbeatIntervalSeconds. bootId must equal the one in the token, else the socket is closed.",
+      "required": ["type", "bootId", "clientVersion"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Always heartbeat.",
+          "const": "heartbeat"
+        },
+        "bootId": {
+          "$ref": "places.schema.json#/$defs/BootId"
+        },
+        "clientVersion": {
+          "$ref": "places.schema.json#/$defs/ClientVersion"
+        },
+        "computerName": {
+          "$ref": "places.schema.json#/$defs/ComputerName"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CommandOutcome": {
+      "type": "string",
+      "description": "done: carried out. expired: arrived too late. duplicate: this id was handled already. failed: it could not be done.",
+      "enum": ["done", "expired", "duplicate", "failed"]
+    },
+    "HostCommandResultRequest": {
+      "type": "object",
+      "description": "PC to host socket.",
+      "required": ["type", "commandId", "outcome"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Always command_result.",
+          "const": "command_result"
+        },
+        "commandId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CommandOutcome"
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostLogLevel": {
+      "type": "string",
+      "description": "Only problems are sent.",
+      "enum": ["warning", "error"]
+    },
+    "HostLogEntryInput": {
+      "type": "object",
+      "required": ["level", "message"],
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/HostLogLevel"
+        },
+        "message": {
+          "type": "string",
+          "description": "Never a password, token, key or setup code.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "secondsAgo": {
+          "type": "integer",
+          "format": "int32",
+          "description": "How long before sending it happened. The PC clock is not sent.",
+          "minimum": 0,
+          "maximum": 86400
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostLogRequest": {
+      "type": "object",
+      "description": "PC to host socket. Warnings and errors from a buffer in memory: a diskless PC keeps no log file.",
+      "required": ["type", "entries"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Always log.",
+          "const": "log"
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/HostLogEntryInput"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostRecoveryUsedRequest": {
+      "type": "object",
+      "description": "PC to host socket, after reconnecting: the recovery code opened this PC. It is audited. With sessionId it ends that session if it is still the open one of this PC; without sessionId it ends nothing.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Always recovery_used.",
+          "const": "recovery_used"
+        },
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostAuthenticatedData": {
+      "type": "object",
+      "description": "Answers each accepted authenticate of a PC.",
+      "required": ["expiresInSeconds", "heartbeatIntervalSeconds", "serverTime"],
+      "properties": {
+        "expiresInSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Until the token just sent expires.",
+          "minimum": 0
+        },
+        "heartbeatIntervalSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1
+        },
+        "serverTime": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "HostAuthenticatedEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "host.authenticated"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/HostAuthenticatedData"
+            }
+          }
+        }
+      ]
+    },
+    "HostConfigData": {
+      "type": "object",
+      "description": "The settings of this seat and its branch, whole, after authenticate and on every change. Applying it twice changes nothing.",
+      "required": [
+        "stationId",
+        "stationNumber",
+        "stationName",
+        "lockMode",
+        "guestSignInEnabled",
+        "offlineTimeoutSeconds"
+      ],
+      "properties": {
+        "stationId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "stationNumber": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "stationName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "lockMode": {
+          "$ref": "places.schema.json#/$defs/StationLockMode"
+        },
+        "trialReleaseMinutes": {
+          "$ref": "places.schema.json#/$defs/TrialReleaseMinutes"
+        },
+        "guestSignInEnabled": {
+          "type": "boolean"
+        },
+        "offlineTimeoutSeconds": {
+          "$ref": "places.schema.json#/$defs/OfflineTimeoutSeconds"
+        }
+      }
+    },
+    "HostConfigEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "host.config"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/HostConfigData"
+            }
+          }
+        }
+      ]
+    },
+    "SeatSession": {
+      "type": "object",
+      "required": ["sessionId", "customerKind", "displayName", "startedAt"],
+      "properties": {
+        "sessionId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "customerKind": {
+          "$ref": "play.schema.json#/$defs/CustomerKind"
+        },
+        "displayName": {
+          "$ref": "identity.schema.json#/$defs/DisplayName"
+        },
+        "startedAt": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        }
+      }
+    },
+    "HostSeatStateData": {
+      "type": "object",
+      "description": "The whole state of the seat, after authenticate and on every change (ADR 0024). Without session nobody is signed in: the PC locks. Applying it twice changes nothing.",
+      "required": ["serverTime", "staffLocked", "maintenance"],
+      "properties": {
+        "serverTime": {
+          "$ref": "common.schema.json#/$defs/UtcTimestamp"
+        },
+        "session": {
+          "$ref": "#/$defs/SeatSession"
+        },
+        "staffLocked": {
+          "type": "boolean",
+          "description": "Staff locked the screen. It never unlocks a PC without a session."
+        },
+        "maintenance": {
+          "type": "boolean"
+        }
+      }
+    },
+    "HostSeatStateEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "host.seat_state"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/HostSeatStateData"
+            }
+          }
+        }
+      ]
+    },
+    "HostCommandType": {
+      "type": "string",
+      "description": "The one-off commands. A closed list in v1: a new command gets a new event type, so that an older PC ignores it.",
+      "enum": ["message", "restart", "shutdown"]
+    },
+    "HostCommandData": {
+      "type": "object",
+      "description": "Sent once, never queued or sent again. A PC ignores a command id it has seen and one older than expiresInSeconds, and runs only its own fixed action for each type: nothing in a command is run as text.",
+      "required": ["commandId", "command", "expiresInSeconds"],
+      "properties": {
+        "commandId": {
+          "$ref": "common.schema.json#/$defs/EntityId"
+        },
+        "command": {
+          "$ref": "#/$defs/HostCommandType"
+        },
+        "message": {
+          "$ref": "play.schema.json#/$defs/MessageText"
+        },
+        "expiresInSeconds": {
+          "type": "integer",
+          "format": "int32",
+          "description": "From receipt. The PC clock is not used.",
+          "minimum": 1,
+          "maximum": 30
+        }
+      }
+    },
+    "HostCommandEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "host.command"
+            },
+            "v": {
+              "const": 1
+            },
+            "data": {
+              "$ref": "#/$defs/HostCommandData"
             }
           }
         }

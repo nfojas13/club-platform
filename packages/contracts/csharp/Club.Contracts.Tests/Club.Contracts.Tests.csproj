@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../Club.Contracts/Club.Contracts.csproj" />
     <None Include="../../examples/*.json" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/protocol/*.json" LinkBase="examples/protocol" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

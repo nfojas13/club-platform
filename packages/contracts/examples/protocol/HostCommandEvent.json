@@ -1,0 +1,13 @@
+{
+  "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b07",
+  "type": "host.command",
+  "v": 1,
+  "branchId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b03",
+  "occurredAt": "2026-12-28T06:00:00Z",
+  "data": {
+    "commandId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b06",
+    "command": "message",
+    "message": "Closing at 10 pm.",
+    "expiresInSeconds": 30
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b07",
+  "type": "station.updated",
+  "v": 1,
+  "branchId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b03",
+  "occurredAt": "2026-12-28T06:00:00Z",
+  "data": {
+    "station": {
+      "stationId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b04",
+      "number": 7,
+      "name": "PC-07",
+      "status": "idle",
+      "staffLocked": false,
+      "blocked": false,
+      "duplicate": false,
+      "version": 3,
+      "lockMode": "follow_image"
+    },
+    "removed": false
+  }
+}

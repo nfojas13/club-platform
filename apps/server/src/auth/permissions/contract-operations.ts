@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
 import type { PermissionScope } from './decorators.js';
+import { PLANNED_OPERATIONS } from './planned-operations.js';
 
 /** What the contract says about who may call one operation. */
 export type ContractAccess =
   | { readonly kind: 'public' }
+  /** A PC (`x-device`), never an operator. */
+  | { readonly kind: 'device'; readonly allowedWhilePasswordChange: false }
   | { readonly kind: 'any-operator'; readonly allowedWhilePasswordChange: boolean }
   | {
       readonly kind: 'permission';
@@ -41,10 +44,12 @@ function accessOf(operationId: string, op: Record<string, unknown>): ContractAcc
     op['x-public'] === true,
     op['x-any-operator'] === true,
     op['x-required-permission'] !== undefined,
+    op['x-device'] === true,
   ].filter(Boolean).length;
   if (marks !== 1) throw new Error(`Contract operation ${operationId} has ${marks} access marks`);
   const allowedWhilePasswordChange = op['x-allowed-while-password-change'] === true;
   if (op['x-public'] === true) return { kind: 'public' };
+  if (op['x-device'] === true) return { kind: 'device', allowedWhilePasswordChange: false };
   if (op['x-any-operator'] === true) return { kind: 'any-operator', allowedWhilePasswordChange };
   const key = op['x-required-permission'];
   const scope = op['x-permission-scope'];
@@ -57,7 +62,10 @@ function accessOf(operationId: string, op: Record<string, unknown>): ContractAcc
   return { kind: 'permission', key: key as PermissionKey, scope, allowedWhilePasswordChange };
 }
 
-export function operationsOf(document: OpenApiLike): ContractOperation[] {
+export function operationsOf(
+  document: OpenApiLike,
+  planned: ReadonlySet<string> = new Set(),
+): ContractOperation[] {
   const base = document.servers?.[0]?.url ?? '';
   const operations: ContractOperation[] = [];
   for (const [path, item] of Object.entries(document.paths ?? {})) {
@@ -65,6 +73,7 @@ export function operationsOf(document: OpenApiLike): ContractOperation[] {
       const op = item[method] as Record<string, unknown> | undefined;
       if (op === undefined) continue;
       const operationId = typeof op.operationId === 'string' ? op.operationId : `${method} ${path}`;
+      if (planned.has(operationId)) continue;
       operations.push({
         method: method.toUpperCase(),
         path: normalizePath(`${base}${path}`),
@@ -76,8 +85,11 @@ export function operationsOf(document: OpenApiLike): ContractOperation[] {
   return operations;
 }
 
-/** Reads the contract package's generated OpenAPI document, the single source of truth. */
+/**
+ * Reads the contract package's generated OpenAPI document, the single source of truth. Planned
+ * operations are left out: they have no route yet.
+ */
 export function loadContractOperations(): ContractOperation[] {
   const file = createRequire(import.meta.url).resolve('@club/contracts/openapi.json');
-  return operationsOf(JSON.parse(readFileSync(file, 'utf8')) as OpenApiLike);
+  return operationsOf(JSON.parse(readFileSync(file, 'utf8')) as OpenApiLike, PLANNED_OPERATIONS);
 }

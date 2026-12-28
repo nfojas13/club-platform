@@ -2440,6 +2440,2813 @@
           }
         }
       }
+    },
+    "/devices/proof": {
+      "get": {
+        "operationId": "getServerProof",
+        "summary": "Shows that the server knows a setup key.",
+        "description": "The client asks this after the certificate check and before it sends the key, a password or anything else. An unknown or revoked key id answers 401 setup_key_invalid. Rate limited so that 200 PCs booting at once are not refused.",
+        "x-public": true,
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProofKeyId"
+          },
+          {
+            "$ref": "#/components/parameters/ProofNonce"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerProof"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/devices/hello": {
+      "post": {
+        "operationId": "helloDevice",
+        "summary": "A PC says who it is; an unknown MAC address is added.",
+        "description": "Needs a live setup key (401 setup_key_invalid). A new MAC address gets a station in the branch of the key, in the default group, named after the computer or PC-nn and numbered from the computer name if free, else the next free number, in one transaction; repeated or simultaneous calls add it once, so no Idempotency-Key. A blocked or removed address answers 403 device_blocked or device_removed and nothing is created. A client older than the server accepts answers 403 client_too_old. Audited only when a PC is added. A MAC address that is active in another branch answers 403 device_other_branch: the PC is never moved and nothing about it is returned (to move one, remove it there and allow it again). At most 250 new PCs per branch in 10 minutes (429 rate_limited); known PCs do not count.",
+        "x-public": true,
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceHelloRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceIdentity"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "device.added"
+      }
+    },
+    "/devices/token": {
+      "post": {
+        "operationId": "createDeviceToken",
+        "summary": "Gets a device token.",
+        "description": "Only for a live setup key (401 setup_key_invalid) and the MAC address of an active PC (401 device_unknown: call hello; 403 device_blocked or device_removed). 403 client_too_old as for hello. The server keeps no copy of the token. Not audited: every PC asks every few minutes. The setup key must be of the same branch as the device, else 401 device_unknown, as for an unknown address. While the PC has a live host socket with another boot id it answers 409 duplicate_device and the seat is flagged duplicate.",
+        "x-public": true,
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/devices/me": {
+      "get": {
+        "operationId": "getDeviceSelf",
+        "summary": "Returns this PC and its seat.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceIdentity"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "While the PC has a live host socket with a boot id other than the one in the token: 409 duplicate_device."
+      }
+    },
+    "/branches/{branchId}/setup-codes": {
+      "get": {
+        "operationId": "listSetupCodes",
+        "summary": "Lists setup codes, without their keys.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCodeList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSetupCode",
+        "summary": "Makes a setup code and shows it once.",
+        "description": "No Idempotency-Key, because the response holds the key, which must not be stored. At most two live codes per branch (409 setup_key_limit), so a retry that made a second one is visible and can be revoked.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedSetupCode"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "setup_code.created"
+      }
+    },
+    "/branches/{branchId}/setup-codes/{setupCodeId}/revoke": {
+      "post": {
+        "operationId": "revokeSetupCode",
+        "summary": "Revokes a setup code.",
+        "description": "Every PC on an image with this code is refused. Repeating it changes nothing. It also takes effect at once on tokens already given out with this key: they are refused (401 setup_key_invalid) and the host sockets that use them are closed.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/SetupCodeId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCode"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "setup_code.revoked"
+      }
+    },
+    "/branches/{branchId}/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "summary": "Lists the PCs of a branch, removed ones included.",
+        "x-required-permission": "hosts.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/DeviceStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/branches/{branchId}/devices/{deviceId}/block": {
+      "post": {
+        "operationId": "blockDevice",
+        "summary": "Blocks a PC.",
+        "description": "The seat stays on the map, marked. Ends its session. Survives reboots. Repeating it changes nothing.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/DeviceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDeviceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "device.blocked"
+      }
+    },
+    "/branches/{branchId}/devices/{deviceId}/allow": {
+      "post": {
+        "operationId": "allowDevice",
+        "summary": "Allows a blocked or removed PC again.",
+        "description": "A blocked PC is active again on its seat. A removed one is added afresh at its next start, in the branch of its setup key.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/DeviceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDeviceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "device.allowed"
+      }
+    },
+    "/branches/{branchId}/devices/{deviceId}/remove": {
+      "post": {
+        "operationId": "removeDevice",
+        "summary": "Removes a PC and takes its seat off the map.",
+        "description": "Ends its session. The address is remembered, so the PC cannot add itself again. The seat is retired.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/DeviceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDeviceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "device.removed"
+      }
+    },
+    "/branches/{branchId}/devices/{deviceId}/replace": {
+      "post": {
+        "operationId": "replaceDevice",
+        "summary": "Moves a newly added PC onto an existing seat.",
+        "description": "In one transaction: the PC in the path takes over the seat in the body, the address that seat had is removed, and the seat the new PC was added with is retired. 409 station_in_use while either seat has a session.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/DeviceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDeviceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "device.replaced"
+      }
+    },
+    "/branches/{branchId}/host-groups": {
+      "get": {
+        "operationId": "listHostGroups",
+        "summary": "Lists host groups.",
+        "x-required-permission": "hosts.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostGroupList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createHostGroup",
+        "summary": "Creates a host group.",
+        "description": "409 host_group_name_taken.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHostGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostGroup"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "host_group.created"
+      }
+    },
+    "/branches/{branchId}/host-groups/{hostGroupId}": {
+      "patch": {
+        "operationId": "updateHostGroup",
+        "summary": "Renames a host group.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/HostGroupId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHostGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostGroup"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "host_group.updated"
+      },
+      "delete": {
+        "operationId": "deleteHostGroup",
+        "summary": "Deletes a host group.",
+        "description": "A group with stations, or set as the default for new PCs, answers 409 host_group_in_use.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/HostGroupId"
+          },
+          {
+            "$ref": "#/components/parameters/VersionQuery"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "host_group.deleted"
+      }
+    },
+    "/branches/{branchId}/stations": {
+      "get": {
+        "operationId": "listStations",
+        "summary": "Lists stations.",
+        "x-required-permission": "hosts.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/IncludeRetired"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/branches/{branchId}/stations/{stationId}": {
+      "patch": {
+        "operationId": "updateStation",
+        "summary": "Renames, renumbers, regroups or sets the lock switch.",
+        "description": "409 station_number_taken or station_retired. Setting lockMode to lock_off, or setting trialReleaseMinutes to a number, also needs devices.manage in the branch (403 forbidden), because it opens a PC. The other changes, going back included, need only hosts.manage.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/StationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Station"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "station.updated"
+      },
+      "delete": {
+        "operationId": "retireStation",
+        "summary": "Removes a station that has no PC.",
+        "description": "A station with history is retired, not deleted. One with a PC answers 409 station_has_pc: remove the PC instead.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/StationId"
+          },
+          {
+            "$ref": "#/components/parameters/VersionQuery"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "station.retired"
+      }
+    },
+    "/branches/{branchId}/pc-settings": {
+      "get": {
+        "operationId": "getPcSettings",
+        "summary": "Returns the PC settings of a branch.",
+        "x-required-permission": "hosts.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcSettings"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePcSettings",
+        "summary": "Changes the PC settings of a branch.",
+        "description": "Connected PCs get the new settings at once, others at their next connection.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePcSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcSettings"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "pc_settings.updated"
+      }
+    },
+    "/branches/{branchId}/pc-settings/staff-code": {
+      "put": {
+        "operationId": "setStaffCode",
+        "summary": "Sets the staff unlock code.",
+        "description": "Write-only. Stored as a salted slow hash; never returned, logged, audited or sent to a PC.",
+        "x-required-permission": "devices.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStaffCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcSettings"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "pc_settings.staff_code_set"
+      }
+    },
+    "/branches/{branchId}/layouts": {
+      "get": {
+        "operationId": "listLayouts",
+        "summary": "Lists layouts with their positions.",
+        "x-required-permission": "hosts.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createLayout",
+        "summary": "Creates a layout.",
+        "description": "409 layout_name_taken.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLayoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "layout.created"
+      }
+    },
+    "/branches/{branchId}/layouts/{layoutId}": {
+      "patch": {
+        "operationId": "updateLayout",
+        "summary": "Renames a layout or saves its positions.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/LayoutId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLayoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "layout.updated"
+      },
+      "delete": {
+        "operationId": "deleteLayout",
+        "summary": "Deletes a layout.",
+        "x-required-permission": "hosts.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/LayoutId"
+          },
+          {
+            "$ref": "#/components/parameters/VersionQuery"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "layout.deleted"
+      }
+    },
+    "/customers": {
+      "get": {
+        "operationId": "listCustomers",
+        "summary": "Lists and searches members.",
+        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). Guests are not listed.",
+        "x-required-permission": "customers.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/CustomerStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/SearchText"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCustomer",
+        "summary": "Creates a member.",
+        "description": "409 username_taken. Needs the permission in the home branch given. The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).",
+        "x-required-permission": "customers.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "customer.created"
+      }
+    },
+    "/customers/{customerId}": {
+      "get": {
+        "operationId": "getCustomer",
+        "summary": "Returns one customer.",
+        "x-required-permission": "customers.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027)."
+      },
+      "patch": {
+        "operationId": "updateCustomer",
+        "summary": "Changes the name of a member.",
+        "x-required-permission": "customers.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "customer.updated",
+        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+      }
+    },
+    "/customers/{customerId}/reset-password": {
+      "post": {
+        "operationId": "resetCustomerPassword",
+        "summary": "Sets a temporary password.",
+        "x-required-permission": "customers.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetCustomerPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "customer.password_reset",
+        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+      }
+    },
+    "/customers/{customerId}/disable": {
+      "post": {
+        "operationId": "disableCustomer",
+        "summary": "Disables a member and ends their session.",
+        "x-required-permission": "customers.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeCustomerStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "customer.disabled",
+        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+      }
+    },
+    "/customers/{customerId}/enable": {
+      "post": {
+        "operationId": "enableCustomer",
+        "summary": "Enables a member.",
+        "x-required-permission": "customers.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeCustomerStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "customer.enabled",
+        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+      }
+    },
+    "/branches/{branchId}/stations/{stationId}/sessions": {
+      "post": {
+        "operationId": "startSession",
+        "summary": "Staff sign a member or guest in.",
+        "description": "Only on a connected, free seat: 409 station_offline, station_in_use, station_unavailable, member_in_use, member_disabled or guest_sign_in_off. A pending session of the member elsewhere is ended (signed_in_elsewhere).",
+        "x-required-permission": "sessions.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/StationId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "session.started"
+      }
+    },
+    "/branches/{branchId}/sessions/{playSessionId}/end": {
+      "post": {
+        "operationId": "endSession",
+        "summary": "Staff sign someone out.",
+        "description": "Also a pending session. A session that has ended is returned unchanged, whatever the version; otherwise a wrong version is 409 stale_version.",
+        "x-required-permission": "sessions.manage",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/PlaySessionId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "session.ended"
+      }
+    },
+    "/branches/{branchId}/stations/{stationId}/commands": {
+      "post": {
+        "operationId": "sendStationCommand",
+        "summary": "Locks, unlocks, messages, restarts, shuts down or wakes a seat.",
+        "description": "message, restart and shutdown need a connected PC (409 station_offline), expire after 30 s and are never delivered later. restart and shutdown end the session first. lock and unlock change the seat state, also while offline, and unlock never opens a PC without a session. wake needs a PC (409 station_has_no_pc) and the LAN helper (409 wake_unavailable); sent does not mean woken.",
+        "x-required-permission": "hosts.control",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/StationId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationCommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCommandResult"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "station.command_sent"
+      }
+    },
+    "/branches/{branchId}/stations/{stationId}/service-state": {
+      "post": {
+        "operationId": "setStationServiceState",
+        "summary": "Puts a seat into maintenance or back.",
+        "description": "Maintenance is refused while someone is signed in (409 station_in_use).",
+        "x-required-permission": "hosts.control",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          },
+          {
+            "$ref": "#/components/parameters/StationId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetServiceStateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Station"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "station.service_state_changed"
+      }
+    },
+    "/branches/{branchId}/live-map": {
+      "get": {
+        "operationId": "getLiveMap",
+        "summary": "Returns every seat with its state.",
+        "x-required-permission": "hosts.view",
+        "x-permission-scope": "branch-filtered",
+        "security": [
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BranchId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveMap"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/client/login": {
+      "post": {
+        "operationId": "clientLogin",
+        "summary": "A member signs in at this PC.",
+        "description": "Wrong name, wrong password and a disabled member all answer 401 invalid_credentials, in about the same time; attempts are limited per name and PC, apart from operator sign-ins. A temporary password answers 403 password_change_required and starts no session. 409 station_in_use, station_unavailable or member_in_use; a pending session of the same member elsewhere is ended and replaced. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. Failed passwords are counted apart from operators, in three layers: per (name, PC), 5 failures in 15 minutes and then refused until the wait ends; per name over all PCs, above 20 in 15 minutes one attempt per 30 s; per source IP, above 50 in 15 minutes each attempt is delayed. The last two never lock. Thresholds are configuration.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientLoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSession"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "session.started"
+      }
+    },
+    "/client/change-password": {
+      "post": {
+        "operationId": "clientChangePassword",
+        "summary": "Replaces a temporary password and signs in.",
+        "description": "Refusals as for /client/login. password_unchanged and password_too_weak are field codes. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. A wrong currentPassword counts in the same three layers as /client/login.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSession"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "customer.password_changed"
+      }
+    },
+    "/client/guest": {
+      "post": {
+        "operationId": "clientGuestLogin",
+        "summary": "Signs a new guest in at this PC.",
+        "description": "409 guest_sign_in_off, station_in_use or station_unavailable. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSession"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "session.started"
+      }
+    },
+    "/client/me": {
+      "get": {
+        "operationId": "getClientSession",
+        "summary": "Returns the session of this PC.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMe"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline."
+      }
+    },
+    "/client/logout": {
+      "post": {
+        "operationId": "clientLogout",
+        "summary": "Ends the session of this PC.",
+        "description": "Only the named session and only on this PC. A repeat, an ended session or one of another seat answers 204 and changes nothing. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientLogoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "session.ended"
+      }
+    },
+    "/client/staff-unlock": {
+      "post": {
+        "operationId": "clientStaffUnlock",
+        "summary": "Checks the staff unlock code typed at this PC.",
+        "description": "A wrong code answers 403 invalid_staff_code, no code set 409 staff_code_not_set. Audited either way. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. Limited per PC (5 wrong tries in 5 minutes) and per branch (20 wrong tries in 15 minutes over all PCs); while either is reached every try answers 429, and the recovery code still works. Thresholds are configuration.",
+        "x-device": true,
+        "security": [
+          {
+            "DeviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffUnlockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Pragma": {
+                "$ref": "#/components/headers/Pragma"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-audit-action": "station.staff_unlocked"
+      }
     }
   },
   "components": {
@@ -2640,6 +5447,112 @@
             "club-web"
           ]
         }
+      },
+      "HostGroupId": {
+        "name": "hostGroupId",
+        "in": "path",
+        "required": true,
+        "description": "A host group of this branch; any other answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "StationId": {
+        "name": "stationId",
+        "in": "path",
+        "required": true,
+        "description": "A station of this branch; any other answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "DeviceId": {
+        "name": "deviceId",
+        "in": "path",
+        "required": true,
+        "description": "A PC of this branch; any other answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "SetupCodeId": {
+        "name": "setupCodeId",
+        "in": "path",
+        "required": true,
+        "description": "A setup code of this branch; any other answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "LayoutId": {
+        "name": "layoutId",
+        "in": "path",
+        "required": true,
+        "description": "A layout of this branch; any other answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "CustomerId": {
+        "name": "customerId",
+        "in": "path",
+        "required": true,
+        "description": "A customer of the club, of any branch. One that does not exist answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "PlaySessionId": {
+        "name": "playSessionId",
+        "in": "path",
+        "required": true,
+        "description": "A play session of this branch; any other answers 404.",
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "ProofKeyId": {
+        "name": "keyId",
+        "in": "query",
+        "required": true,
+        "description": "Which setup key the client holds.",
+        "schema": {
+          "$ref": "#/components/schemas/SetupKeyId"
+        }
+      },
+      "ProofNonce": {
+        "name": "nonce",
+        "in": "query",
+        "required": true,
+        "description": "A new random value for this question.",
+        "schema": {
+          "$ref": "#/components/schemas/ProtocolNonce"
+        }
+      },
+      "IncludeRetired": {
+        "name": "includeRetired",
+        "in": "query",
+        "description": "Also list retired stations.",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "DeviceStatusFilter": {
+        "name": "status",
+        "in": "query",
+        "description": "Only PCs with this status.",
+        "schema": {
+          "$ref": "#/components/schemas/DeviceStatus"
+        }
+      },
+      "CustomerStatusFilter": {
+        "name": "status",
+        "in": "query",
+        "description": "Only members with this status.",
+        "schema": {
+          "$ref": "#/components/schemas/CustomerStatus"
+        }
       }
     },
     "responses": {
@@ -2680,7 +5593,7 @@
         }
       },
       "Unauthorized": {
-        "description": "unauthenticated: no, expired or revoked access token, or a token of another audience.",
+        "description": "unauthenticated: no, expired or revoked access token, or a token of another audience. Device routes may instead name setup_key_invalid or device_unknown.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -2698,7 +5611,7 @@
         }
       },
       "Forbidden": {
-        "description": "forbidden: the operator lacks the permission, or password_change_required, or a more specific code named by the operation.",
+        "description": "forbidden: the operator lacks the permission, or password_change_required, or a more specific code named by the operation (for a PC: device_blocked, device_removed, client_too_old).",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -2817,6 +5730,12 @@
         "in": "cookie",
         "name": "__Secure-club_refresh",
         "description": "The web refresh cookie (see the Set-Cookie header of POST /auth/login). Used by logout, so an expired access token cannot stop a sign-out."
+      },
+      "DeviceBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "The token of a PC (POST /devices/token), at most 10 minutes. A separate audience: it is refused on operator routes, and an operator token is refused on device routes. The device row is checked on every request."
       }
     },
     "headers": {
@@ -2935,7 +5854,31 @@
           "reason_not_allowed",
           "operator_already_disabled",
           "operator_not_disabled",
-          "branch_already_archived"
+          "branch_already_archived",
+          "setup_key_invalid",
+          "setup_key_limit",
+          "device_unknown",
+          "device_blocked",
+          "device_removed",
+          "device_other_branch",
+          "duplicate_device",
+          "client_too_old",
+          "host_group_name_taken",
+          "host_group_in_use",
+          "station_number_taken",
+          "station_has_pc",
+          "station_has_no_pc",
+          "station_offline",
+          "station_in_use",
+          "station_unavailable",
+          "station_retired",
+          "layout_name_taken",
+          "member_in_use",
+          "member_disabled",
+          "guest_sign_in_off",
+          "invalid_staff_code",
+          "staff_code_not_set",
+          "wake_unavailable"
         ]
       },
       "KnownFieldProblemCode": {
@@ -3088,7 +6031,7 @@
       },
       "SessionUpdatedData": {
         "type": "object",
-        "description": "The example event of P1-04. Phase 2 adds the remaining session fields.",
+        "description": "A session started or changed. Topic branch:{branchId}:map. The server sends every field that has a value; those added in Phase 2 are optional in the schema only because v1 adds fields that way.",
         "required": [
           "sessionId",
           "stationId",
@@ -3109,6 +6052,24 @@
           },
           "version": {
             "$ref": "#/components/schemas/EntityVersion"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "customerKind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "pendingSince": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "endedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "endReason": {
+            "$ref": "#/components/schemas/SessionEndReason"
           }
         }
       },
@@ -3200,7 +6161,7 @@
       },
       "Topic": {
         "type": "string",
-        "description": "A subscription topic. Phase 1 has only branch:{branchId} (permission branches.view in that branch). An open string: the server refuses what it does not know as topic_unavailable.",
+        "description": "A subscription topic: branch:{branchId} (permission branches.view in that branch) or branch:{branchId}:map (hosts.view). An open string: the server refuses what it does not know as topic_unavailable.",
         "minLength": 1,
         "maxLength": 100
       },
@@ -3457,7 +6418,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string.",
+            "description": "bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable; on the host socket also client_too_old, device_blocked, device_removed, setup_key_invalid or duplicate_device. An open string.",
             "pattern": "^[a-z][a-z_]*$"
           }
         }
@@ -3543,6 +6504,503 @@
           },
           "data": {
             "$ref": "#/components/schemas/BranchUpdatedData"
+          }
+        }
+      },
+      "StationUpdatedData": {
+        "type": "object",
+        "description": "The new state of one seat on the map. Topic branch:{branchId}:map. The status changes without the row changing (a PC goes offline), so apply the event with the latest occurredAt. When removed is true the seat left the map.",
+        "required": [
+          "station",
+          "removed"
+        ],
+        "properties": {
+          "station": {
+            "$ref": "#/components/schemas/LiveStation"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StationUpdatedEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "station.updated"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/StationUpdatedData"
+          }
+        }
+      },
+      "HostAuthenticateRequest": {
+        "type": "object",
+        "description": "PC to host socket. The first message, and sent again with a new device token before the current one expires. Never log it. The boot id in the token is authoritative: bootId must equal it (else bad_message and close). The first accepted authenticate with a boot id other than that of the open session ends the session (pc_rebooted), audited with the PC as source. A token request never ends a session.",
+        "required": [
+          "type",
+          "accessToken",
+          "bootId",
+          "clientVersion"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always authenticate.",
+            "const": "authenticate"
+          },
+          "accessToken": {
+            "type": "string",
+            "description": "A device token.",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "bootId": {
+            "$ref": "#/components/schemas/BootId"
+          },
+          "clientVersion": {
+            "$ref": "#/components/schemas/ClientVersion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HostHeartbeatRequest": {
+        "type": "object",
+        "description": "PC to host socket, every heartbeatIntervalSeconds. bootId must equal the one in the token, else the socket is closed.",
+        "required": [
+          "type",
+          "bootId",
+          "clientVersion"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always heartbeat.",
+            "const": "heartbeat"
+          },
+          "bootId": {
+            "$ref": "#/components/schemas/BootId"
+          },
+          "clientVersion": {
+            "$ref": "#/components/schemas/ClientVersion"
+          },
+          "computerName": {
+            "$ref": "#/components/schemas/ComputerName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CommandOutcome": {
+        "type": "string",
+        "description": "done: carried out. expired: arrived too late. duplicate: this id was handled already. failed: it could not be done.",
+        "enum": [
+          "done",
+          "expired",
+          "duplicate",
+          "failed"
+        ]
+      },
+      "HostCommandResultRequest": {
+        "type": "object",
+        "description": "PC to host socket.",
+        "required": [
+          "type",
+          "commandId",
+          "outcome"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always command_result.",
+            "const": "command_result"
+          },
+          "commandId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CommandOutcome"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HostLogLevel": {
+        "type": "string",
+        "description": "Only problems are sent.",
+        "enum": [
+          "warning",
+          "error"
+        ]
+      },
+      "HostLogEntryInput": {
+        "type": "object",
+        "required": [
+          "level",
+          "message"
+        ],
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/HostLogLevel"
+          },
+          "message": {
+            "type": "string",
+            "description": "Never a password, token, key or setup code.",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "secondsAgo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long before sending it happened. The PC clock is not sent.",
+            "minimum": 0,
+            "maximum": 86400
+          }
+        },
+        "additionalProperties": false
+      },
+      "HostLogRequest": {
+        "type": "object",
+        "description": "PC to host socket. Warnings and errors from a buffer in memory: a diskless PC keeps no log file.",
+        "required": [
+          "type",
+          "entries"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always log.",
+            "const": "log"
+          },
+          "entries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/HostLogEntryInput"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "HostRecoveryUsedRequest": {
+        "type": "object",
+        "description": "PC to host socket, after reconnecting: the recovery code opened this PC. It is audited. With sessionId it ends that session if it is still the open one of this PC; without sessionId it ends nothing.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always recovery_used.",
+            "const": "recovery_used"
+          },
+          "sessionId": {
+            "$ref": "#/components/schemas/EntityId"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HostAuthenticatedData": {
+        "type": "object",
+        "description": "Answers each accepted authenticate of a PC.",
+        "required": [
+          "expiresInSeconds",
+          "heartbeatIntervalSeconds",
+          "serverTime"
+        ],
+        "properties": {
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Until the token just sent expires.",
+            "minimum": 0
+          },
+          "heartbeatIntervalSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "serverTime": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          }
+        }
+      },
+      "HostAuthenticatedEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "host.authenticated"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HostAuthenticatedData"
+          }
+        }
+      },
+      "HostConfigData": {
+        "type": "object",
+        "description": "The settings of this seat and its branch, whole, after authenticate and on every change. Applying it twice changes nothing.",
+        "required": [
+          "stationId",
+          "stationNumber",
+          "stationName",
+          "lockMode",
+          "guestSignInEnabled",
+          "offlineTimeoutSeconds"
+        ],
+        "properties": {
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "stationNumber": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "stationName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "lockMode": {
+            "$ref": "#/components/schemas/StationLockMode"
+          },
+          "trialReleaseMinutes": {
+            "$ref": "#/components/schemas/TrialReleaseMinutes"
+          },
+          "guestSignInEnabled": {
+            "type": "boolean"
+          },
+          "offlineTimeoutSeconds": {
+            "$ref": "#/components/schemas/OfflineTimeoutSeconds"
+          }
+        }
+      },
+      "HostConfigEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "host.config"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HostConfigData"
+          }
+        }
+      },
+      "SeatSession": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "customerKind",
+          "displayName",
+          "startedAt"
+        ],
+        "properties": {
+          "sessionId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "customerKind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          }
+        }
+      },
+      "HostSeatStateData": {
+        "type": "object",
+        "description": "The whole state of the seat, after authenticate and on every change (ADR 0024). Without session nobody is signed in: the PC locks. Applying it twice changes nothing.",
+        "required": [
+          "serverTime",
+          "staffLocked",
+          "maintenance"
+        ],
+        "properties": {
+          "serverTime": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SeatSession"
+          },
+          "staffLocked": {
+            "type": "boolean",
+            "description": "Staff locked the screen. It never unlocks a PC without a session."
+          },
+          "maintenance": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HostSeatStateEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "host.seat_state"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HostSeatStateData"
+          }
+        }
+      },
+      "HostCommandType": {
+        "type": "string",
+        "description": "The one-off commands. A closed list in v1: a new command gets a new event type, so that an older PC ignores it.",
+        "enum": [
+          "message",
+          "restart",
+          "shutdown"
+        ]
+      },
+      "HostCommandData": {
+        "type": "object",
+        "description": "Sent once, never queued or sent again. A PC ignores a command id it has seen and one older than expiresInSeconds, and runs only its own fixed action for each type: nothing in a command is run as text.",
+        "required": [
+          "commandId",
+          "command",
+          "expiresInSeconds"
+        ],
+        "properties": {
+          "commandId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "command": {
+            "$ref": "#/components/schemas/HostCommandType"
+          },
+          "message": {
+            "$ref": "#/components/schemas/MessageText"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From receipt. The PC clock is not used.",
+            "minimum": 1,
+            "maximum": 30
+          }
+        }
+      },
+      "HostCommandEvent": {
+        "type": "object",
+        "description": "Every WebSocket message. Read this first; read data only when both type and v are known, and ignore the message otherwise.",
+        "required": [
+          "id",
+          "type",
+          "v",
+          "occurredAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "host.command"
+          },
+          "v": {
+            "const": 1
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Absent when the event does not belong to one branch."
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HostCommandData"
           }
         }
       },
@@ -4610,7 +8068,7 @@
           },
           "actorType": {
             "type": "string",
-            "description": "operator, customer or system. An open string.",
+            "description": "operator, customer, device or system. An open string.",
             "pattern": "^[a-z][a-z_]*$"
           },
           "actorId": {
@@ -4646,6 +8104,10 @@
           },
           "occurredAt": {
             "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "deviceId": {
+            "$ref": "#/components/schemas/EntityId",
+            "description": "The PC the action came from."
           }
         }
       },
@@ -4846,6 +8308,1527 @@
           }
         }
       },
+      "MacAddress": {
+        "type": "string",
+        "description": "The one written form of a MAC address: six pairs of lower-case hex digits joined by colons. It is the address of the adapter that carries the connection to the server. The server refuses an all-zero, broadcast or multicast address (invalid_value). Unique in the whole installation, not per branch. ADR 0023.",
+        "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"
+      },
+      "BootId": {
+        "type": "string",
+        "description": "A UUID in lower case that the PC makes once at each boot and keeps only until the next one. A service restart without a reboot keeps it (ADR 0024).",
+        "format": "uuid",
+        "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+      },
+      "ClientVersion": {
+        "type": "string",
+        "description": "The version of the installed client, for example 2.3.0. Compared number by number. ADR 0027.",
+        "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}(\\.\\d{1,5})?$"
+      },
+      "ComputerName": {
+        "type": "string",
+        "description": "The Windows computer name. Only a hint for the name and number of a new seat. Windows allows characters that this pattern does not: the client then leaves the field out, so that an odd name never stops a PC from being added.",
+        "minLength": 1,
+        "maxLength": 63,
+        "pattern": "^[A-Za-z0-9._-]+$"
+      },
+      "SetupKey": {
+        "type": "string",
+        "description": "The secret of a setup code: 32 random bytes as unpadded base64url. Only ever in a request. The server stores only its SHA-256. It never goes to a log.",
+        "writeOnly": true,
+        "pattern": "^[A-Za-z0-9_-]{43}$"
+      },
+      "SetupKeyId": {
+        "type": "string",
+        "description": "Says which setup key is meant without revealing it: the first 16 lower-case hex digits of SHA-256(SHA-256(key bytes)).",
+        "pattern": "^[0-9a-f]{16}$"
+      },
+      "ProtocolNonce": {
+        "type": "string",
+        "description": "16 to 32 random bytes as unpadded base64url, new for every question.",
+        "pattern": "^[A-Za-z0-9_-]{22,43}$"
+      },
+      "SetupCodeText": {
+        "type": "string",
+        "description": "The setup code put into the PC image, in its one written form: CLUB1:<server name>[:<port>]:<setup key>. The server name is the lower-case DNS name in the server certificate; without a port it is 443. The key is a SetupKey. Secret: assume customers can read it from the image (ADR 0023).",
+        "pattern": "^CLUB1:[a-z0-9.-]{1,253}(:[0-9]{1,5})?:[A-Za-z0-9_-]{43}$"
+      },
+      "DiscoveryQuestion": {
+        "type": "object",
+        "description": "A client asks for the server: one UTF-8 JSON object in one UDP datagram, broadcast to DISCOVERY_PORT. The LAN helper ignores anything else, and anything over 200 bytes. ADR 0023, 0025.",
+        "required": [
+          "club",
+          "v",
+          "nonce"
+        ],
+        "properties": {
+          "club": {
+            "type": "string",
+            "description": "Always discover.",
+            "const": "discover"
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "const": 1
+          },
+          "nonce": {
+            "$ref": "#/components/schemas/ProtocolNonce"
+          }
+        }
+      },
+      "DiscoveryAnswer": {
+        "type": "object",
+        "description": "The answer, sent only to the sender. A hint of an address and nothing more: the client uses the source IP of the datagram and this port, then checks the certificate and the server proof before it sends anything.",
+        "required": [
+          "club",
+          "v",
+          "nonce",
+          "port"
+        ],
+        "properties": {
+          "club": {
+            "type": "string",
+            "description": "Always server.",
+            "const": "server"
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "const": 1
+          },
+          "nonce": {
+            "$ref": "#/components/schemas/ProtocolNonce"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The HTTPS port of the server.",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      },
+      "ServerProof": {
+        "type": "object",
+        "description": "The server shows that it knows the setup key. proof = base64url(HMAC-SHA-256(key = SHA-256(key bytes), message = UTF-8 of \"club-server-proof-v1\\n<nonce>\\n<keyId>\")).",
+        "required": [
+          "proof"
+        ],
+        "properties": {
+          "proof": {
+            "type": "string",
+            "description": "43 characters of unpadded base64url.",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "DeviceHelloRequest": {
+        "type": "object",
+        "description": "A PC says who it is; an unknown MAC address is added.",
+        "required": [
+          "setupKey",
+          "macAddress",
+          "clientVersion"
+        ],
+        "properties": {
+          "setupKey": {
+            "$ref": "#/components/schemas/SetupKey"
+          },
+          "macAddress": {
+            "$ref": "#/components/schemas/MacAddress"
+          },
+          "clientVersion": {
+            "$ref": "#/components/schemas/ClientVersion"
+          },
+          "computerName": {
+            "$ref": "#/components/schemas/ComputerName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeviceIdentity": {
+        "type": "object",
+        "description": "Who this PC is to the server.",
+        "required": [
+          "deviceId",
+          "branchId",
+          "stationId",
+          "stationNumber",
+          "stationName"
+        ],
+        "properties": {
+          "deviceId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "stationNumber": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "stationName": {
+            "$ref": "#/components/schemas/DisplayName"
+          }
+        }
+      },
+      "DeviceTokenRequest": {
+        "type": "object",
+        "description": "Asks for a device token.",
+        "required": [
+          "setupKey",
+          "macAddress",
+          "bootId",
+          "clientVersion"
+        ],
+        "properties": {
+          "setupKey": {
+            "$ref": "#/components/schemas/SetupKey"
+          },
+          "macAddress": {
+            "$ref": "#/components/schemas/MacAddress"
+          },
+          "bootId": {
+            "$ref": "#/components/schemas/BootId"
+          },
+          "clientVersion": {
+            "$ref": "#/components/schemas/ClientVersion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeviceTokenResponse": {
+        "type": "object",
+        "description": "A token of the device audience, valid for at most 10 minutes and kept in memory only. It is bound to the device, its branch, the setup key it was asked with and the boot id: it stops working at once when the key is revoked, and the boot id in it is the one the server believes.",
+        "required": [
+          "accessToken",
+          "accessTokenExpiresAt",
+          "expiresInSeconds",
+          "device"
+        ],
+        "properties": {
+          "accessToken": {
+            "$ref": "#/components/schemas/AccessToken"
+          },
+          "accessTokenExpiresAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Use this, not accessTokenExpiresAt: the PC clock may be wrong.",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceIdentity"
+          }
+        }
+      },
+      "SetupCode": {
+        "type": "object",
+        "description": "A setup key of a branch, without the key itself.",
+        "required": [
+          "id",
+          "branchId",
+          "keyId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/SetupKeyId"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "revokedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          }
+        }
+      },
+      "CreatedSetupCode": {
+        "type": "object",
+        "description": "The only time the code can be read. The server keeps a hash and cannot show it again.",
+        "required": [
+          "id",
+          "branchId",
+          "keyId",
+          "createdAt",
+          "setupCode"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/SetupKeyId"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "setupCode": {
+            "$ref": "#/components/schemas/SetupCodeText"
+          }
+        }
+      },
+      "SetupCodeList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupCode"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "HostGroup": {
+        "type": "object",
+        "description": "A zone of a branch, for example VIP.",
+        "required": [
+          "id",
+          "branchId",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "HostGroupList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HostGroup"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "CreateHostGroupRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateHostGroupRequest": {
+        "type": "object",
+        "required": [
+          "version",
+          "name"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StationServiceState": {
+        "type": "string",
+        "description": "Whether a seat may be used. No Phase 2 operation sets out_of_order (SettableServiceState); it is here for the later task that does.",
+        "enum": [
+          "in_service",
+          "maintenance",
+          "out_of_order"
+        ]
+      },
+      "StationLockMode": {
+        "type": "string",
+        "description": "The lock switch of a seat (ADR 0026). follow_image uses the lock default of the PC image. A closed list in v1: PCs read it.",
+        "enum": [
+          "follow_image",
+          "lock_on",
+          "lock_off"
+        ]
+      },
+      "TrialReleaseMinutes": {
+        "type": "integer",
+        "format": "int32",
+        "description": "A test safety: while set, a locked PC frees itself after this many minutes and says so on screen.",
+        "minimum": 1,
+        "maximum": 60
+      },
+      "Station": {
+        "type": "object",
+        "description": "A seat. Seats are made by adding PCs; there is no create operation.",
+        "required": [
+          "id",
+          "branchId",
+          "number",
+          "name",
+          "serviceState",
+          "lockMode",
+          "retired",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Unique in the branch among seats that are not retired.",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "hostGroupId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "serviceState": {
+            "$ref": "#/components/schemas/StationServiceState"
+          },
+          "lockMode": {
+            "$ref": "#/components/schemas/StationLockMode"
+          },
+          "trialReleaseMinutes": {
+            "$ref": "#/components/schemas/TrialReleaseMinutes"
+          },
+          "retired": {
+            "type": "boolean",
+            "description": "A seat with history that is no longer shown."
+          },
+          "deviceId": {
+            "$ref": "#/components/schemas/EntityId",
+            "description": "The PC of this seat. Absent when it has none."
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "StationList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Station"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "UpdateStationRequest": {
+        "type": "object",
+        "description": "Send only the fields to change.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "hostGroupId": {
+            "description": "null takes the seat out of its group.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntityId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockMode": {
+            "$ref": "#/components/schemas/StationLockMode"
+          },
+          "trialReleaseMinutes": {
+            "description": "null ends the trial release.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrialReleaseMinutes"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeviceStatus": {
+        "type": "string",
+        "description": "active may connect. blocked keeps its seat and is refused. removed has no seat and is refused until allowed again.",
+        "enum": [
+          "active",
+          "blocked",
+          "removed"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "description": "A PC the server knows, by its MAC address.",
+        "required": [
+          "id",
+          "branchId",
+          "macAddress",
+          "status",
+          "duplicate",
+          "addedAt",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "macAddress": {
+            "$ref": "#/components/schemas/MacAddress"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "stationNumber": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "stationName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "computerName": {
+            "$ref": "#/components/schemas/ComputerName"
+          },
+          "ipAddress": {
+            "type": "string",
+            "description": "As the server last saw it.",
+            "maxLength": 45
+          },
+          "clientVersion": {
+            "$ref": "#/components/schemas/ClientVersion"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "A second connection with this MAC address was refused recently."
+          },
+          "addedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "lastSeenAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "DeviceList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "ChangeDeviceRequest": {
+        "type": "object",
+        "description": "Block, allow again or remove.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReplaceDeviceRequest": {
+        "type": "object",
+        "description": "This newly added PC takes over an existing seat, for example after a new network card.",
+        "required": [
+          "version",
+          "stationId"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion",
+            "description": "Of the device in the path."
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId",
+            "description": "The seat to take over."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfflineTimeoutSeconds": {
+        "type": "integer",
+        "format": "int32",
+        "description": "After this long without the server a PC locks itself (ADR 0024).",
+        "minimum": 60,
+        "maximum": 600
+      },
+      "PcSettings": {
+        "type": "object",
+        "description": "The PC settings of a branch.",
+        "required": [
+          "branchId",
+          "guestSignInEnabled",
+          "offlineTimeoutSeconds",
+          "staffCodeSet",
+          "version"
+        ],
+        "properties": {
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "guestSignInEnabled": {
+            "type": "boolean"
+          },
+          "offlineTimeoutSeconds": {
+            "$ref": "#/components/schemas/OfflineTimeoutSeconds"
+          },
+          "staffCodeSet": {
+            "type": "boolean",
+            "description": "Whether a staff unlock code exists. The code itself is never returned."
+          },
+          "defaultHostGroupId": {
+            "$ref": "#/components/schemas/EntityId",
+            "description": "The group of newly added seats."
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "UpdatePcSettingsRequest": {
+        "type": "object",
+        "description": "Send only the fields to change.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "guestSignInEnabled": {
+            "type": "boolean"
+          },
+          "offlineTimeoutSeconds": {
+            "$ref": "#/components/schemas/OfflineTimeoutSeconds"
+          },
+          "defaultHostGroupId": {
+            "description": "null adds new seats without a group.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntityId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "StaffCode": {
+        "type": "string",
+        "description": "The staff unlock code of a branch: 8 to 64 characters. Only ever in a request. Stored as a salted slow hash and never sent to a PC.",
+        "writeOnly": true,
+        "minLength": 8,
+        "maxLength": 64
+      },
+      "SetStaffCodeRequest": {
+        "type": "object",
+        "required": [
+          "version",
+          "staffCode"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "staffCode": {
+            "$ref": "#/components/schemas/StaffCode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StaffUnlockRequest": {
+        "type": "object",
+        "description": "A code typed at the lock screen.",
+        "required": [
+          "staffCode"
+        ],
+        "properties": {
+          "staffCode": {
+            "type": "string",
+            "description": "Only the maximum length is checked, so that every wrong code counts.",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false
+      },
+      "LayoutRotation": {
+        "type": "integer",
+        "format": "int32",
+        "description": "Degrees, clockwise.",
+        "minimum": 0,
+        "maximum": 359
+      },
+      "LayoutItem": {
+        "type": "object",
+        "description": "Where a seat is drawn, in grid cells.",
+        "required": [
+          "stationId",
+          "x",
+          "y",
+          "rotation"
+        ],
+        "properties": {
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "x": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "rotation": {
+            "$ref": "#/components/schemas/LayoutRotation"
+          }
+        }
+      },
+      "LayoutItemInput": {
+        "type": "object",
+        "required": [
+          "stationId",
+          "x",
+          "y",
+          "rotation"
+        ],
+        "properties": {
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "x": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "rotation": {
+            "$ref": "#/components/schemas/LayoutRotation"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Layout": {
+        "type": "object",
+        "description": "A floor plan of a branch.",
+        "required": [
+          "id",
+          "branchId",
+          "name",
+          "items",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LayoutItem"
+            }
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "LayoutList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Layout"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "CreateLayoutRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/LayoutItemInput"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateLayoutRequest": {
+        "type": "object",
+        "description": "items, when sent, replaces every position. Seats of another branch and a seat listed twice are refused.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/LayoutItemInput"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerKind": {
+        "type": "string",
+        "description": "A closed list: PCs read it.",
+        "enum": [
+          "member",
+          "guest"
+        ]
+      },
+      "CustomerStatus": {
+        "type": "string",
+        "description": "A disabled member cannot sign in.",
+        "enum": [
+          "active",
+          "disabled"
+        ]
+      },
+      "MemberPassword": {
+        "type": "string",
+        "description": "A new password of a member: 8 to 128 characters after NFKC normalization, common passwords and the username or display name refused (Q35). A temporary password of a member does not expire (unlike an operator's); it must still be changed at the first sign-in. Only ever in a request.",
+        "writeOnly": true,
+        "minLength": 8,
+        "maxLength": 128
+      },
+      "Customer": {
+        "type": "object",
+        "description": "A member or guest. Members belong to the whole club, not to one branch.",
+        "required": [
+          "id",
+          "kind",
+          "displayName",
+          "status",
+          "mustChangePassword",
+          "homeBranchId",
+          "createdAt",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "username": {
+            "$ref": "#/components/schemas/Username",
+            "description": "Absent for a guest."
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CustomerStatus"
+          },
+          "mustChangePassword": {
+            "type": "boolean"
+          },
+          "consentAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "homeBranchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "CustomerList": {
+        "type": "object",
+        "description": "A page of results.",
+        "required": [
+          "items",
+          "page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customer"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        }
+      },
+      "CreateCustomerRequest": {
+        "type": "object",
+        "description": "Creates a member. The temporary password must be changed at the first sign-in.",
+        "required": [
+          "username",
+          "displayName",
+          "temporaryPassword",
+          "consent",
+          "homeBranchId"
+        ],
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "temporaryPassword": {
+            "$ref": "#/components/schemas/MemberPassword"
+          },
+          "consent": {
+            "type": "boolean",
+            "const": true,
+            "description": "The member agreed to the club storing their data. The server records when."
+          },
+          "homeBranchId": {
+            "$ref": "#/components/schemas/EntityId"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCustomerRequest": {
+        "type": "object",
+        "required": [
+          "version",
+          "displayName"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResetCustomerPasswordRequest": {
+        "type": "object",
+        "description": "Sets a temporary password.",
+        "required": [
+          "version",
+          "temporaryPassword"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "temporaryPassword": {
+            "$ref": "#/components/schemas/MemberPassword"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeCustomerStatusRequest": {
+        "type": "object",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Goes to the audit log.",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "SessionStatus": {
+        "type": "string",
+        "description": "suspended is not used before a later phase. pending means the PC lost contact (ADR 0024).",
+        "enum": [
+          "suspended",
+          "active",
+          "pending",
+          "ended"
+        ]
+      },
+      "SessionEndReason": {
+        "type": "string",
+        "description": "Why a session ended.",
+        "enum": [
+          "signed_out",
+          "ended_by_operator",
+          "operator_restart",
+          "operator_shutdown",
+          "connection_lost",
+          "pc_rebooted",
+          "signed_in_elsewhere",
+          "member_disabled",
+          "pc_blocked",
+          "pc_removed",
+          "recovery_code_used"
+        ]
+      },
+      "SessionStarter": {
+        "type": "string",
+        "description": "pc: the customer at the seat. operator: staff from the manager app.",
+        "enum": [
+          "pc",
+          "operator"
+        ]
+      },
+      "SessionCustomer": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "displayName"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "description": "Who sat where and when. Times are from the database clock. Nothing is charged in Phase 2.",
+        "required": [
+          "id",
+          "branchId",
+          "stationId",
+          "customer",
+          "status",
+          "startedAt",
+          "startedBy",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "branchId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/SessionCustomer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "startedBy": {
+            "$ref": "#/components/schemas/SessionStarter"
+          },
+          "pendingSince": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "endedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "endReason": {
+            "$ref": "#/components/schemas/SessionEndReason"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "StartSessionRequest": {
+        "type": "object",
+        "description": "Staff sign someone in to a seat. customerId is required for a member and refused for a guest, which gets a new guest record.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "customerId": {
+            "$ref": "#/components/schemas/EntityId"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EndSessionRequest": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StationCommandType": {
+        "type": "string",
+        "description": "What staff can do to a seat. lock and unlock change the seat state, so they survive a reconnect; message, restart and shutdown are sent once; wake goes through the LAN helper.",
+        "enum": [
+          "lock",
+          "unlock",
+          "message",
+          "restart",
+          "shutdown",
+          "wake"
+        ]
+      },
+      "MessageText": {
+        "type": "string",
+        "description": "Plain text shown on the PC. Line breaks are allowed, other control characters are not.",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+      },
+      "StationCommandRequest": {
+        "type": "object",
+        "description": "message is required for type message and refused for the others.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/StationCommandType"
+          },
+          "message": {
+            "$ref": "#/components/schemas/MessageText"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CommandStatus": {
+        "type": "string",
+        "description": "applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.",
+        "enum": [
+          "applied",
+          "sent"
+        ]
+      },
+      "StationCommandResult": {
+        "type": "object",
+        "required": [
+          "commandId",
+          "type",
+          "status"
+        ],
+        "properties": {
+          "commandId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "type": {
+            "$ref": "#/components/schemas/StationCommandType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CommandStatus"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          }
+        }
+      },
+      "SetServiceStateRequest": {
+        "type": "object",
+        "description": "Maintenance on or off.",
+        "required": [
+          "version",
+          "serviceState"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion",
+            "description": "Of the station."
+          },
+          "serviceState": {
+            "$ref": "#/components/schemas/SettableServiceState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MapStatus": {
+        "type": "string",
+        "description": "Calculated by the server, never stored. In order of precedence: out_of_order, maintenance, offline (no live connection and no open session), connection_lost (the session is pending), in_use, locked (staff locked it), idle.",
+        "enum": [
+          "offline",
+          "idle",
+          "in_use",
+          "locked",
+          "connection_lost",
+          "maintenance",
+          "out_of_order"
+        ]
+      },
+      "LiveSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "customerKind",
+          "displayName",
+          "status",
+          "startedAt",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "customerKind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion"
+          }
+        }
+      },
+      "LiveStation": {
+        "type": "object",
+        "description": "One seat on the map. lockMode lock_off or a trialReleaseMinutes means the lock of this seat is off or releases itself: the map must show it.",
+        "required": [
+          "stationId",
+          "number",
+          "name",
+          "status",
+          "lockMode",
+          "staffLocked",
+          "blocked",
+          "duplicate",
+          "version"
+        ],
+        "properties": {
+          "stationId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "name": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "hostGroupId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MapStatus"
+          },
+          "staffLocked": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Its PC is blocked."
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "A second PC with the same MAC address was refused recently."
+          },
+          "session": {
+            "$ref": "#/components/schemas/LiveSession"
+          },
+          "clientVersion": {
+            "$ref": "#/components/schemas/ClientVersion"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EntityVersion",
+            "description": "Of the station, for edits and maintenance."
+          },
+          "lockMode": {
+            "$ref": "#/components/schemas/StationLockMode"
+          },
+          "trialReleaseMinutes": {
+            "$ref": "#/components/schemas/TrialReleaseMinutes"
+          }
+        }
+      },
+      "LiveMap": {
+        "type": "object",
+        "description": "Every seat of the branch that is not retired, without paging.",
+        "required": [
+          "serverTime",
+          "stations"
+        ],
+        "properties": {
+          "serverTime": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveStation"
+            }
+          }
+        }
+      },
+      "ClientLoginRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          },
+          "password": {
+            "$ref": "#/components/schemas/LoginPassword"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClientChangePasswordRequest": {
+        "type": "object",
+        "description": "Replaces a temporary password and signs in.",
+        "required": [
+          "username",
+          "currentPassword",
+          "newPassword"
+        ],
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          },
+          "currentPassword": {
+            "$ref": "#/components/schemas/LoginPassword"
+          },
+          "newPassword": {
+            "$ref": "#/components/schemas/MemberPassword"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClientSession": {
+        "type": "object",
+        "description": "What the PC shows. The time used is counted from startedAt and serverTime with a monotonic timer.",
+        "required": [
+          "sessionId",
+          "customerKind",
+          "displayName",
+          "startedAt",
+          "serverTime"
+        ],
+        "properties": {
+          "sessionId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "customerKind": {
+            "$ref": "#/components/schemas/CustomerKind"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/DisplayName"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "serverTime": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          }
+        }
+      },
+      "ClientMe": {
+        "type": "object",
+        "description": "The session of this PC, if any.",
+        "required": [
+          "serverTime"
+        ],
+        "properties": {
+          "serverTime": {
+            "$ref": "#/components/schemas/UtcTimestamp"
+          },
+          "session": {
+            "$ref": "#/components/schemas/ClientSession"
+          }
+        }
+      },
+      "ClientLogoutRequest": {
+        "type": "object",
+        "description": "Ends that session only, so a late report cannot end the next one.",
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "signedOutOffline": {
+            "type": "boolean",
+            "description": "The user signed out while the server was unreachable."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SettableServiceState": {
+        "type": "string",
+        "description": "The states staff can set in Phase 2.",
+        "enum": [
+          "in_service",
+          "maintenance"
+        ]
+      },
       "KnownEvent": {
         "description": "Every event of this contract version. Narrow it by type.",
         "oneOf": [
@@ -4869,6 +9852,21 @@
           },
           {
             "$ref": "#/components/schemas/BranchUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/StationUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HostAuthenticatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HostConfigEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HostSeatStateEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HostCommandEvent"
           }
         ]
       }

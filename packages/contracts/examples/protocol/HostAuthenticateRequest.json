@@ -1,0 +1,6 @@
+{
+  "type": "authenticate",
+  "accessToken": "device.token.example",
+  "bootId": "0198f2a4-7c1e-7b3a-9d52-1f6a0c9e4b01",
+  "clientVersion": "2.0.0"
+}

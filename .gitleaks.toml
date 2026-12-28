@@ -45,6 +45,8 @@ paths = ['''^packages/contracts/examples/''']
 regexes = [
   '''^eyJhbGciOiJFZERTQSJ9\.eyJzaWQiOiIwMTk4In0\.c2lnbmF0dXJl$''',
   '''^(q3Vx8mT2n0Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzM|Zk7LwH5aYb1cRf9sPd4eGjUo6iNtXvKzMq3Vx8mT2n0)$''',
+  # The setup key of the PC protocol examples and the server proof vector: the bytes 0 to 31 in order.
+  '''^AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8$''',
 ]
 
 [[allowlists]]

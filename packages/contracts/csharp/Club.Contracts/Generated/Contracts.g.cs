@@ -227,6 +227,102 @@ namespace Club.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"branch_already_archived")]
         Branch_already_archived = 38,
 
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"setup_key_invalid")]
+        [System.Runtime.Serialization.EnumMember(Value = @"setup_key_invalid")]
+        Setup_key_invalid = 39,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"setup_key_limit")]
+        [System.Runtime.Serialization.EnumMember(Value = @"setup_key_limit")]
+        Setup_key_limit = 40,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"device_unknown")]
+        [System.Runtime.Serialization.EnumMember(Value = @"device_unknown")]
+        Device_unknown = 41,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"device_blocked")]
+        [System.Runtime.Serialization.EnumMember(Value = @"device_blocked")]
+        Device_blocked = 42,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"device_removed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"device_removed")]
+        Device_removed = 43,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"device_other_branch")]
+        [System.Runtime.Serialization.EnumMember(Value = @"device_other_branch")]
+        Device_other_branch = 44,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"duplicate_device")]
+        [System.Runtime.Serialization.EnumMember(Value = @"duplicate_device")]
+        Duplicate_device = 45,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"client_too_old")]
+        [System.Runtime.Serialization.EnumMember(Value = @"client_too_old")]
+        Client_too_old = 46,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"host_group_name_taken")]
+        [System.Runtime.Serialization.EnumMember(Value = @"host_group_name_taken")]
+        Host_group_name_taken = 47,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"host_group_in_use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"host_group_in_use")]
+        Host_group_in_use = 48,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_number_taken")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_number_taken")]
+        Station_number_taken = 49,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_has_pc")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_has_pc")]
+        Station_has_pc = 50,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_has_no_pc")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_has_no_pc")]
+        Station_has_no_pc = 51,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_offline")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_offline")]
+        Station_offline = 52,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_in_use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_in_use")]
+        Station_in_use = 53,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_unavailable")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_unavailable")]
+        Station_unavailable = 54,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_retired")]
+        [System.Runtime.Serialization.EnumMember(Value = @"station_retired")]
+        Station_retired = 55,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"layout_name_taken")]
+        [System.Runtime.Serialization.EnumMember(Value = @"layout_name_taken")]
+        Layout_name_taken = 56,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member_in_use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"member_in_use")]
+        Member_in_use = 57,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member_disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"member_disabled")]
+        Member_disabled = 58,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"guest_sign_in_off")]
+        [System.Runtime.Serialization.EnumMember(Value = @"guest_sign_in_off")]
+        Guest_sign_in_off = 59,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalid_staff_code")]
+        [System.Runtime.Serialization.EnumMember(Value = @"invalid_staff_code")]
+        Invalid_staff_code = 60,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"staff_code_not_set")]
+        [System.Runtime.Serialization.EnumMember(Value = @"staff_code_not_set")]
+        Staff_code_not_set = 61,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"wake_unavailable")]
+        [System.Runtime.Serialization.EnumMember(Value = @"wake_unavailable")]
+        Wake_unavailable = 62,
+
     }
 
     /// <summary>
@@ -383,7 +479,7 @@ namespace Club.Contracts
     }
 
     /// <summary>
-    /// The example event of P1-04. Phase 2 adds the remaining session fields.
+    /// A session started or changed. Topic branch:{branchId}:map. The server sends every field that has a value; those added in Phase 2 are optional in the schema only because v1 adds fields that way.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class SessionUpdatedData
@@ -400,6 +496,24 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public SessionStatus? Status { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("customerKind")]
+        public CustomerKind? CustomerKind { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public string? DisplayName { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("pendingSince")]
+        public System.DateTimeOffset? PendingSince { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("endedAt")]
+        public System.DateTimeOffset? EndedAt { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("endReason")]
+        public SessionEndReason? EndReason { get; init; } = default!;
 
     }
 
@@ -543,7 +657,7 @@ namespace Club.Contracts
     {
 
         /// <summary>
-        /// bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable. An open string.
+        /// bad_message, unauthenticated, password_change_required, timeout, rate_limited or unavailable; on the host socket also client_too_old, device_blocked, device_removed, setup_key_invalid or duplicate_device. An open string.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("code")]
         public required string Code { get; init; }
@@ -562,6 +676,330 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// The new state of one seat on the map. Topic branch:{branchId}:map. The status changes without the row changing (a PC goes offline), so apply the event with the latest occurredAt. When removed is true the seat left the map.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StationUpdatedData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("station")]
+        public required LiveStation Station { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("removed")]
+        public required bool Removed { get; init; }
+
+    }
+
+    /// <summary>
+    /// PC to host socket. The first message, and sent again with a new device token before the current one expires. Never log it. The boot id in the token is authoritative: bootId must equal it (else bad_message and close). The first accepted authenticate with a boot id other than that of the open session ends the session (pc_rebooted), audited with the PC as source. A token request never ends a session.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostAuthenticateRequest
+    {
+
+        /// <summary>
+        /// Always authenticate.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        /// <summary>
+        /// A device token.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("bootId")]
+        public required System.Guid BootId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("clientVersion")]
+        public required string ClientVersion { get; init; }
+
+    }
+
+    /// <summary>
+    /// PC to host socket, every heartbeatIntervalSeconds. bootId must equal the one in the token, else the socket is closed.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostHeartbeatRequest
+    {
+
+        /// <summary>
+        /// Always heartbeat.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("bootId")]
+        public required System.Guid BootId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("clientVersion")]
+        public required string ClientVersion { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("computerName")]
+        public string? ComputerName { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// done: carried out. expired: arrived too late. duplicate: this id was handled already. failed: it could not be done.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum CommandOutcome
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"done")]
+        [System.Runtime.Serialization.EnumMember(Value = @"done")]
+        Done = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"expired")]
+        [System.Runtime.Serialization.EnumMember(Value = @"expired")]
+        Expired = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"duplicate")]
+        [System.Runtime.Serialization.EnumMember(Value = @"duplicate")]
+        Duplicate = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"failed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"failed")]
+        Failed = 3,
+
+    }
+
+    /// <summary>
+    /// PC to host socket.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostCommandResultRequest
+    {
+
+        /// <summary>
+        /// Always command_result.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("commandId")]
+        public required System.Guid CommandId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("outcome")]
+        public required CommandOutcome Outcome { get; init; }
+
+    }
+
+    /// <summary>
+    /// Only problems are sent.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum HostLogLevel
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"warning")]
+        [System.Runtime.Serialization.EnumMember(Value = @"warning")]
+        Warning = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"error")]
+        [System.Runtime.Serialization.EnumMember(Value = @"error")]
+        Error = 1,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostLogEntryInput
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("level")]
+        public required HostLogLevel Level { get; init; }
+
+        /// <summary>
+        /// Never a password, token, key or setup code.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("message")]
+        public required string Message { get; init; }
+
+        /// <summary>
+        /// How long before sending it happened. The PC clock is not sent.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("secondsAgo")]
+        public int? SecondsAgo { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// PC to host socket. Warnings and errors from a buffer in memory: a diskless PC keeps no log file.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostLogRequest
+    {
+
+        /// <summary>
+        /// Always log.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("entries")]
+        public required System.Collections.Generic.ICollection<HostLogEntryInput> Entries { get; init; }
+
+    }
+
+    /// <summary>
+    /// PC to host socket, after reconnecting: the recovery code opened this PC. It is audited. With sessionId it ends that session if it is still the open one of this PC; without sessionId it ends nothing.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostRecoveryUsedRequest
+    {
+
+        /// <summary>
+        /// Always recovery_used.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required string Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public System.Guid? SessionId { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Answers each accepted authenticate of a PC.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostAuthenticatedData
+    {
+
+        /// <summary>
+        /// Until the token just sent expires.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expiresInSeconds")]
+        public required int ExpiresInSeconds { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("heartbeatIntervalSeconds")]
+        public required int HeartbeatIntervalSeconds { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("serverTime")]
+        public required System.DateTimeOffset ServerTime { get; init; }
+
+    }
+
+    /// <summary>
+    /// The settings of this seat and its branch, whole, after authenticate and on every change. Applying it twice changes nothing.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostConfigData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationNumber")]
+        public required int StationNumber { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationName")]
+        public required string StationName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("lockMode")]
+        public required StationLockMode LockMode { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("trialReleaseMinutes")]
+        public int? TrialReleaseMinutes { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("guestSignInEnabled")]
+        public required bool GuestSignInEnabled { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("offlineTimeoutSeconds")]
+        public required int OfflineTimeoutSeconds { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SeatSession
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public required System.Guid SessionId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("customerKind")]
+        public required CustomerKind CustomerKind { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("startedAt")]
+        public required System.DateTimeOffset StartedAt { get; init; }
+
+    }
+
+    /// <summary>
+    /// The whole state of the seat, after authenticate and on every change (ADR 0024). Without session nobody is signed in: the PC locks. Applying it twice changes nothing.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostSeatStateData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("serverTime")]
+        public required System.DateTimeOffset ServerTime { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("session")]
+        public SeatSession? Session { get; init; } = default!;
+
+        /// <summary>
+        /// Staff locked the screen. It never unlocks a PC without a session.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("staffLocked")]
+        public required bool StaffLocked { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("maintenance")]
+        public required bool Maintenance { get; init; }
+
+    }
+
+    /// <summary>
+    /// The one-off commands. A closed list in v1: a new command gets a new event type, so that an older PC ignores it.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum HostCommandType
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"message")]
+        [System.Runtime.Serialization.EnumMember(Value = @"message")]
+        Message = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"restart")]
+        [System.Runtime.Serialization.EnumMember(Value = @"restart")]
+        Restart = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shutdown")]
+        [System.Runtime.Serialization.EnumMember(Value = @"shutdown")]
+        Shutdown = 2,
+
+    }
+
+    /// <summary>
+    /// Sent once, never queued or sent again. A PC ignores a command id it has seen and one older than expiresInSeconds, and runs only its own fixed action for each type: nothing in a command is run as text.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostCommandData
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("commandId")]
+        public required System.Guid CommandId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("command")]
+        public required HostCommandType Command { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("message")]
+        public string? Message { get; init; } = default!;
+
+        /// <summary>
+        /// From receipt. The PC clock is not used.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expiresInSeconds")]
+        public required int ExpiresInSeconds { get; init; }
 
     }
 
@@ -1672,7 +2110,7 @@ namespace Club.Contracts
         public required System.Guid Id { get; init; }
 
         /// <summary>
-        /// operator, customer or system. An open string.
+        /// operator, customer, device or system. An open string.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("actorType")]
         public required string ActorType { get; init; }
@@ -1709,6 +2147,12 @@ namespace Club.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("occurredAt")]
         public required System.DateTimeOffset OccurredAt { get; init; }
+
+        /// <summary>
+        /// The PC the action came from.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("deviceId")]
+        public System.Guid? DeviceId { get; init; } = default!;
 
     }
 
@@ -1892,6 +2336,1412 @@ namespace Club.Contracts
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("remainingSeconds")]
         public int? RemainingSeconds { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// A client asks for the server: one UTF-8 JSON object in one UDP datagram, broadcast to DISCOVERY_PORT. The LAN helper ignores anything else, and anything over 200 bytes. ADR 0023, 0025.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DiscoveryQuestion
+    {
+
+        /// <summary>
+        /// Always discover.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("club")]
+        public required string Club { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("v")]
+        public required int V { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("nonce")]
+        public required string Nonce { get; init; }
+
+    }
+
+    /// <summary>
+    /// The answer, sent only to the sender. A hint of an address and nothing more: the client uses the source IP of the datagram and this port, then checks the certificate and the server proof before it sends anything.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DiscoveryAnswer
+    {
+
+        /// <summary>
+        /// Always server.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("club")]
+        public required string Club { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("v")]
+        public required int V { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("nonce")]
+        public required string Nonce { get; init; }
+
+        /// <summary>
+        /// The HTTPS port of the server.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("port")]
+        public required int Port { get; init; }
+
+    }
+
+    /// <summary>
+    /// The server shows that it knows the setup key. proof = base64url(HMAC-SHA-256(key = SHA-256(key bytes), message = UTF-8 of "club-server-proof-v1\n&lt;nonce&gt;\n&lt;keyId&gt;")).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ServerProof
+    {
+
+        /// <summary>
+        /// 43 characters of unpadded base64url.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("proof")]
+        public required string Proof { get; init; }
+
+    }
+
+    /// <summary>
+    /// A PC says who it is; an unknown MAC address is added.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DeviceHelloRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("setupKey")]
+        public required string SetupKey { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("macAddress")]
+        public required string MacAddress { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("clientVersion")]
+        public required string ClientVersion { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("computerName")]
+        public string? ComputerName { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Who this PC is to the server.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DeviceIdentity
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("deviceId")]
+        public required System.Guid DeviceId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationNumber")]
+        public required int StationNumber { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationName")]
+        public required string StationName { get; init; }
+
+    }
+
+    /// <summary>
+    /// Asks for a device token.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DeviceTokenRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("setupKey")]
+        public required string SetupKey { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("macAddress")]
+        public required string MacAddress { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("bootId")]
+        public required System.Guid BootId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("clientVersion")]
+        public required string ClientVersion { get; init; }
+
+    }
+
+    /// <summary>
+    /// A token of the device audience, valid for at most 10 minutes and kept in memory only. It is bound to the device, its branch, the setup key it was asked with and the boot id: it stops working at once when the key is revoked, and the boot id in it is the one the server believes.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DeviceTokenResponse
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accessTokenExpiresAt")]
+        public required System.DateTimeOffset AccessTokenExpiresAt { get; init; }
+
+        /// <summary>
+        /// Use this, not accessTokenExpiresAt: the PC clock may be wrong.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expiresInSeconds")]
+        public required int ExpiresInSeconds { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("device")]
+        public required DeviceIdentity Device { get; init; }
+
+    }
+
+    /// <summary>
+    /// A setup key of a branch, without the key itself.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SetupCode
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("keyId")]
+        public required string KeyId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("createdAt")]
+        public required System.DateTimeOffset CreatedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("revokedAt")]
+        public System.DateTimeOffset? RevokedAt { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// The only time the code can be read. The server keeps a hash and cannot show it again.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreatedSetupCode
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("keyId")]
+        public required string KeyId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("createdAt")]
+        public required System.DateTimeOffset CreatedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("setupCode")]
+        public required string SetupCode { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SetupCodeList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<SetupCode> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// A zone of a branch, for example VIP.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostGroup
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class HostGroupList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<HostGroup> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreateHostGroupRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateHostGroupRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+    }
+
+    /// <summary>
+    /// Whether a seat may be used. No Phase 2 operation sets out_of_order (SettableServiceState); it is here for the later task that does.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum StationServiceState
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"in_service")]
+        [System.Runtime.Serialization.EnumMember(Value = @"in_service")]
+        In_service = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"maintenance")]
+        [System.Runtime.Serialization.EnumMember(Value = @"maintenance")]
+        Maintenance = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"out_of_order")]
+        [System.Runtime.Serialization.EnumMember(Value = @"out_of_order")]
+        Out_of_order = 2,
+
+    }
+
+    /// <summary>
+    /// The lock switch of a seat (ADR 0026). follow_image uses the lock default of the PC image. A closed list in v1: PCs read it.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum StationLockMode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"follow_image")]
+        [System.Runtime.Serialization.EnumMember(Value = @"follow_image")]
+        Follow_image = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"lock_on")]
+        [System.Runtime.Serialization.EnumMember(Value = @"lock_on")]
+        Lock_on = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"lock_off")]
+        [System.Runtime.Serialization.EnumMember(Value = @"lock_off")]
+        Lock_off = 2,
+
+    }
+
+    /// <summary>
+    /// A seat. Seats are made by adding PCs; there is no create operation.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Station
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        /// <summary>
+        /// Unique in the branch among seats that are not retired.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("number")]
+        public required int Number { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("hostGroupId")]
+        public System.Guid? HostGroupId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("serviceState")]
+        public required StationServiceState ServiceState { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("lockMode")]
+        public required StationLockMode LockMode { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("trialReleaseMinutes")]
+        public int? TrialReleaseMinutes { get; init; } = default!;
+
+        /// <summary>
+        /// A seat with history that is no longer shown.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("retired")]
+        public required bool Retired { get; init; }
+
+        /// <summary>
+        /// The PC of this seat. Absent when it has none.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("deviceId")]
+        public System.Guid? DeviceId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StationList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<Station> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// Send only the fields to change.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateStationRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("number")]
+        public int? Number { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; init; } = default!;
+
+        /// <summary>
+        /// null takes the seat out of its group.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("hostGroupId")]
+        public System.Guid? HostGroupId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("lockMode")]
+        public StationLockMode? LockMode { get; init; } = default!;
+
+        /// <summary>
+        /// null ends the trial release.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("trialReleaseMinutes")]
+        public int? TrialReleaseMinutes { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// active may connect. blocked keeps its seat and is refused. removed has no seat and is refused until allowed again.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum DeviceStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"active")]
+        [System.Runtime.Serialization.EnumMember(Value = @"active")]
+        Active = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"blocked")]
+        [System.Runtime.Serialization.EnumMember(Value = @"blocked")]
+        Blocked = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"removed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"removed")]
+        Removed = 2,
+
+    }
+
+    /// <summary>
+    /// A PC the server knows, by its MAC address.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Device
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("macAddress")]
+        public required string MacAddress { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required DeviceStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public System.Guid? StationId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationNumber")]
+        public int? StationNumber { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationName")]
+        public string? StationName { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("computerName")]
+        public string? ComputerName { get; init; } = default!;
+
+        /// <summary>
+        /// As the server last saw it.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("ipAddress")]
+        public string? IpAddress { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("clientVersion")]
+        public string? ClientVersion { get; init; } = default!;
+
+        /// <summary>
+        /// A second connection with this MAC address was refused recently.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("duplicate")]
+        public required bool Duplicate { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("addedAt")]
+        public required System.DateTimeOffset AddedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("lastSeenAt")]
+        public System.DateTimeOffset? LastSeenAt { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class DeviceList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<Device> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// Block, allow again or remove.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ChangeDeviceRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// This newly added PC takes over an existing seat, for example after a new network card.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ReplaceDeviceRequest
+    {
+
+        /// <summary>
+        /// Of the device in the path.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        /// <summary>
+        /// The seat to take over.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+    }
+
+    /// <summary>
+    /// The PC settings of a branch.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PcSettings
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("guestSignInEnabled")]
+        public required bool GuestSignInEnabled { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("offlineTimeoutSeconds")]
+        public required int OfflineTimeoutSeconds { get; init; }
+
+        /// <summary>
+        /// Whether a staff unlock code exists. The code itself is never returned.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("staffCodeSet")]
+        public required bool StaffCodeSet { get; init; }
+
+        /// <summary>
+        /// The group of newly added seats.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("defaultHostGroupId")]
+        public System.Guid? DefaultHostGroupId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// Send only the fields to change.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdatePcSettingsRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("guestSignInEnabled")]
+        public bool? GuestSignInEnabled { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("offlineTimeoutSeconds")]
+        public int? OfflineTimeoutSeconds { get; init; } = default!;
+
+        /// <summary>
+        /// null adds new seats without a group.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("defaultHostGroupId")]
+        public System.Guid? DefaultHostGroupId { get; init; } = default!;
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SetStaffCodeRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("staffCode")]
+        public required string StaffCode { get; init; }
+
+    }
+
+    /// <summary>
+    /// A code typed at the lock screen.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StaffUnlockRequest
+    {
+
+        /// <summary>
+        /// Only the maximum length is checked, so that every wrong code counts.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("staffCode")]
+        public required string StaffCode { get; init; }
+
+    }
+
+    /// <summary>
+    /// Where a seat is drawn, in grid cells.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LayoutItem
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("x")]
+        public required int X { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("y")]
+        public required int Y { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("rotation")]
+        public required int Rotation { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LayoutItemInput
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("x")]
+        public required int X { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("y")]
+        public required int Y { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("rotation")]
+        public required int Rotation { get; init; }
+
+    }
+
+    /// <summary>
+    /// A floor plan of a branch.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Layout
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<LayoutItem> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LayoutList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<Layout> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreateLayoutRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public System.Collections.Generic.ICollection<LayoutItemInput>? Items { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// items, when sent, replaces every position. Seats of another branch and a seat listed twice are refused.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateLayoutRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public System.Collections.Generic.ICollection<LayoutItemInput>? Items { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// A closed list: PCs read it.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum CustomerKind
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member")]
+        [System.Runtime.Serialization.EnumMember(Value = @"member")]
+        Member = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"guest")]
+        [System.Runtime.Serialization.EnumMember(Value = @"guest")]
+        Guest = 1,
+
+    }
+
+    /// <summary>
+    /// A disabled member cannot sign in.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum CustomerStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"active")]
+        [System.Runtime.Serialization.EnumMember(Value = @"active")]
+        Active = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"disabled")]
+        Disabled = 1,
+
+    }
+
+    /// <summary>
+    /// A member or guest. Members belong to the whole club, not to one branch.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Customer
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("kind")]
+        public required CustomerKind Kind { get; init; }
+
+        /// <summary>
+        /// Absent for a guest.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public string? Username { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required CustomerStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("mustChangePassword")]
+        public required bool MustChangePassword { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("consentAt")]
+        public System.DateTimeOffset? ConsentAt { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("homeBranchId")]
+        public required System.Guid HomeBranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("createdAt")]
+        public required System.DateTimeOffset CreatedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// A page of results.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CustomerList
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("items")]
+        public required System.Collections.Generic.ICollection<Customer> Items { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("page")]
+        public required PageInfo Page { get; init; }
+
+    }
+
+    /// <summary>
+    /// Creates a member. The temporary password must be changed at the first sign-in.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreateCustomerRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("temporaryPassword")]
+        public required string TemporaryPassword { get; init; }
+
+        /// <summary>
+        /// The member agreed to the club storing their data. The server records when.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("consent")]
+        public required bool Consent { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("homeBranchId")]
+        public required System.Guid HomeBranchId { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class UpdateCustomerRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+    }
+
+    /// <summary>
+    /// Sets a temporary password.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ResetCustomerPasswordRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("temporaryPassword")]
+        public required string TemporaryPassword { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ChangeCustomerStatusRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        /// <summary>
+        /// Goes to the audit log.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public required string Reason { get; init; }
+
+    }
+
+    /// <summary>
+    /// suspended is not used before a later phase. pending means the PC lost contact (ADR 0024).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum SessionStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"suspended")]
+        [System.Runtime.Serialization.EnumMember(Value = @"suspended")]
+        Suspended = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"active")]
+        [System.Runtime.Serialization.EnumMember(Value = @"active")]
+        Active = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pending")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pending")]
+        Pending = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"ended")]
+        [System.Runtime.Serialization.EnumMember(Value = @"ended")]
+        Ended = 3,
+
+    }
+
+    /// <summary>
+    /// Why a session ended.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum SessionEndReason
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"signed_out")]
+        [System.Runtime.Serialization.EnumMember(Value = @"signed_out")]
+        Signed_out = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"ended_by_operator")]
+        [System.Runtime.Serialization.EnumMember(Value = @"ended_by_operator")]
+        Ended_by_operator = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operator_restart")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operator_restart")]
+        Operator_restart = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operator_shutdown")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operator_shutdown")]
+        Operator_shutdown = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"connection_lost")]
+        [System.Runtime.Serialization.EnumMember(Value = @"connection_lost")]
+        Connection_lost = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pc_rebooted")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pc_rebooted")]
+        Pc_rebooted = 5,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"signed_in_elsewhere")]
+        [System.Runtime.Serialization.EnumMember(Value = @"signed_in_elsewhere")]
+        Signed_in_elsewhere = 6,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member_disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"member_disabled")]
+        Member_disabled = 7,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pc_blocked")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pc_blocked")]
+        Pc_blocked = 8,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pc_removed")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pc_removed")]
+        Pc_removed = 9,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"recovery_code_used")]
+        [System.Runtime.Serialization.EnumMember(Value = @"recovery_code_used")]
+        Recovery_code_used = 10,
+
+    }
+
+    /// <summary>
+    /// pc: the customer at the seat. operator: staff from the manager app.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum SessionStarter
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pc")]
+        [System.Runtime.Serialization.EnumMember(Value = @"pc")]
+        Pc = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"operator")]
+        [System.Runtime.Serialization.EnumMember(Value = @"operator")]
+        Operator = 1,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SessionCustomer
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("kind")]
+        public required CustomerKind Kind { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+    }
+
+    /// <summary>
+    /// Who sat where and when. Times are from the database clock. Nothing is charged in Phase 2.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Session
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("branchId")]
+        public required System.Guid BranchId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("customer")]
+        public required SessionCustomer Customer { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required SessionStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("startedAt")]
+        public required System.DateTimeOffset StartedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("startedBy")]
+        public required SessionStarter StartedBy { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("pendingSince")]
+        public System.DateTimeOffset? PendingSince { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("endedAt")]
+        public System.DateTimeOffset? EndedAt { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("endReason")]
+        public SessionEndReason? EndReason { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// Staff sign someone in to a seat. customerId is required for a member and refused for a guest, which gets a new guest record.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StartSessionRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("kind")]
+        public required CustomerKind Kind { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("customerId")]
+        public System.Guid? CustomerId { get; init; } = default!;
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class EndSessionRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// What staff can do to a seat. lock and unlock change the seat state, so they survive a reconnect; message, restart and shutdown are sent once; wake goes through the LAN helper.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum StationCommandType
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"lock")]
+        [System.Runtime.Serialization.EnumMember(Value = @"lock")]
+        Lock = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"unlock")]
+        [System.Runtime.Serialization.EnumMember(Value = @"unlock")]
+        Unlock = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"message")]
+        [System.Runtime.Serialization.EnumMember(Value = @"message")]
+        Message = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"restart")]
+        [System.Runtime.Serialization.EnumMember(Value = @"restart")]
+        Restart = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"shutdown")]
+        [System.Runtime.Serialization.EnumMember(Value = @"shutdown")]
+        Shutdown = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"wake")]
+        [System.Runtime.Serialization.EnumMember(Value = @"wake")]
+        Wake = 5,
+
+    }
+
+    /// <summary>
+    /// message is required for type message and refused for the others.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StationCommandRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required StationCommandType Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("message")]
+        public string? Message { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum CommandStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"applied")]
+        [System.Runtime.Serialization.EnumMember(Value = @"applied")]
+        Applied = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sent")]
+        [System.Runtime.Serialization.EnumMember(Value = @"sent")]
+        Sent = 1,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StationCommandResult
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("commandId")]
+        public required System.Guid CommandId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public required StationCommandType Type { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required CommandStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("expiresAt")]
+        public System.DateTimeOffset? ExpiresAt { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Maintenance on or off.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SetServiceStateRequest
+    {
+
+        /// <summary>
+        /// Of the station.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("serviceState")]
+        public required SettableServiceState ServiceState { get; init; }
+
+    }
+
+    /// <summary>
+    /// Calculated by the server, never stored. In order of precedence: out_of_order, maintenance, offline (no live connection and no open session), connection_lost (the session is pending), in_use, locked (staff locked it), idle.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum MapStatus
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"offline")]
+        [System.Runtime.Serialization.EnumMember(Value = @"offline")]
+        Offline = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"idle")]
+        [System.Runtime.Serialization.EnumMember(Value = @"idle")]
+        Idle = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"in_use")]
+        [System.Runtime.Serialization.EnumMember(Value = @"in_use")]
+        In_use = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"locked")]
+        [System.Runtime.Serialization.EnumMember(Value = @"locked")]
+        Locked = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"connection_lost")]
+        [System.Runtime.Serialization.EnumMember(Value = @"connection_lost")]
+        Connection_lost = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"maintenance")]
+        [System.Runtime.Serialization.EnumMember(Value = @"maintenance")]
+        Maintenance = 5,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"out_of_order")]
+        [System.Runtime.Serialization.EnumMember(Value = @"out_of_order")]
+        Out_of_order = 6,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LiveSession
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public required System.Guid Id { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("customerKind")]
+        public required CustomerKind CustomerKind { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required SessionStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("startedAt")]
+        public required System.DateTimeOffset StartedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+    }
+
+    /// <summary>
+    /// One seat on the map. lockMode lock_off or a trialReleaseMinutes means the lock of this seat is off or releases itself: the map must show it.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LiveStation
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("stationId")]
+        public required System.Guid StationId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("number")]
+        public required int Number { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public required string Name { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("hostGroupId")]
+        public System.Guid? HostGroupId { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        public required MapStatus Status { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("staffLocked")]
+        public required bool StaffLocked { get; init; }
+
+        /// <summary>
+        /// Its PC is blocked.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("blocked")]
+        public required bool Blocked { get; init; }
+
+        /// <summary>
+        /// A second PC with the same MAC address was refused recently.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("duplicate")]
+        public required bool Duplicate { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("session")]
+        public LiveSession? Session { get; init; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("clientVersion")]
+        public string? ClientVersion { get; init; } = default!;
+
+        /// <summary>
+        /// Of the station, for edits and maintenance.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public required int Version { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("lockMode")]
+        public required StationLockMode LockMode { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("trialReleaseMinutes")]
+        public int? TrialReleaseMinutes { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Every seat of the branch that is not retired, without paging.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class LiveMap
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("serverTime")]
+        public required System.DateTimeOffset ServerTime { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("stations")]
+        public required System.Collections.Generic.ICollection<LiveStation> Stations { get; init; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ClientLoginRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("password")]
+        public required string Password { get; init; }
+
+    }
+
+    /// <summary>
+    /// Replaces a temporary password and signs in.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ClientChangePasswordRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public required string Username { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("currentPassword")]
+        public required string CurrentPassword { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("newPassword")]
+        public required string NewPassword { get; init; }
+
+    }
+
+    /// <summary>
+    /// What the PC shows. The time used is counted from startedAt and serverTime with a monotonic timer.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ClientSession
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public required System.Guid SessionId { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("customerKind")]
+        public required CustomerKind CustomerKind { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public required string DisplayName { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("startedAt")]
+        public required System.DateTimeOffset StartedAt { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("serverTime")]
+        public required System.DateTimeOffset ServerTime { get; init; }
+
+    }
+
+    /// <summary>
+    /// The session of this PC, if any.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ClientMe
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("serverTime")]
+        public required System.DateTimeOffset ServerTime { get; init; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("session")]
+        public ClientSession? Session { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// Ends that session only, so a late report cannot end the next one.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ClientLogoutRequest
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("sessionId")]
+        public required System.Guid SessionId { get; init; }
+
+        /// <summary>
+        /// The user signed out while the server was unreachable.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("signedOutOffline")]
+        public bool? SignedOutOffline { get; init; } = default!;
+
+    }
+
+    /// <summary>
+    /// The states staff can set in Phase 2.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum SettableServiceState
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"in_service")]
+        [System.Runtime.Serialization.EnumMember(Value = @"in_service")]
+        In_service = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"maintenance")]
+        [System.Runtime.Serialization.EnumMember(Value = @"maintenance")]
+        Maintenance = 1,
 
     }
 

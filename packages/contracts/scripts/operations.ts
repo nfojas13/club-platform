@@ -8,7 +8,14 @@ const isObject = (value: Json | undefined): value is JsonObject =>
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 
 /** How an operation says who may call it. Exactly one of these. */
-export const ACCESS_KEYS = ['x-public', 'x-any-operator', 'x-required-permission'] as const;
+export const ACCESS_KEYS = [
+  'x-public',
+  'x-any-operator',
+  'x-required-permission',
+  'x-device',
+] as const;
+/** The scheme of the device audience. Operator operations never use it, device ones only it. */
+export const DEVICE_SCHEME = 'DeviceBearer';
 export const PERMISSION_SCOPES = ['organization', 'branch-filtered'];
 
 /**
@@ -27,14 +34,20 @@ export const SECRET_ALLOW_LIST = [
   'loginOperator.header.Set-Cookie',
   'refreshOperatorSession.header.Set-Cookie',
   'logoutOperator.header.Set-Cookie',
+  // The token of a PC, kept in memory only (ADR 0023).
+  'DeviceTokenResponse.accessToken',
+  'DeviceTokenResponse.accessTokenExpiresAt',
+  // Shown once, when it is made: it has to be put into the PC image (P2-06).
+  'CreatedSetupCode.setupCode',
 ];
 
 /**
  * Mutating operations that write no audit entry, by operationId, so they have no x-audit-action.
  * recordOperatorActivity only moves the activity time of the caller's own session, once a minute
- * per person (ADR 0021). Each entry must still be needed.
+ * per person (ADR 0021). createDeviceToken is asked by every PC every few minutes and changes no
+ * row (ADR 0027). Each entry must still be needed.
  */
-export const UNAUDITED_OPERATIONS = ['recordOperatorActivity'];
+export const UNAUDITED_OPERATIONS = ['recordOperatorActivity', 'createDeviceToken'];
 
 /**
  * Objects without declared properties cannot be checked for secrets, so they are refused in responses
@@ -57,6 +70,10 @@ const SECRET_PARTS = [
   'authorization',
   'cookie',
   'signature',
+  'setupcode',
+  'setupkey',
+  'staffcode',
+  'recoverycode',
 ];
 const SECRET_WORDS = ['pin', 'otp', 'totp', 'salt', 'passcode'];
 
@@ -117,6 +134,14 @@ export function checkOperations(document: JsonObject): void {
         if (!('401' in responses)) refuse('must declare its 401 response.');
         if (!('403' in responses)) refuse('must declare its 403 response.');
       }
+      if ('x-device' in operation) {
+        if (operation['x-device'] !== true) refuse('x-device must be true.');
+        if (JSON.stringify(security) !== JSON.stringify([{ [DEVICE_SCHEME]: [] }])) {
+          refuse(`a device operation must set "security": [{ "${DEVICE_SCHEME}": [] }].`);
+        }
+      } else if (JSON.stringify(security ?? []).includes(`"${DEVICE_SCHEME}"`)) {
+        refuse(`only a device operation (x-device) may accept ${DEVICE_SCHEME}.`);
+      }
       if ('x-required-permission' in operation) {
         const permission = operation['x-required-permission'];
         if (!Array.isArray(permissions) || !permissions.includes(permission)) {
@@ -138,7 +163,8 @@ export function checkOperations(document: JsonObject): void {
         }
       }
       if ('x-allowed-while-password-change' in operation) {
-        if (operation['x-allowed-while-password-change'] !== true || 'x-public' in operation) {
+        const operator = !('x-public' in operation) && !('x-device' in operation);
+        if (operation['x-allowed-while-password-change'] !== true || !operator) {
           refuse('x-allowed-while-password-change must be true, on a signed-in operation only.');
         }
       }
