@@ -69,6 +69,8 @@ export interface AuditEntryView {
   readonly changes: Record<string, unknown>;
   readonly reason?: string;
   readonly occurredAt: string;
+  /** The PC the action came from. */
+  readonly deviceId?: string;
 }
 
 export interface AuditPageView {
@@ -210,6 +212,7 @@ export class AuditService {
         changes: row.changes,
         ...(row.reason === null ? {} : { reason: row.reason }),
         occurredAt: trimMicros(row.occurredAt),
+        ...(row.deviceId === null ? {} : { deviceId: row.deviceId }),
       })),
       page:
         rows.length > query.limit && last !== undefined

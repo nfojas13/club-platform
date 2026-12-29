@@ -50,4 +50,10 @@ export {
   type OperatorAccessRecord,
 } from './permission-repository.js';
 export { assertDatabaseReady } from './assert-ready.js';
-export { lockManagement, MANAGEMENT_LOCK_NAME } from './management-lock.js';
+export {
+  lockBranchPcs,
+  lockManagement,
+  shareBranchPcs,
+  MANAGEMENT_LOCK_NAME,
+} from './management-lock.js';
+export { ConnectionShareBusyError } from './connection-share.js';

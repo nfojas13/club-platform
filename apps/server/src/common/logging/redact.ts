@@ -2,7 +2,7 @@ export const REDACTED = '[redacted]';
 
 /** Words that mark a key as sensitive, wherever they appear in it. Over-masking is accepted. */
 const KEY_WORDS =
-  'pass(?:word|wd|phrase)?|secret|token|authorization|auth(?!or|en)|cookie|api[-_]?key|private[-_]?key|credential|signature|jwt|dsn|connection[-_]?string|session[-_]?id|cvv';
+  'pass(?:word|wd|phrase)?|secret|token|authorization|auth(?!or|en)|cookie|api[-_]?key|private[-_]?key|credential|signature|jwt|dsn|connection[-_]?string|session[-_]?id|cvv|setup[-_]?key|setup[-_]?code|staff[-_]?code|recovery[-_]?code';
 
 /**
  * Keys whose values are never logged, however they are cased or separated (`apiKey`, `api_key`,
@@ -24,8 +24,12 @@ const KEY_VALUE = new RegExp(
 
 const MAX_DEPTH = 8;
 
+/** A setup code (`CLUB1:<server>:<key>`), or what is left of one, wherever it stands. */
+const SETUP_CODE = /CLUB1:[^\s"'<>,;)\]}]+/gi;
+
 export function redactString(value: string): string {
   return value
+    .replace(SETUP_CODE, REDACTED)
     .replace(URL_USERINFO, `$1${REDACTED}@`)
     .replace(BEARER, `$1 ${REDACTED}`)
     .replace(KEY_VALUE, `$1=${REDACTED}`);

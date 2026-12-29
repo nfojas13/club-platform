@@ -43,6 +43,21 @@ variable and never prints its value.
 | `SHUTDOWN_GRACE_MS`                                                                                   | `1000`                   | After a stop signal, `/health/ready` fails for this long before the API closes (0 to 30000). Counts in the timeout                                |
 | `NODE_ENV`                                                                                            | `development`            | `development`, `test` or `production`                                                                                                             |
 
+## Adding PCs (P2-06)
+
+A PC asks `GET /api/v1/devices/proof`, then `POST /api/v1/devices/hello`; both are public and need a live
+setup key. Staff make and revoke setup codes under `/api/v1/branches/{branchId}/setup-codes`
+(`devices.manage`). The API reads:
+
+| Variable                   | Default | Meaning                                                                                                                                                           |
+| -------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PC_SERVER_NAME`           | derived | Name in the server certificate, `:port` if not 443. Left out: the host of the only https origin in `AUTH_ALLOWED_ORIGINS`; without one, making a code answers 503 |
+| `PC_MAX_ACTIVE_PER_BRANCH` | `500`   | Active PCs a branch holds; one more is 409 `device_limit`. Known PCs, blocked and removed ones do not count                                                       |
+| `PC_ADD_MAX_PER_BRANCH`    | `250`   | New PCs per branch within the window; known PCs do not count                                                                                                      |
+| `PC_ADD_WINDOW_SECONDS`    | `600`   | That window                                                                                                                                                       |
+| `PC_REQUEST_BURST`         | `600`   | Proof questions and hellos (each) one client address may send at once                                                                                             |
+| `PC_REQUESTS_PER_SECOND`   | `10`    | The steady rate after that                                                                                                                                        |
+
 ## Health and metrics
 
 The API process has a second, internal listener (ADR 0017) on `INTERNAL_HOST:INTERNAL_PORT`:

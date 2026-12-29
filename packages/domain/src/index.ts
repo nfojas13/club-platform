@@ -48,3 +48,12 @@ export {
   isSupportedCurrency,
   type CurrencyCode,
 } from './currency.js';
+export {
+  MAX_STATION_NUMBER,
+  MIN_STATION_NUMBER,
+  chooseStationNumber,
+  compareClientVersions,
+  isUsableMacAddress,
+  newStationName,
+  numberFromComputerName,
+} from './pc-adding.js';

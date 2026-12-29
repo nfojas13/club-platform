@@ -15,6 +15,8 @@ const NOT_CHECKED: Record<string, string> = {
   loginOperatorMobile: 'public: it is how one signs in; login.int.test.ts',
   refreshOperatorSession: 'public: the refresh cookie is its credential; auth-sessions tests',
   refreshOperatorSessionMobile: 'public: the refresh token is its credential; auth-sessions tests',
+  getServerProof: 'public: a PC asks it before it sends anything; p2-06-adding.int.test.ts',
+  helloDevice: 'public: the setup key is its credential; p2-06-adding.int.test.ts',
 };
 
 const { cases, problems } = planAccessCases(contractOperations(), NOT_CHECKED);
