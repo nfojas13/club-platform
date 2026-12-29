@@ -75,8 +75,23 @@ per-username delay is possible later.
   before the token is read) are required for refresh. Logout uses the bearer token when present; without one it accepts the
   cookie, with the same `X-Requested-With` and Origin checks as refresh. A bearer token and a cookie of different
   sessions are refused (401, nothing revoked). A cookie that was already rotated counts as reuse: the family is
-  revoked. Every 401 of logout and refresh clears the cookie with the same name, Path and flags, an empty
-  value and `Max-Age=0`.
+  revoked. A 401 of refresh clears the cookie with the same name, Path and flags, an empty value and
+  `Max-Age=0`. A 401 of logout does so only when the request passes the Origin and `X-Requested-With` check
+  (amended 2026-12-28, below).
+- Cross-site sign-in and sign-out (amended 2026-12-28, after the P2-03 security audit):
+  - The API reads JSON bodies only. A form cannot send one, and another origin cannot send
+    `application/json` without a CORS preflight, which the server never allows.
+  - Web sign-in also refuses (403 `csrf_check_failed`, before validation and before attempts are counted) a
+    request whose `Origin` is present and not on the allow-list. This is a second defence, in case a parser or
+    CORS is added later, and against DNS rebinding. An absent `Origin` is accepted, so scripts and the
+    install check keep working; browsers send one on every POST. An empty allow-list therefore refuses every
+    browser, as for refresh and the socket (ADR 0019). `X-Requested-With` is not required: it would add nothing
+    to the JSON rule and would break non-browser callers.
+  - Mobile sign-in is unchanged: it sets no cookie, and needs no `Origin`.
+  - A 401 of logout clears the cookie only for a request with an allowed `Origin` and the header. A form on
+    another site has neither, and `SameSite=Strict` does not stop a `Set-Cookie` on a top-level navigation.
+  - Rejected: the refresh rule (`Origin` required plus the header) on sign-in; clearing on any request with a
+    valid bearer token (no client needs it, and it is a second rule to test).
 - Mobile login and refresh need `mobile.use` in at least one branch, checked after the credentials. Removing
   it ends the mobile sessions (event reason `permission_revoked`); a later mobile refresh answers 401
   `refresh_token_invalid`, not 403, like any dead token.

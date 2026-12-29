@@ -13,8 +13,7 @@ import { ProblemCodes, ProblemException } from '../errors/problem.js';
  * The body parser silently replaces a byte that is not UTF-8 with U+FFFD, so a client with the wrong
  * encoding would be told that its password is wrong (and collect a failed attempt for it). Refuse
  * such a body instead. An interceptor runs after the permission guard and before the pipes.
- * Form-encoded bodies are checked too, on their bytes only: percent-encoded text that is not UTF-8
- * is plain ASCII on the wire and passes. Needs `rawBody: true` on the application.
+ * Only JSON bodies are read (run.ts). Needs `rawBody: true` on the application.
  */
 @Injectable()
 export class Utf8BodyInterceptor implements NestInterceptor {

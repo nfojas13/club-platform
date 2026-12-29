@@ -373,13 +373,19 @@ describe('rule-10 PermissionSet.callerAccess agrees with the grant rule of PUT a
 });
 
 describe('a page takes no query per row (ADR 0020)', () => {
-  /** The statements the server sends while it answers one request. */
+  /**
+   * The statements the server sends while it answers one request. The spy sees every connection of
+   * the process, also the health pings that the realtime gateway and its LISTEN connection send on
+   * timers, whether or not a request is running. Those are exactly `SELECT 1`, which no request
+   * sends, so they are left out.
+   */
   async function statements(path: string): Promise<number> {
     const spy = vi.spyOn(Client.prototype, 'query');
     try {
       const reply = await get(world, path, world.owner);
       expect(reply.status, reply.text).toBe(200);
-      return spy.mock.calls.length;
+      const sent = spy.mock.calls as unknown as [string | { text: string }][];
+      return sent.filter(([q]) => (typeof q === 'string' ? q : q.text) !== 'SELECT 1').length;
     } finally {
       spy.mockRestore();
     }

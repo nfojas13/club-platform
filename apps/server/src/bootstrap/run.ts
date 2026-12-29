@@ -79,9 +79,11 @@ export async function createApiApp(
       abortOnError: false,
       // The received bytes, which Utf8BodyInterceptor checks.
       rawBody: true,
+      // JSON only, added in prepare: a form on another website cannot send it (ADR 0017).
+      bodyParser: false,
     },
   );
-  await prepare(app, logger);
+  await prepare(app, logger, { readsJson: true });
   return app;
 }
 
@@ -99,15 +101,22 @@ export async function createInternalApp(
     // Every route is a GET: no request body is read.
     { logger: new NestLogger(logger), abortOnError: false, bodyParser: false },
   );
-  await prepare(app, logger);
+  await prepare(app, logger, { readsJson: false });
   return app;
 }
 
 /** What both listeners share: request ID, path prefix, problem format for unknown routes. */
-async function prepare(app: NestExpressApplication, logger: Logger): Promise<void> {
+async function prepare(
+  app: NestExpressApplication,
+  logger: Logger,
+  { readsJson }: { readonly readsJson: boolean },
+): Promise<void> {
   app.disable('x-powered-by');
   // Before everything else, so that even a malformed body and an unknown route have a request ID.
   app.use(requestIdMiddleware(logger));
+  if (readsJson) {
+    app.useBodyParser('json');
+  }
   app.setGlobalPrefix(API_PREFIX);
   // Nest answers unknown routes below the prefix only. Anything else gets the same problem format.
   await app.init();
