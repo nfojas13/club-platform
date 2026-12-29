@@ -7,6 +7,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start:api": "node --env-file-if-exists=../../.env dist/main-api.js",
     "start:worker": "node --env-file-if-exists=../../.env dist/main-worker.js",
+    "start:lan-helper": "node --env-file-if-exists=../../.env dist/main-lan-helper.js",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",

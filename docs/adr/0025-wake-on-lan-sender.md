@@ -31,6 +31,11 @@ No capabilities, read-only file system, non-root.
 - Both work only for PCs on the same network segment as the server. Elsewhere PCs find the server by name or
   fixed address, and waking them needs a helper there, later (the Companion is the natural choice).
 - The helper is reachable from the club network, on one port.
+- **Residual risk of host networking:** a compromised helper can reach what the host itself can: services on
+  the host's loopback address and the containers on their bridge networks, among them the API directly
+  (past the proxy, so it could forge the client address) and Redis (which asks for a password). The
+  missing capabilities, read-only file system, resource limits and absence of secrets reduce the risk; they
+  do not remove it.
 - Cannot be tested with Docker Desktop on Windows; in development the helper runs as an ordinary process.
 - PCs need Wake-on-LAN enabled in BIOS and network adapter, and normally a cable. They are diskless, so they
   must also have network boot (PXE or the diskless product's boot ROM) first in the boot order; the diskless
