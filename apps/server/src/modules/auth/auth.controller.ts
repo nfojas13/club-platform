@@ -9,6 +9,7 @@ import {
   Req,
   Res,
   UseFilters,
+  UseGuards,
 } from '@nestjs/common';
 import type { CurrentOperator, LoginResponse, MobileLoginResponse } from '@club/contracts';
 import type { Request, Response } from 'express';
@@ -20,7 +21,7 @@ import { ChangePasswordService } from './change-password.service.js';
 import { CurrentOperatorService } from './current-operator.service.js';
 import { LoginService, type LoginApp, type LoginResult } from './login.service.js';
 import { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
-import { refreshCookie } from '../sessions/index.js';
+import { LoginOriginGuard, refreshCookie } from '../sessions/index.js';
 
 // Controls (C0, C1) and bidirectional controls are refused, as in the contract.
 // eslint-disable-next-line no-control-regex -- the contract refuses control characters on purpose
@@ -67,6 +68,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
+  @UseGuards(LoginOriginGuard)
   async login(
     @Body(new ZodValidationPipe(loginBody)) body: LoginBody,
     @Req() req: Request,

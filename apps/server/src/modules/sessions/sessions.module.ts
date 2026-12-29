@@ -68,7 +68,8 @@ export class SessionsModule {
         provide(ACCESS_TOKEN_ISSUER, options.issuer),
         provide(SESSION_AUDIT, options.audit),
       ],
-      exports: [SessionService],
+      // The settings are for LoginOriginGuard, which guards a route of the auth module.
+      exports: [SessionService, SESSION_SETTINGS],
     };
   }
 }

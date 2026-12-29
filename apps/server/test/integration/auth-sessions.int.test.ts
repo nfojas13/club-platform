@@ -221,9 +221,13 @@ describe('web: login cookie, then refresh, then the permission guard', () => {
     const out = await call('POST', '/auth/logout', { headers: bearer(access) });
     expect(out.status).toBe(204);
     expect(out.headers.get('set-cookie')).toContain('Max-Age=0');
-    const again = await call('POST', '/auth/logout', { headers: bearer(access) });
+    const again = await call('POST', '/auth/logout', { headers: { ...web, ...bearer(access) } });
     expect(again.status).toBe(401);
     expect(again.headers.get('set-cookie')).toContain('Max-Age=0');
+    // Without the Origin and header of the web app, the same 401 leaves the cookie alone.
+    const bare = await call('POST', '/auth/logout', { headers: bearer(access) });
+    expect(bare.status).toBe(401);
+    expect(bare.headers.get('set-cookie')).toBeNull();
     expect((await refreshWeb(cookieOf(signedIn))).status).toBe(401);
   });
 });
