@@ -133,7 +133,7 @@ internal sealed class FakeClubServer : IAsyncDisposable
                 _connections.Add(ServeAsync(client, Interlocked.Increment(ref _count)));
             }
         }
-        catch (Exception error) when (error is OperationCanceledException or SocketException)
+        catch (Exception error) when (error is OperationCanceledException or SocketException || _stop.IsCancellationRequested)
         {
         }
     }
