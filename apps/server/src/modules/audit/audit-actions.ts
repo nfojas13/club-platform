@@ -7,6 +7,8 @@ export type AuditFieldSpec =
   | { readonly type: 'string'; readonly maxLength: number }
   | { readonly type: 'enum'; readonly values: readonly string[] }
   | { readonly type: 'uuid' }
+  /** A list of ids; may be empty. */
+  | { readonly type: 'uuids' }
   | { readonly type: 'timestamp' }
   /** Whole numbers only (counts, ids, amounts in centavos). */
   | { readonly type: 'integer' }

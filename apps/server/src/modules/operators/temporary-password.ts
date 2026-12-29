@@ -12,9 +12,12 @@ export type TemporaryPasswordIssue = 'too_small' | 'too_big' | 'password_too_wea
 export function checkTemporaryPassword(
   password: string,
   context: { readonly username: string; readonly displayName: string },
+  minLength: number = MIN_PASSWORD_LENGTH,
 ): TemporaryPasswordIssue | undefined {
   const length = [...password.normalize('NFKC')].length;
-  if (length < MIN_PASSWORD_LENGTH) return 'too_small';
+  if (length < minLength) return 'too_small';
   if (length > MAX_PASSWORD_LENGTH) return 'too_big';
-  return checkNewPassword(password, context) === undefined ? undefined : 'password_too_weak';
+  return checkNewPassword(password, context, minLength) === undefined
+    ? undefined
+    : 'password_too_weak';
 }

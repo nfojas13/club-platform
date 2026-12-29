@@ -14,6 +14,7 @@ import {
   AuthModule,
   loadAuthConfig,
 } from '../../src/modules/auth/index.js';
+import { MembersModule } from '../../src/modules/members/index.js';
 import { OperatorsModule } from '../../src/modules/operators/index.js';
 import { OrganizationModule } from '../../src/modules/organization/index.js';
 import { RealtimeModule } from '../../src/modules/realtime/index.js';
@@ -136,6 +137,7 @@ export class ApiHarness {
           AuthModule.register({ config: auth, clock: clock.now, sleep: () => Promise.resolve() }),
           OperatorsModule.register(),
           OrganizationModule.register(),
+          MembersModule.register(),
           RealtimeModule.register({ allowedOrigins: [] }),
           ...(options.extraModules ?? []),
         ],

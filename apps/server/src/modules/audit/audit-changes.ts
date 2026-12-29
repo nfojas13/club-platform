@@ -36,6 +36,13 @@ function checkValue(field: string, spec: AuditFieldSpec, value: unknown): unknow
     case 'uuid':
       if (typeof value !== 'string' || !UUID_PATTERN.test(value)) throw bad();
       return value;
+    case 'uuids':
+      if (
+        !Array.isArray(value) ||
+        !value.every((v) => typeof v === 'string' && UUID_PATTERN.test(v))
+      )
+        throw bad();
+      return [...(value as string[])];
     case 'enum':
       if (typeof value !== 'string' || !spec.values.includes(value)) throw bad();
       return value;

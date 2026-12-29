@@ -18,10 +18,10 @@ import { operators } from './operators.js';
 import { branches } from './organization.js';
 import { stations } from './places.js';
 
-/* Members and sessions (migration 0013). */
+/* Members and sessions (migrations 0013 and 0014). */
 
 const END_REASONS = sql.raw(
-  "'signed_out', 'ended_by_operator', 'operator_restart', 'operator_shutdown', 'connection_lost', 'pc_rebooted', 'signed_in_elsewhere', 'member_disabled', 'pc_blocked', 'pc_removed', 'recovery_code_used'",
+  "'signed_out', 'ended_by_operator', 'operator_restart', 'operator_shutdown', 'connection_lost', 'pc_rebooted', 'signed_in_elsewhere', 'member_disabled', 'password_reset', 'pc_blocked', 'pc_removed', 'recovery_code_used'",
 );
 const endReason = (column: AnyPgColumn): SQL => sql`${column} IN (${END_REASONS})`;
 
@@ -151,7 +151,7 @@ export const sessionEvents = pgTable(
       sql`${t.type} IN ('started', 'moved', 'pending', 'resumed', 'ended')`,
     ),
     check(
-      'session_events_end_reason_check',
+      'session_events_end_reason_v2_check',
       sql`(${t.type} = 'ended') = (${t.endReason} IS NOT NULL) AND ${endReason(t.endReason)}`,
     ),
     index('session_events_session_idx').on(t.sessionId, t.occurredAt),

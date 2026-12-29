@@ -27,6 +27,11 @@ const unauthenticated = () =>
 const forbidden = () =>
   new ProblemException(403, ProblemCodes.forbidden, 'You do not have permission for this.');
 
+const invalidField = (field: string, code: string) =>
+  new ProblemException(400, ProblemCodes.validationFailed, 'The request is not valid.', [
+    { pointer: `/${field}`, code },
+  ]);
+
 type PermissionMark = Extract<AccessMark, { kind: 'permission' }>;
 
 /**
@@ -116,6 +121,8 @@ export class PermissionGuard implements CanActivate {
       return undefined;
     }
     if (!snapshot.holdsAnywhere(mark.key)) throw forbidden();
+    // ADR 0027: members belong to the club, so the record's branch does not matter.
+    if (mark.anyBranch === true) return undefined;
 
     if (mark.resources !== undefined) {
       const params: unknown[] = mark.resources.map(
@@ -135,14 +142,12 @@ export class PermissionGuard implements CanActivate {
           ? (bag as Record<string, unknown>)[field]
           : undefined;
       if (value === undefined || value === '') {
-        if (required === true) {
-          throw new ProblemException(
-            400,
-            ProblemCodes.validationFailed,
-            'The request is not valid.',
-          );
-        }
+        if (required === true) throw invalidField(field, 'required');
         return undefined;
+      }
+      // In a body it is a field like any other and is reported as one. A query stays a 404.
+      if (source === 'body' && (typeof value !== 'string' || !UUID.test(value))) {
+        throw invalidField(field, typeof value === 'string' ? 'invalid_format' : 'invalid_type');
       }
       return this.permittedBranch(mark, snapshot, [await this.branchOf(type, value)]);
     }

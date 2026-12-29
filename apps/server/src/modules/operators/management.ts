@@ -43,6 +43,26 @@ export async function beginManagement(
   branchId: string | null = null,
 ): Promise<Actor> {
   await lockManagement(tx);
+  const actor = await loadActor(tx, permissions, caller);
+  if (!actor.snapshot.has(required, branchId)) {
+    if (branchId !== null && actor.snapshot.holdsAnywhere(required)) {
+      throw problem(404, ProblemCodes.notFound, 'Not found.');
+    }
+    throw problem(403, ProblemCodes.forbidden, 'You do not have permission to do this.');
+  }
+  return actor;
+}
+
+/**
+ * The caller as the database says they are now, under FOR SHARE locks (`loadForUpdateIn`), without
+ * the management lock and without a permission check: the caller of this function decides. For
+ * writes that do not change who may do what, such as members (P2-09).
+ */
+export async function loadActor(
+  tx: Transaction,
+  permissions: PermissionService,
+  caller: CallerRef,
+): Promise<Actor> {
   const snapshot = await permissions.loadForUpdateIn(tx, caller.operatorId, {
     authVersion: caller.authVersion,
     sessionId: caller.sessionId,
@@ -59,12 +79,6 @@ export async function beginManagement(
   }
   if (snapshot.password.changeRequired) {
     throw problem(403, ProblemCodes.passwordChangeRequired, 'Change your password to continue.');
-  }
-  if (!snapshot.has(required, branchId)) {
-    if (branchId !== null && snapshot.holdsAnywhere(required)) {
-      throw problem(404, ProblemCodes.notFound, 'Not found.');
-    }
-    throw problem(403, ProblemCodes.forbidden, 'You do not have permission to do this.');
   }
   const app = await repo.sessionApp(tx, caller.sessionId);
   if (app === undefined) {

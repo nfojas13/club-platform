@@ -21,6 +21,7 @@ import { RetentionModule } from '../retention/index.js';
 import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { AuditModule } from '../modules/audit/index.js';
+import { MembersModule } from '../modules/members/index.js';
 import { OperatorsModule } from '../modules/operators/index.js';
 import { OrganizationModule } from '../modules/organization/index.js';
 import { RealtimeConsumer, RealtimeModule } from '../modules/realtime/index.js';
@@ -202,6 +203,7 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
                   AuthModule.register({ config: authConfig }),
                   OperatorsModule.register(),
                   OrganizationModule.register(),
+                  MembersModule.register(),
                   RealtimeModule.register({
                     allowedOrigins: authConfig.sessions.allowedOrigins ?? [],
                   }),
