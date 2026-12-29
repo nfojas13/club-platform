@@ -21,6 +21,8 @@ public partial class App : Application
             using var identity = WindowsIdentity.GetCurrent();
             settings = UiSettings.Read(
                 Environment.GetEnvironmentVariable, identity.User!, AllowDevelopmentOverrides);
+            // Programs started from the window must not inherit it.
+            Environment.SetEnvironmentVariable(UiSettings.NonceVariable, null);
         }
         catch (ArgumentException)
         {

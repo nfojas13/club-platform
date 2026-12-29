@@ -44,7 +44,7 @@ public static class MessageCodec
             refusal = PipeRefusal.WrongVersion;
             return false;
         }
-        if (decoded.Type is not (PipeProtocol.Ping or PipeProtocol.Pong))
+        if (!PipeProtocol.Commands.Contains(decoded.Type) && decoded.Type != PipeProtocol.Pong)
         {
             refusal = PipeRefusal.UnknownType;
             return false;

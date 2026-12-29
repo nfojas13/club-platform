@@ -3,9 +3,9 @@
 The program on a gaming PC: a Windows service and a WPF window that talk over a named pipe
 ([ADR 0008](../../docs/adr/0008-windows-client-service-ui-split.md)).
 
-This is the scaffold (P1-30). The window shows whether it can reach the service; the service shows in
-its log whether it can reach the server. It **locks nothing and changes nothing** in Windows: no
-service installation, registry writes, autostart, hooks or elevation.
+The window shows whether it can reach the service; the service shows in its log whether it can reach
+the server, and starts and watches the window (P2-18). It **locks nothing and changes nothing** in
+Windows: no service installation, registry writes, autostart, hooks or elevation.
 
 | Project                   | What it holds                                                                                      |
 | ------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -41,6 +41,34 @@ the service is not running; start it again and it reconnects.
 The window expects the service to run as LocalSystem. `CLUBSHELL_SERVICE_SID` changes that **only in a
 Debug build**, which is what `dotnet run` builds by default. A Release window reports that a console
 service is not the expected one.
+
+To have the service start and watch the window as on a real PC, without LocalSystem (**Debug builds
+only**; build the solution first and give the full path of the window):
+
+```
+dotnet run --project apps/client-shell/src/ClientShell.Service -- "--Window:Program=$PWD\apps\client-shell\src\ClientShell.UI\bin\Debug\net10.0-windows\ClientShell.UI.exe"
+```
+
+The window opens in your own session with your own rights. Close it and it is back within 5 seconds. A
+second one started by hand is refused. Stopping the service with Ctrl+C closes it.
+
+## The window
+
+With `Pipe:ClientSid` set to an account other than the service's own, the service (which must be
+LocalSystem) starts `ClientShell.UI.exe` from its own folder:
+
+- only in sessions signed in as that account, with that user's rights, and never if those are
+  administrator rights;
+- again when it ends, within 5 seconds, and at most once every 3 seconds;
+- with a new random nonce each time, in the environment variable `CLUBSHELL_LAUNCH_NONCE`.
+  `DOTNET_*`, `CORECLR_*`, `COR_*`, `COMPlus_*` and `CLUBSHELL_*` variables of the account are not passed
+  on. `CLUBSHELL_UI_CULTURE` and the Windows and Program Files folder variables are those of the
+  service's own environment. A language that does not exist is ignored.
+
+An account that UAC limits from administrator rights still gets a window, with a warning.
+
+A clean stop of the service closes the window. All calls into Windows for this are in
+`WindowsNative.cs`.
 
 ## The setup code
 
@@ -79,6 +107,7 @@ command line (`--Pipe:Name=...`). Only the setup code is secret: see `Server:Set
 | `Server:SetupCode`    | none                | `CLUB1:...` from the manager app. Secret. Without it there is no device connection                                                                                             |
 | `Server:FixedAddress` | none                | `host` or `host:port`, tried last. The certificate is still checked against the name in the setup code                                                                         |
 | `Lock:Default`        | `off`               | `on` or `off`. The image's lock default until the server answers (ADR 0026)                                                                                                    |
+| `Window:Program`      | none                | Debug builds only, for development: full path of a window to start in this session. A Release service does not start with it set                                               |
 
 ## Window settings (environment variables)
 
@@ -95,22 +124,37 @@ from a place the guest cannot change. The installer does not exist yet.
 
 - Access list: the service account (full), the UI account (read and write, not creating instances), and
   a deny rule for network logons. The service also checks the caller's account on each connection.
-- One exchange per connection: a ping and a pong. Each message is a 4-byte length and at most 4096
-  bytes of JSON: `{"v":1,"type":"ping","id":"<uuid>"}`. Anything else closes the connection.
+- When the service starts the window, it answers only that process (Windows names the caller's process
+  id) sending the nonce of that launch. Without a window account, in development, any program of the UI
+  account is answered, but there is nothing to ask for except a ping.
+- The commands are a fixed list, `PipeProtocol.Commands`: today only `ping`. None runs anything the
+  window names.
+- One exchange per connection: a command and its answer. Each message is a 4-byte length and at most
+  4096 bytes of JSON: `{"v":1,"type":"ping","id":"<uuid>","nonce":"<hex>"}`; the answer carries no nonce.
+  Anything else closes the connection.
+- While another program holds the pipe name, or after the pipe fails, the service keeps running and
+  tries again every few seconds. Each kind of warning is logged at most once a minute.
 - The window connects so that the other side can identify it but not act as it.
 
-## Before an installer, or before any new pipe command
+The nonce and the process check keep out other programs, **not** someone who can read or change the
+window's memory: a program of the same account can. So the pipe must never offer more than the person
+at the PC may do.
 
-The scaffold is only safe for a ping. Still to do:
+A process that is not the running window is dropped as soon as it connects, so it cannot hold the
+pipe's instances. The text of a warning never changes between repeats, so a program that keeps being
+refused takes one place among the warnings waiting for the server.
 
-- Per-launch nonce, a check of the calling process, and a fixed list of commands
-  ([ADR 0008](../../docs/adr/0008-windows-client-service-ui-split.md)) before any command beyond ping.
-  Today any program running as the UI account can talk to the pipe.
-- Keep the service running and retry when the pipe name is already taken, instead of exiting.
-- Make a pipe failure trigger service recovery (restart).
-- Rate-limit the warnings for refused connections.
+The window is closed only when Windows or the console asks the service to stop. If the service stops
+because of a fault it leaves the window open and exits with a failure code.
+
+## Before an installer
+
+- Make a service crash trigger service recovery (restart).
 - Install folder and `appsettings.json` not writable by the guest.
-- File logging: as a Windows service the console log goes nowhere.
+- After a crash of the service the old window stays open, is refused, and a second one is started
+  (to be settled with the lock screen, P2-19 and P2-20).
+- .NET must be in its standard place, or the programs published self-contained: `DOTNET_ROOT` of the
+  account is not passed on.
 
 ## Needs a real PC
 
@@ -121,8 +165,13 @@ None of this can be checked on one account or on CI:
 - The boot id: the same after the service restarts, different after Windows restarts. Fast startup
   must be off in the image, or "Shut down" keeps the old one.
 
-- A second Windows account is refused.
-- The service as LocalSystem with the window run by a guest user: the window connects, the guest
-  cannot create the pipe first or add instances.
+- A second Windows account is refused, and gets no window.
+- The service as LocalSystem with a guest signed in: the window opens in the guest's session with the
+  guest's rights, connects, comes back within 5 seconds after being ended in Task Manager, and closes
+  when the service is stopped. The guest cannot create the pipe first or add instances.
+- The same after signing out and in, after switching users, and with the guest signing in before and
+  after the service starts.
+- An administrator as the guest account: with UAC on the window has limited rights; with UAC off none
+  is started and a warning is logged.
 - Another computer cannot open `\\<pc>\pipe\club-client-shell`.
 - The window in a Filipino-language Windows session.

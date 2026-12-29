@@ -6,10 +6,16 @@ namespace ClientShell.Ipc;
 
 public sealed record PipeClientOptions
 {
+    // The default text of a record would show the nonce.
+    public override string ToString() => PipeName;
+
     public string PipeName { get; init; } = PipeProtocol.DefaultPipeName;
 
     /// <summary>The account the service runs as. A pipe owned by any other account is not used.</summary>
     public required SecurityIdentifier ExpectedServiceAccount { get; init; }
+
+    /// <summary>The secret of this launch, if the service started this process. Never logged.</summary>
+    public string? Nonce { get; init; }
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(2);
 }
@@ -51,7 +57,13 @@ public sealed class PipeClient(PipeClientOptions options)
                 return ServiceLinkState.Untrusted;
             }
 
-            var ping = new PipeMessage { V = PipeProtocol.Version, Type = PipeProtocol.Ping, Id = Guid.NewGuid() };
+            var ping = new PipeMessage
+            {
+                V = PipeProtocol.Version,
+                Type = PipeProtocol.Ping,
+                Id = Guid.NewGuid(),
+                Nonce = options.Nonce,
+            };
             await Framing.WriteAsync(pipe, MessageCodec.Encode(ping), limit.Token).ConfigureAwait(false);
             var body = await Framing.ReadAsync(pipe, limit.Token).ConfigureAwait(false);
             if (body is null)
@@ -70,6 +82,11 @@ public sealed class PipeClient(PipeClientOptions options)
         }
         catch (UnauthorizedAccessException)
         {
+            return ServiceLinkState.Rejected;
+        }
+        catch (InvalidOperationException) when (connected)
+        {
+            // The service dropped the connection before the owner of the pipe could be read.
             return ServiceLinkState.Rejected;
         }
         catch (Exception error) when (error is IOException or OperationCanceledException or TimeoutException)

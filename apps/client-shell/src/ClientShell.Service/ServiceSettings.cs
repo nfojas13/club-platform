@@ -5,6 +5,13 @@ using Microsoft.Extensions.Configuration;
 
 namespace ClientShell.Service;
 
+/// <summary>The window the service starts and watches. It runs as the pipe's client account.</summary>
+/// <param name="Program">Full path of the window program.</param>
+/// <param name="Development">
+/// Debug builds only: started in this process's own session and account, without LocalSystem.
+/// </param>
+internal sealed record WindowSettings(string Program, bool Development);
+
 /// <summary>
 /// The service's settings. Only the setup code is secret. An installed client keeps it in a settings
 /// file that only SYSTEM and Administrators can read (P2-22), never in a machine environment variable
@@ -14,20 +21,28 @@ namespace ClientShell.Service;
 /// <param name="SetupCode">From the image. Holds a key, so it is never logged.</param>
 /// <param name="FixedAddress">Where to try if the network and the name give nothing.</param>
 /// <param name="LockByDefault">The image's lock default (ADR 0026).</param>
+/// <param name="Window">Null when no window is started: it is run by hand and only pings.</param>
 internal sealed record ServiceSettings(
     PipeServerOptions Pipe,
     Uri? ServerUrl,
     TimeSpan ServerCheckInterval,
     SetupCode? SetupCode = null,
     string? FixedAddress = null,
-    bool LockByDefault = false)
+    bool LockByDefault = false,
+    WindowSettings? Window = null)
 {
+    public const string WindowProgram = "ClientShell.UI.exe";
+
     private const int DefaultCheckSeconds = 30;
 
     /// <param name="configuration">Where the settings are read from.</param>
     /// <param name="currentAccount">The account this process runs as: it owns the pipe and is the default UI account.</param>
+    /// <param name="allowDevelopment">Whether this is a Debug build, where <c>Window:Program</c> may be set.</param>
     /// <exception cref="ArgumentException">A setting is not usable.</exception>
-    public static ServiceSettings Read(IConfiguration configuration, SecurityIdentifier currentAccount)
+    public static ServiceSettings Read(
+        IConfiguration configuration,
+        SecurityIdentifier currentAccount,
+        bool allowDevelopment = false)
     {
         // The pipe is owned by the account of the process. The setting only states which one that is meant to be.
         if (Account(configuration, "Pipe:ServiceSid") is { } expected && !expected.Equals(currentAccount))
@@ -73,8 +88,25 @@ internal sealed record ServiceSettings(
             _ => throw new ArgumentException("Lock:Default must be on or off."),
         };
 
+        // The window's program is never a setting of an installed client: the service would start
+        // whatever it names.
+        WindowSettings? window = null;
+        if (Value(configuration, "Window:Program") is { } program)
+        {
+            if (!allowDevelopment || !pipe.ClientAccount.Equals(currentAccount) || !Path.IsPathFullyQualified(program))
+            {
+                throw new ArgumentException(
+                    "Window:Program is a full path, only for Debug builds and only for this account.");
+            }
+            window = new WindowSettings(program, Development: true);
+        }
+        else if (!pipe.ClientAccount.Equals(currentAccount))
+        {
+            window = new WindowSettings(Path.Combine(AppContext.BaseDirectory, WindowProgram), Development: false);
+        }
+
         return new ServiceSettings(
-            pipe, serverUrl, TimeSpan.FromSeconds(seconds), setupCode, fixedAddress, lockByDefault);
+            pipe, serverUrl, TimeSpan.FromSeconds(seconds), setupCode, fixedAddress, lockByDefault, window);
     }
 
     private static string? Value(IConfiguration configuration, string key) =>

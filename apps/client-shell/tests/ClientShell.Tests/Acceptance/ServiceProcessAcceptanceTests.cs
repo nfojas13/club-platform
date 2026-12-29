@@ -124,17 +124,35 @@ public class ServiceProcessAcceptanceTests
         Assert.All(service.Output, line => JsonDocument.Parse(line).Dispose()); // Structured JSON logs.
     }
 
+    // P2-18 replaced the P1-30 behaviour, where the second copy exited.
     [Fact]
-    public async Task P1_30_a_second_copy_of_the_service_exits_with_a_failure()
+    public async Task P2_18_a_service_that_finds_the_pipe_name_taken_keeps_running_and_takes_it_when_free()
     {
         var name = NewName();
-        using var first = new Service($"--Pipe:Name={name}");
-        await first.WaitForLog("Listening on pipe");
+        Service? second = null;
+        try
+        {
+            using (var first = new Service($"--Pipe:Name={name}"))
+            {
+                await first.WaitForLog("Listening on pipe");
 
-        using var second = new Service($"--Pipe:Name={name}");
+                second = new Service($"--Pipe:Name={name}");
+                await second.WaitForLog("The pipe cannot be listened on");
 
-        Assert.NotEqual(0, await second.ExitCode());
-        Assert.Equal(ServiceLinkState.Connected, await Ping(name));
+                Assert.True(second.Running);
+                Assert.DoesNotContain("Listening on pipe", second.Log);
+                Assert.Equal(ServiceLinkState.Connected, await Ping(name));
+            }
+
+            await second.WaitForLog("Listening on pipe");
+            Assert.Equal(ServiceLinkState.Connected, await Ping(name));
+            // One warning, however many tries it took until the name was free.
+            Assert.Single(second.Output, line => line.Contains("The pipe cannot be listened on", StringComparison.Ordinal));
+        }
+        finally
+        {
+            second?.Dispose();
+        }
     }
 
     [Theory]

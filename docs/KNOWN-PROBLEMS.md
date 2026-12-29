@@ -112,11 +112,17 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### Before the client shell or Companion is installed on a real PC
 
-- Client shell, on real PCs: a second Windows account is refused, the service works as LocalSystem with a
-  guest-run window, another computer cannot open the pipe. Installer work: retry when the pipe name is taken,
-  service recovery, rate-limited warnings, read-only install folder, file log, Entra ID accounts.
-- Before any pipe command beyond ping: per-launch nonce, caller process check, fixed command list
-  ([ADR 0008](adr/0008-windows-client-service-ui-split.md)).
+- Client shell, on real PCs: a second Windows account is refused, the service works as LocalSystem and starts
+  the window in the guest's session (P2-18, never run as LocalSystem yet), another computer cannot open the
+  pipe. Installer work: service recovery, read-only install folder, file log, Entra ID accounts.
+- After a crash of the client service the old window stays open (refused by the new service) beside the new
+  one. To be settled with the lock screen (P2-19, P2-20).
+- A second copy of the client service starts windows too, although it cannot get the pipe (P2-19, P2-20).
+- A suspended or hung window counts as running and is not started again (P2-19, P2-20).
+- An administrator as the guest account: with UAC it gets a limited window and a warning, without UAC none.
+  ADR 0026 says an administrator is never locked; to be settled in P2-20.
+- A program of the guest account can read the window's memory and so its nonce: the pipe must never offer more
+  than the person at the PC may do ([ADR 0008](adr/0008-windows-client-service-ui-split.md)).
 - Companion: authentication on the local page before any action; pairing; print and drawer jobs, offline
   queue, customer display; background device polling; HID scanners do not work from a session-0 service;
   low-privilege service account and ACLs. Choose the hardware models (human).
