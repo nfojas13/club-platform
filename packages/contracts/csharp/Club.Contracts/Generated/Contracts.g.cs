@@ -251,77 +251,85 @@ namespace Club.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"device_other_branch")]
         Device_other_branch = 44,
 
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"device_limit")]
+        [System.Runtime.Serialization.EnumMember(Value = @"device_limit")]
+        Device_limit = 45,
+
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"duplicate_device")]
         [System.Runtime.Serialization.EnumMember(Value = @"duplicate_device")]
-        Duplicate_device = 45,
+        Duplicate_device = 46,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"client_too_old")]
         [System.Runtime.Serialization.EnumMember(Value = @"client_too_old")]
-        Client_too_old = 46,
+        Client_too_old = 47,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"host_group_name_taken")]
         [System.Runtime.Serialization.EnumMember(Value = @"host_group_name_taken")]
-        Host_group_name_taken = 47,
+        Host_group_name_taken = 48,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"host_group_in_use")]
         [System.Runtime.Serialization.EnumMember(Value = @"host_group_in_use")]
-        Host_group_in_use = 48,
+        Host_group_in_use = 49,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_number_taken")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_number_taken")]
-        Station_number_taken = 49,
+        Station_number_taken = 50,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_has_pc")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_has_pc")]
-        Station_has_pc = 50,
+        Station_has_pc = 51,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_has_no_pc")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_has_no_pc")]
-        Station_has_no_pc = 51,
+        Station_has_no_pc = 52,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_offline")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_offline")]
-        Station_offline = 52,
+        Station_offline = 53,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_in_use")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_in_use")]
-        Station_in_use = 53,
+        Station_in_use = 54,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_unavailable")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_unavailable")]
-        Station_unavailable = 54,
+        Station_unavailable = 55,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"station_retired")]
         [System.Runtime.Serialization.EnumMember(Value = @"station_retired")]
-        Station_retired = 55,
+        Station_retired = 56,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"layout_name_taken")]
         [System.Runtime.Serialization.EnumMember(Value = @"layout_name_taken")]
-        Layout_name_taken = 56,
+        Layout_name_taken = 57,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member_in_use")]
         [System.Runtime.Serialization.EnumMember(Value = @"member_in_use")]
-        Member_in_use = 57,
+        Member_in_use = 58,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member_disabled")]
         [System.Runtime.Serialization.EnumMember(Value = @"member_disabled")]
-        Member_disabled = 58,
+        Member_disabled = 59,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"member_not_disabled")]
+        [System.Runtime.Serialization.EnumMember(Value = @"member_not_disabled")]
+        Member_not_disabled = 60,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"guest_sign_in_off")]
         [System.Runtime.Serialization.EnumMember(Value = @"guest_sign_in_off")]
-        Guest_sign_in_off = 59,
+        Guest_sign_in_off = 61,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalid_staff_code")]
         [System.Runtime.Serialization.EnumMember(Value = @"invalid_staff_code")]
-        Invalid_staff_code = 60,
+        Invalid_staff_code = 62,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"staff_code_not_set")]
         [System.Runtime.Serialization.EnumMember(Value = @"staff_code_not_set")]
-        Staff_code_not_set = 61,
+        Staff_code_not_set = 63,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"wake_unavailable")]
         [System.Runtime.Serialization.EnumMember(Value = @"wake_unavailable")]
-        Wake_unavailable = 62,
+        Wake_unavailable = 64,
 
     }
 
@@ -3257,7 +3265,7 @@ namespace Club.Contracts
     }
 
     /// <summary>
-    /// Why a session ended.
+    /// Why a session ended. member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum SessionEndReason
@@ -3295,17 +3303,21 @@ namespace Club.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"member_disabled")]
         Member_disabled = 7,
 
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"password_reset")]
+        [System.Runtime.Serialization.EnumMember(Value = @"password_reset")]
+        Password_reset = 8,
+
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pc_blocked")]
         [System.Runtime.Serialization.EnumMember(Value = @"pc_blocked")]
-        Pc_blocked = 8,
+        Pc_blocked = 9,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"pc_removed")]
         [System.Runtime.Serialization.EnumMember(Value = @"pc_removed")]
-        Pc_removed = 9,
+        Pc_removed = 10,
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"recovery_code_used")]
         [System.Runtime.Serialization.EnumMember(Value = @"recovery_code_used")]
-        Recovery_code_used = 10,
+        Recovery_code_used = 11,
 
     }
 

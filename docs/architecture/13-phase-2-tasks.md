@@ -161,6 +161,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: 
 - [ ] Setup codes can be created (shown once) and revoked, need `devices.manage`, and adding a PC is audited
 - [ ] A MAC address active in another branch is refused (`device_other_branch`): the PC is not moved and its identity is not returned
 - [ ] At most 250 new PCs per branch in 10 minutes (configuration); 200 new PCs booting together are all added
+- [ ] A branch holds at most 500 active PCs (configuration, default 500; human, 2026-12-29): one more answers 409 `device_limit` and creates nothing, also when hellos arrive together. Known PCs with a seat are not affected; blocked and removed PCs do not count
 - [ ] `redact.ts` covers `setupKey`, `setupCode`, `staffCode`, `recoveryCode` and any string holding a `CLUB1:` setup code, with tests
 - Note (P2-05 review): `GET /audit-log` must return `deviceId`: it is stored, and the list leaves it out today.
 
@@ -189,6 +190,8 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] Passwords use the same Argon2id code and common-password check as operators; minimum length 8 (Q35)
 - [ ] No response or log holds a password or hash; every change is audited
 - [ ] Disabling a member ends their session
+- [ ] A password reset by staff signs the member out (human, 2026-12-29): their active or pending session, at any branch, ends once with the reason `password_reset`, in the same transaction, audited; a repeat with the same `Idempotency-Key` ends nothing more
+- [ ] Enabling a member who is not disabled answers 409 `member_not_disabled`, not `conflict`
 - [ ] `customers.view` and `customers.manage` are enforced, with denied cases tested
 - [ ] The permission held in any branch reaches every member (ADR 0027); the access matrix is changed deliberately for the member operations only (no "other branch is 404 or left out"), with a test that staff of another branch are allowed
 - [ ] Member changes are audited with the operator, the home branch and `actorBranchIds`
@@ -207,6 +210,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] The socket and heartbeat boot id must equal the token's; the first authenticate with a new boot id ends the old session (`pc_rebooted`), audited
 - [ ] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
 - [ ] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
+- [ ] When staff end a session by disabling the member or resetting the password (P2-09), a connected PC gets the new seat state within 1 s of the commit, and so locks
 - Note (P2-05 review): A heartbeat does not bump `devices.version`.
 
 #### P2-11 Member and guest sign-in from a PC
@@ -220,6 +224,9 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Password tries, change-password included, are limited per name and PC, per name and per source IP, apart from operator sign-ins
 - [ ] `/client` routes are served only while the PC's socket is live with the token's boot id (`duplicate_device`, `station_offline`), and flag the seat
 - [ ] The per-address password delay uses the client address from the trusted proxy, so one club is not delayed as a whole
+- [ ] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
+- [ ] Login and change-password also check, under that lock, that the password hash is still the one they verified; if not, the answer is `invalid_credentials` and no session starts
+- [ ] Change-password locks the customer row `FOR UPDATE` from that check to the write, so it never overwrites a reset by staff
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-12 Lost connections, resume, reboot and server restart
@@ -232,6 +239,7 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [ ] Running the job twice, or killing it, never ends a session twice or loses an event
 - [ ] Tests move a test clock; none of them sleeps for minutes
 - [ ] A recovery report without a session id ends nothing
+- [ ] A pending session ended by a disable or a password reset is never resumed: the PC that returns gets the seat state without a session
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-13 Staff seat actions and PC commands
@@ -240,6 +248,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Lock and unlock change the seat state, so they survive a reconnect; unlock never opens a PC without a session
 - [ ] Message, restart and shut down expire after 30 s and are never delivered later; restart and shut down end the session first
 - [ ] Maintenance is refused while someone is signed in
+- [ ] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
 - [ ] A double submit acts once; every action is audited with who and which PC; `hosts.control` is enforced per branch
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
@@ -251,6 +260,7 @@ Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2
 - [ ] Topic `branch:{id}:map` needs `hosts.view` and sends changes within 1 s of the commit
 - [ ] A station going offline produces an event although the PC sends nothing
 - [ ] The map says when a seat has the lock off or a trial release
+- [ ] A session ended by a disable or a password reset (P2-09) sends its map events like any other end, to the branch of the seat, which may not be the member's home branch
 
 #### P2-15 LAN helper: Wake-on-LAN
 Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13, P2-37 | Status: not started

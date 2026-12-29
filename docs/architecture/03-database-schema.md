@@ -263,7 +263,8 @@ Notes
 
 ## 4. Places, devices and sessions (Phase 2)
 
-Migrations `0012_places_and_pcs` and `0013_members_and_sessions`.
+Migrations `0012_places_and_pcs`, `0013_members_and_sessions` and `0014_password_reset_end_reason` (one more
+end reason for `sessions` and `session_events`).
 
 ```mermaid
 erDiagram
