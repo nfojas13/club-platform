@@ -9,6 +9,7 @@ import {
   IdempotencyHasher,
   IdempotencyService,
   idempotencyScope,
+  lockBranchPcs,
   type Transaction,
 } from '../../db/index.js';
 import { operatorAdminRepository } from '../../db/operator-admin-repository.js';
@@ -288,6 +289,8 @@ export class OrganizationService implements OnModuleInit {
       }
       const holders = await operatorAdminRepository.operatorIdsOfBranch(tx, branch.id);
       for (const operatorId of holders) await this.permissions.loadTargetGrantsIn(tx, operatorId);
+      // Before the branch row: no PC is being added while it is archived (see `lockManagement`).
+      await lockBranchPcs(tx, branch.id);
       await repo.lockBranch(tx, branch.id);
       if ((await repo.countActiveBranchesExcept(tx, branch.id)) === 0) {
         throw problem(409, 'last_branch_required', 'The last active branch cannot be archived.');

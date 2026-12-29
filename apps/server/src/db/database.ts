@@ -143,10 +143,14 @@ export class Database {
    * A part of the pool for one kind of work, so that the rest stays free for everything else when
    * that work meets a slow or silent database. All transactions started through the returned
    * function hold at most `max` connections together; a further one waits up to its `waitMs`,
-   * then fails. Plain pool queries (`ping`) are not counted.
+   * then fails; with `maxWaiting` waiting, one more fails at once. Plain pool queries (`ping`) are
+   * not counted.
    */
-  connectionShare(max: number): <T>(waitMs: number, work: () => Promise<T>) => Promise<T> {
-    const share = new ConnectionShare(max);
+  connectionShare(
+    max: number,
+    maxWaiting?: number,
+  ): <T>(waitMs: number, work: () => Promise<T>) => Promise<T> {
+    const share = new ConnectionShare(max, maxWaiting);
     return (waitMs, work) => this.#share.run({ share, waitMs }, work);
   }
 

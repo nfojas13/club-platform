@@ -56,6 +56,8 @@ export const errors: typeof english = {
     device_blocked: 'Naka-block ang PC na ito.',
     device_removed: 'Tinanggal na ang PC na ito.',
     device_other_branch: 'Nakarehistro ang PC na ito sa ibang branch.',
+    device_limit:
+      'Naabot na ng branch na ito ang pinakamaraming PC na puwede. Tanggalin ang mga PC na hindi ginagamit.',
     duplicate_device: 'May ibang PC na may kaparehong network address na nakakonekta.',
     client_too_old: 'Luma na ang software sa PC na ito. I-update ito.',
     host_group_name_taken: 'May grupong may ganitong pangalan.',
@@ -70,6 +72,7 @@ export const errors: typeof english = {
     layout_name_taken: 'May layout na may ganitong pangalan.',
     member_in_use: 'Naka-sign in ang miyembrong ito sa ibang puwesto.',
     member_disabled: 'Naka-disable ang miyembrong ito.',
+    member_not_disabled: 'Hindi naka-disable ang miyembrong ito.',
     guest_sign_in_off: 'Naka-off ang pag-sign in ng bisita.',
     invalid_staff_code: 'Mali ang staff code.',
     staff_code_not_set: 'Wala pang naitakdang staff code.',

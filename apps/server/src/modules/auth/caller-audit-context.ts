@@ -16,3 +16,16 @@ export function auditContextForCaller(caller: {
     app: caller.app,
   });
 }
+
+/**
+ * The audit context of a PC that the setup key let in: it is both the actor and the source of the
+ * action. `deviceId` is the id the server gave or holds for it, never one from the request.
+ */
+export function auditContextForDevice(deviceId: string): AuditContext {
+  return AuditContexts.forPrincipal({
+    actorType: 'device',
+    actorId: deviceId,
+    deviceId,
+    app: 'client',
+  });
+}

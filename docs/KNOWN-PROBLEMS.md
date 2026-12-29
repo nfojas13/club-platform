@@ -181,3 +181,6 @@ Do not skip them; fix the timing assumption when one fails.
 - Password-change fingerprints are kept for 24 hours as keyed hashes, on condition that the purge runs.
 - Staff with the customer permission in any one branch can edit, reset the password of and disable any member,
   and so could sign in as them ([ADR 0027](adr/0027-phase-2-contract.md), Phase 2). Revisit before billing.
+- A hello with the setup key of another branch is told that a MAC address is blocked or removed
+  (`device_blocked`, `device_removed`), though not by which branch (P2-06 audit L1; the contract allows
+  it, left as it is).

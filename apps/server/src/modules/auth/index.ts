@@ -15,3 +15,4 @@ export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, checkNewPassword } from './pa
 export { QueueFullError } from './semaphore.js';
 export { RateLimitedError } from './auth-errors.js';
 export { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
+export { auditContextForDevice } from './caller-audit-context.js';

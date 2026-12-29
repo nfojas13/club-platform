@@ -1,4 +1,7 @@
-/** No connection of the share became free in time. Nothing was sent to the database. */
+/**
+ * No connection of the share became free in time, or too many were waiting already. Nothing was
+ * sent to the database.
+ */
 export class ConnectionShareBusyError extends Error {
   constructor() {
     super('no database connection of this share became free in time');
@@ -6,18 +9,25 @@ export class ConnectionShareBusyError extends Error {
   }
 }
 
-/** At most `max` holders at once; a further one waits, up to its `waitMs`, in order of arrival. */
+/**
+ * At most `max` holders at once; a further one waits, up to its `waitMs`, in order of arrival.
+ * With `maxWaiting` waiting, one more is refused at once.
+ */
 export class ConnectionShare {
   #free: number;
   readonly #waiting = new Set<() => void>();
 
-  constructor(max: number) {
+  constructor(
+    max: number,
+    private readonly maxWaiting = Number.POSITIVE_INFINITY,
+  ) {
     this.#free = max;
   }
 
   /** Resolves with the function that gives the place back. Call it exactly once. */
   async enter(waitMs: number): Promise<() => void> {
     if (this.#free > 0) this.#free -= 1;
+    else if (this.#waiting.size >= this.maxWaiting) throw new ConnectionShareBusyError();
     else await this.#wait(waitMs);
     return () => this.#leave();
   }

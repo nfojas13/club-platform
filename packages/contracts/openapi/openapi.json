@@ -2497,7 +2497,7 @@
       "post": {
         "operationId": "helloDevice",
         "summary": "A PC says who it is; an unknown MAC address is added.",
-        "description": "Needs a live setup key (401 setup_key_invalid). A new MAC address gets a station in the branch of the key, in the default group, named after the computer or PC-nn and numbered from the computer name if free, else the next free number, in one transaction; repeated or simultaneous calls add it once, so no Idempotency-Key. A blocked or removed address answers 403 device_blocked or device_removed and nothing is created. A client older than the server accepts answers 403 client_too_old. Audited only when a PC is added. A MAC address that is active in another branch answers 403 device_other_branch: the PC is never moved and nothing about it is returned (to move one, remove it there and allow it again). At most 250 new PCs per branch in 10 minutes (429 rate_limited); known PCs do not count.",
+        "description": "Needs a live setup key (401 setup_key_invalid). A new MAC address gets a station in the branch of the key, in the default group, named after the computer or PC-nn and numbered from the computer name if free, else the next free number, in one transaction; repeated or simultaneous calls add it once, so no Idempotency-Key. A blocked or removed address answers 403 device_blocked or device_removed and nothing is created. A client older than the server accepts answers 403 client_too_old. Audited only when a PC is added. A MAC address that is active in another branch answers 403 device_other_branch: the PC is never moved and nothing about it is returned (to move one, remove it there and allow it again). At most 250 new PCs per branch in 10 minutes (429 rate_limited); known PCs do not count. A branch holds at most 500 active PCs (server configuration, default 500): a hello that would give one more PC a seat answers 409 device_limit and creates nothing. That limit is checked before the 250. Active PCs are those with a seat that are neither blocked nor removed; a known PC with a seat is never refused by either limit.",
         "x-public": true,
         "security": [],
         "requestBody": {
@@ -4414,7 +4414,7 @@
           }
         },
         "x-audit-action": "customer.password_reset",
-        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+        "description": "Signs the member out: in the same transaction their session that has not ended, active or pending, at any branch, ends with the reason password_reset. A repeat with the same Idempotency-Key ends nothing more. A disabled member may be reset and stays disabled. Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
       }
     },
     "/customers/{customerId}/disable": {
@@ -4488,7 +4488,7 @@
           }
         },
         "x-audit-action": "customer.disabled",
-        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+        "description": "In the same transaction the session of the member that has not ended, active or pending, at any branch, ends with the reason member_disabled. Disabling a disabled member answers 409 member_disabled. Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
       }
     },
     "/customers/{customerId}/enable": {
@@ -4562,7 +4562,7 @@
           }
         },
         "x-audit-action": "customer.enabled",
-        "description": "Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
+        "description": "Enabling a member who is not disabled answers 409 member_not_disabled (conflict means only: try again). Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches)."
       }
     },
     "/branches/{branchId}/stations/{stationId}/sessions": {

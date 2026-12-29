@@ -31,9 +31,16 @@ redirect, checks the certificate and the proof again on every new connection, an
 password only to the endpoint that passed both. The proof format is not changed.
 
 **Guessing limits.** Passwords: per name and PC, per name, per source IP. Staff code: per PC and per branch. New PCs:
-250 per branch in 10 minutes. The numbers are in the operation descriptions and are configuration.
+250 per branch in 10 minutes, and 500 active PCs per branch (ADR 0023). The numbers are in the operation descriptions and are configuration.
 
 **Member temporary passwords do not expire** (operator ones do). They still must be changed at the first sign-in.
+
+**A password reset by staff signs the member out** (human, 2026-12-29). Their session that has not ended ends in the
+same transaction with the reason `password_reset`, as a disable ends it with `member_disabled`. Reset and disable
+lock the customer row for update. So every session start locks that row `FOR SHARE` and checks the status again
+before it inserts; a start with a password also checks that the hash is still the one it verified, because
+hashing happens before the lock. Otherwise a sign-in under way could outlive the reset. The new end reason goes
+only to the manager apps; a PC just gets a seat state without a session.
 
 **Opening a PC.** `lock_off` and the trial release need `devices.manage` as well, and the live map shows them.
 
