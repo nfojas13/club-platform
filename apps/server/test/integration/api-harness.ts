@@ -14,6 +14,7 @@ import {
   AuthModule,
   loadAuthConfig,
 } from '../../src/modules/auth/index.js';
+import { MembersModule } from '../../src/modules/members/index.js';
 import {
   DevicesModule,
   loadDevicesConfig,
@@ -143,6 +144,7 @@ export class ApiHarness {
           AuthModule.register({ config: auth, clock: clock.now, sleep: () => Promise.resolve() }),
           OperatorsModule.register(),
           OrganizationModule.register(),
+          MembersModule.register(),
           DevicesModule.register({
             config: {
               ...loadDevicesConfig({ PC_SERVER_NAME: 'club.example.test' }),

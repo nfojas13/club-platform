@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
+import { ANY_BRANCH_OPERATIONS } from './any-branch-operations.js';
 import type { PermissionScope } from './decorators.js';
 import { PLANNED_OPERATIONS } from './planned-operations.js';
 
@@ -15,6 +16,8 @@ export type ContractAccess =
       readonly key: PermissionKey;
       readonly scope: PermissionScope;
       readonly allowedWhilePasswordChange: boolean;
+      /** Held in any branch is enough for every record (ADR 0027). */
+      readonly anyBranch?: boolean;
     };
 
 export interface ContractOperation {
@@ -59,7 +62,13 @@ function accessOf(operationId: string, op: Record<string, unknown>): ContractAcc
   if (scope !== 'organization' && scope !== 'branch-filtered') {
     throw new Error(`Contract operation ${operationId} has no valid x-permission-scope`);
   }
-  return { kind: 'permission', key: key as PermissionKey, scope, allowedWhilePasswordChange };
+  return {
+    kind: 'permission',
+    key: key as PermissionKey,
+    scope,
+    allowedWhilePasswordChange,
+    ...(ANY_BRANCH_OPERATIONS.has(operationId) ? { anyBranch: true } : {}),
+  };
 }
 
 export function operationsOf(

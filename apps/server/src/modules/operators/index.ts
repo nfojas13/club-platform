@@ -1,13 +1,16 @@
-export { beginManagement, type Actor, type CallerRef } from './management.js';
+export { beginManagement, loadActor, type Actor, type CallerRef } from './management.js';
 export { NoStoreInterceptor, callerOf } from './operators.controller.js';
 export { decodeCursor, encodeCursor, idCursor } from './cursor.js';
 export {
   DEFAULT_LIMIT,
   OperatorIdPipe as EntityIdPipe,
   displayName,
+  entityId,
   isStorableName,
+  listOperatorsQuery,
   pageQuery,
   reason,
+  temporaryPassword,
   username,
   version,
 } from './validation.js';

@@ -167,3 +167,32 @@ describe('buildChanges', () => {
     ).toEqual({ displayName: { old: '[withheld]', new: '[withheld]', changed: false } });
   });
 });
+
+describe('the uuids field type', () => {
+  const list = defineAuditAction({
+    action: 'customer.updated',
+    entityType: 'customer',
+    fields: { actorBranchIds: { type: 'uuids' } },
+  });
+  const id = '00000000-0000-7000-8000-000000000001';
+
+  it('keeps a list of ids, an empty one included', () => {
+    for (const value of [[], [id]]) {
+      expect(buildChanges(list, { actorBranchIds: { new: value } }).changes).toEqual({
+        actorBranchIds: { new: value },
+      });
+    }
+  });
+
+  it.each([
+    ['one id, not a list', id],
+    ['text in the list', [id, 'all']],
+    ['a number in the list', [1]],
+    ['a list inside the list', [[id]]],
+    ['an object', { 0: id }],
+  ])('refuses %s', (_name, value) => {
+    expect(refusal(() => buildChanges(list, { actorBranchIds: { new: value } }))).toBe(
+      'invalid_field_value:actorBranchIds',
+    );
+  });
+});

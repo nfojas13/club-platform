@@ -24,14 +24,6 @@ export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
   'updatePcSettings',
   'setStaffCode',
   'clientStaffUnlock',
-  // P2-09
-  'listCustomers',
-  'createCustomer',
-  'getCustomer',
-  'updateCustomer',
-  'resetCustomerPassword',
-  'disableCustomer',
-  'enableCustomer',
   // P2-11
   'clientLogin',
   'clientChangePassword',

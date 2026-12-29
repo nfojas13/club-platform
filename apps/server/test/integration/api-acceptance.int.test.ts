@@ -7,7 +7,13 @@ import addFormats from 'ajv-formats';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addressOf } from '../helpers.js';
 import { SocketClient } from '../socket-client.js';
-import { contractOperations, createWorld, type Operation, type World } from './access-matrix.js';
+import {
+  contractOperations,
+  createMember,
+  createWorld,
+  type Operation,
+  type World,
+} from './access-matrix.js';
 import { ApiHarness, PASSWORD, type ApiReply, type SignedIn } from './api-harness.js';
 import { rowsOf } from './sandbox.js';
 
@@ -203,6 +209,24 @@ async function statusChange(from: 'active' | 'disabled'): Promise<Call> {
   };
 }
 
+const customerRow = (id: string) => one('SELECT * FROM customers WHERE id = $1', [id]);
+
+/** A member of `world.own`, reached by a holder of the key in the other branch only (ADR 0027). */
+async function memberChange(
+  body: (version: unknown) => unknown,
+  verify: (id: string) => Promise<void>,
+  status = 'active',
+): Promise<Call> {
+  const id = await createMember(world, world.own);
+  await harness.query('UPDATE customers SET status = $2 WHERE id = $1', [id, status]);
+  return {
+    as: await holdingAt(world.other, 'customers.manage'),
+    params: { customerId: id },
+    body: body((await customerRow(id)).version),
+    verify: () => verify(id),
+  };
+}
+
 /** A made-up setup key, obviously fake: 32 zero bytes. */
 const FAKE_KEY = 'A'.repeat(43);
 const NONCE = 'A'.repeat(22);
@@ -220,6 +244,42 @@ async function aSetupCode() {
 }
 
 const ALLOWED: Record<string, () => Promise<Call>> = {
+  listCustomers: async () => {
+    const id = await createMember(world, world.own);
+    return {
+      as: await holdingAt(world.other, 'customers.view'),
+      query: `?q=${(await customerRow(id)).username as string}`,
+      verify: (reply) => expect(idsOf(reply)).toEqual([id]),
+    };
+  },
+
+  getCustomer: async () => {
+    const id = await createMember(world, world.own);
+    return {
+      as: await holdingAt(world.other, 'customers.view'),
+      params: { customerId: id },
+      verify: (reply) => expect(reply.json).toMatchObject({ id, homeBranchId: world.own }),
+    };
+  },
+
+  createCustomer: async () => {
+    const username = `m-${randomUUID().slice(0, 8)}`;
+    return {
+      as: await holdingAt(world.own, 'customers.manage'),
+      body: {
+        username,
+        displayName: 'New Member',
+        temporaryPassword: TEMPORARY,
+        consent: true,
+        homeBranchId: world.own,
+      },
+      verify: async (reply) => {
+        const row = await customerRow(reply.json?.id as string);
+        expect(row).toMatchObject({ username, kind: 'member', must_change_password: true });
+      },
+    };
+  },
+
   getServerProof: async () => {
     const code = await aSetupCode();
     return {
@@ -241,6 +301,38 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
     };
   },
 
+  updateCustomer: () =>
+    memberChange(
+      (version) => ({ version, displayName: 'Renamed Member' }),
+      async (id) => {
+        expect((await customerRow(id)).display_name).toBe('Renamed Member');
+      },
+    ),
+
+  resetCustomerPassword: () =>
+    memberChange(
+      (version) => ({ version, temporaryPassword: TEMPORARY }),
+      async (id) => {
+        expect((await customerRow(id)).must_change_password).toBe(true);
+      },
+    ),
+
+  disableCustomer: () =>
+    memberChange(
+      (version) => ({ version, reason: 'acceptance' }),
+      async (id) => {
+        expect((await customerRow(id)).status).toBe('disabled');
+      },
+    ),
+
+  enableCustomer: () =>
+    memberChange(
+      (version) => ({ version, reason: 'acceptance' }),
+      async (id) => {
+        expect((await customerRow(id)).status).toBe('active');
+      },
+      'disabled',
+    ),
   listSetupCodes: async () => {
     const code = await aSetupCode();
     return {

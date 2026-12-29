@@ -27,6 +27,8 @@ export const normalizePassword = (password: string): string => password.normaliz
 
 export class PasswordHasher {
   readonly #gate: Semaphore;
+  /** One at a time, apart from `#gate`: see `hashAdministrative`. */
+  readonly #adminGate: Semaphore;
   readonly #options: { memoryCost: number; timeCost: number; parallelism: number };
   #dummy: string | undefined;
 
@@ -36,12 +38,21 @@ export class PasswordHasher {
     maxWaiting: number,
   ) {
     this.#gate = new Semaphore(concurrency, maxWaiting);
+    this.#adminGate = new Semaphore(1, maxWaiting);
     this.#options = optionsOf(params);
   }
 
   /** Throws QueueFullError when too many hashes already wait. */
   hash(password: string): Promise<string> {
     return this.#gate.run(() => hash(normalizePassword(password), this.#options));
+  }
+
+  /**
+   * For a password that staff set for someone else. It waits in a lane of its own, one at a time, so
+   * that a burst of these cannot fill the queue that sign-in waits in. Throws QueueFullError.
+   */
+  hashAdministrative(password: string): Promise<string> {
+    return this.#adminGate.run(() => hash(normalizePassword(password), this.#options));
   }
 
   /** False for a wrong password and for a stored value that is not a valid Argon2 hash. */

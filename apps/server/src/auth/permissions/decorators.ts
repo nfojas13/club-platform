@@ -36,7 +36,8 @@ export interface BranchFrom {
  * `branch-filtered`: the key must be held in at least one assignment, and the route declares how
  * it is scoped, exactly one of: `resources` (records in the path; the key is needed in their
  * branch, all in one branch), `branchFrom` (a branch id in body or query) or `list: true` (the
- * handler filters with `caller.permissions.branchesFor`).
+ * handler filters with `caller.permissions.branchesFor`). Only the member operations of ADR 0027
+ * declare `anyBranch: true` instead: the key held in any branch reaches a record of every branch.
  */
 export type PermissionScope = 'organization' | 'branch-filtered';
 
@@ -56,6 +57,8 @@ export type AccessMark =
       readonly resources?: readonly ResourceRef[];
       readonly branchFrom?: BranchFrom;
       readonly list?: boolean;
+      /** ADR 0027: held in any branch is enough for every record. Member operations only. */
+      readonly anyBranch?: boolean;
     };
 
 export const ACCESS_METADATA = 'club:access';
@@ -64,6 +67,8 @@ export interface RequirePermissionOptions {
   readonly resources?: readonly ResourceRef[];
   readonly branchFrom?: BranchFrom;
   readonly list?: true;
+  /** Only for the operations in `ANY_BRANCH_OPERATIONS`. */
+  readonly anyBranch?: true;
   /** Only for the routes the contract marks `x-allowed-while-password-change`. */
   readonly allowedWhilePasswordChange?: true;
 }
@@ -101,15 +106,16 @@ export function RequirePermission(
     options.resources !== undefined && options.resources.length > 0,
     options.branchFrom !== undefined,
     options.list === true,
+    options.anyBranch === true,
   ].filter(Boolean).length;
   if (scope === 'organization' && declared > 0) {
     throw new TypeError(
-      `RequirePermission(${key}): resources, branchFrom and list need branch-filtered`,
+      `RequirePermission(${key}): resources, branchFrom, list and anyBranch need branch-filtered`,
     );
   }
   if (scope === 'branch-filtered' && declared !== 1) {
     throw new TypeError(
-      `RequirePermission(${key}): a branch-filtered route declares exactly one of resources, branchFrom or list`,
+      `RequirePermission(${key}): a branch-filtered route declares exactly one of resources, branchFrom, list or anyBranch`,
     );
   }
   const mark: AccessMark = {
@@ -120,6 +126,7 @@ export function RequirePermission(
     ...(options.resources === undefined ? {} : { resources: options.resources }),
     ...(options.branchFrom === undefined ? {} : { branchFrom: options.branchFrom }),
     ...(options.list === true ? { list: true } : {}),
+    ...(options.anyBranch === true ? { anyBranch: true } : {}),
   };
   return SetMetadata(ACCESS_METADATA, mark);
 }

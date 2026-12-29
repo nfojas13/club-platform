@@ -11,7 +11,12 @@ export { AccessTokenService, type AccessTokenClaims } from './access-token.js';
 export { normalizeIp } from './identifiers.js';
 export { AccessTokenPrincipalSource } from './access-token-principal.source.js';
 export { auditContextForCaller } from './caller-audit-context.js';
-export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, checkNewPassword } from './password-policy.js';
+export {
+  MAX_PASSWORD_LENGTH,
+  MIN_MEMBER_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  checkNewPassword,
+} from './password-policy.js';
 export { QueueFullError } from './semaphore.js';
 export { RateLimitedError } from './auth-errors.js';
 export { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';

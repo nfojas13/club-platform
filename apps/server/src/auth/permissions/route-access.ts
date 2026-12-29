@@ -43,7 +43,9 @@ const describe = (a: ContractAccess | AccessMark): string => {
   if (a.kind === 'public') return 'public';
   if (a.kind === 'device') return 'device';
   const pw = a.allowedWhilePasswordChange ? ', allowed while a password change is due' : '';
-  return a.kind === 'any-operator' ? `any operator${pw}` : `permission ${a.key} (${a.scope}${pw})`;
+  if (a.kind === 'any-operator') return `any operator${pw}`;
+  const any = a.anyBranch === true ? ', any branch' : '';
+  return `permission ${a.key} (${a.scope}${any}${pw})`;
 };
 
 /** True when the route's mark is exactly the one the contract states. */
@@ -54,7 +56,11 @@ function agrees(mark: AccessMark, access: ContractAccess): boolean {
   if (mark.allowedWhilePasswordChange !== access.allowedWhilePasswordChange) return false;
   if (mark.kind === 'any-operator' || access.kind === 'any-operator')
     return mark.kind === access.kind;
-  return mark.key === access.key && mark.scope === access.scope;
+  return (
+    mark.key === access.key &&
+    mark.scope === access.scope &&
+    (mark.anyBranch === true) === (access.anyBranch === true)
+  );
 }
 
 const pathParams = (path: string): string[] =>
@@ -67,7 +73,9 @@ function scopeFindings(
 ): RouteAccessFinding[] {
   const name = label(route);
   const found: RouteAccessFinding[] = [];
-  if (mark.scope !== 'branch-filtered') return found;
+  // No record is scoped to a branch; that only the member operations may say so is checked against
+  // the contract's operation (`agrees`).
+  if (mark.scope !== 'branch-filtered' || mark.anyBranch === true) return found;
   if (mark.list === true && route.method !== 'GET') {
     found.push({
       problem: 'list_on_write',

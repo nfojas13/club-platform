@@ -65,6 +65,21 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   the terminal result must carry the provider reference, amount and currency for the server to verify (P1-31).
 - Answer Q9 and Q31 (official receipts, tax rounding) before the invoice schema, and Q10 (entry fees).
 
+### Before member sign-in (P2-11)
+
+- **The common-password list is short** (a built-in list, not the 10,000 the contract asks for; the human must
+  choose the data file). Members may use 8 characters, so this must be filled in **before P2-11 goes live**.
+- **Sign-ins could delay a password reset.** A session start locks the customer row `FOR SHARE`
+  ([ADR 0027](adr/0027-phase-2-contract.md)); a reset or a disable waits for `FOR UPDATE`, and a steady stream of
+  share locks can keep it waiting. P2-11 must test this, or use the advisory lock pattern instead.
+
+### Operator password hashing (before the server is used by more than a few administrators)
+
+- Creating or resetting an **operator** hashes in the same queue as sign-in, and hashes before it knows that the
+  username is free or the version current. A burst of these can make sign-ins wait or answer 429. The members
+  module does it differently (P2-09): `PasswordHasher.hashAdministrative` has a lane of its own, and the cheap
+  checks run first (`hashUnlessStored`). Apply the same to the operators module.
+
 ### Before the mobile app ships (Phase 5)
 
 - **P1-29 is not finished:** the Android build with the five tabs, shared strings and server health, themes

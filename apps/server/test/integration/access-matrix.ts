@@ -88,12 +88,40 @@ export async function createWorld(harness: ApiHarness): Promise<World> {
   return { harness, own, other };
 }
 
+/**
+ * ADR 0027: members belong to the club, so for these the permission held in any branch reaches every
+ * member, and there is no "other branch is 404 or left out". Written out here on its own: an
+ * operation is added only by a decision of the human. Creating a member is not one of them.
+ */
+const ANY_BRANCH: ReadonlySet<string> = new Set([
+  'listCustomers',
+  'getCustomer',
+  'updateCustomer',
+  'resetCustomerPassword',
+  'disableCustomer',
+  'enableCustomer',
+]);
+/** Creates that name their branch in the body: the field that names it. */
+const BODY_BRANCH: Readonly<Record<string, string>> = { createCustomer: 'homeBranchId' };
+
+export async function createMember({ harness }: World, branch: string): Promise<string> {
+  const [row] = await harness.query(
+    `INSERT INTO customers (id, home_branch_id, kind, username, display_name, password_hash, consent_at)
+     VALUES (uuidv7(), $1, 'member', 'm' || substr(md5(random()::text), 1, 12), 'Member',
+             '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$aGFzaGhhc2g', now())
+     RETURNING id`,
+    [branch],
+  );
+  return row?.id as string;
+}
+
 /** A real record for each path parameter, in the given branch when records of it have one. */
 const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>> = {
   branchId: (_world, branch) => Promise.resolve(branch),
   operatorId: async ({ harness }) => (await harness.createOperator()).id,
   permissionSetId: ({ harness }) => harness.createPermissionSet([]),
   sessionId: () => Promise.resolve(randomUUID()),
+  customerId: createMember,
   // Revoked, so that the fixtures never fill the two live places of a branch.
   setupCodeId: async ({ harness }, branch) => {
     const hash = randomBytes(32).toString('hex');
@@ -127,8 +155,13 @@ async function send(
     ...(options.as === undefined ? {} : { token: options.as.token }),
     // Empty on purpose: a request the guard lets through by mistake fails validation, changes
     // nothing and still does not look like a refusal.
-    ...(['GET', 'DELETE'].includes(op.method) ? {} : { body: {} }),
+    ...(['GET', 'DELETE'].includes(op.method) ? {} : { body: bodyOf(world, op, options.branch) }),
   });
+}
+
+function bodyOf(world: World, op: Operation, branch?: string): Record<string, string> {
+  const field = BODY_BRANCH[op.operationId];
+  return field === undefined ? {} : { [field]: branch ?? world.own };
 }
 
 function refused(reply: ApiReply, status: number, code: string): void {
@@ -230,7 +263,34 @@ function casesFor(op: Operation): AccessCase[] {
     );
     return cases;
   }
-  if (paramsOf(op.path).some((p) => BRANCH_PARAMS.has(p))) {
+  if (ANY_BRANCH.has(op.operationId)) {
+    cases.push(
+      named('staff of another branch are allowed (ADR 0027)', async (world) => {
+        // A member of the other branch, reached by the holder of the key in one branch only.
+        const as = await holder(world);
+        const theirs = await createMember(world, world.other);
+        // A list is searched for this member, so that it does not matter how many there are.
+        const [row] = await world.harness.query('SELECT username FROM customers WHERE id = $1', [
+          theirs,
+        ]);
+        const search = op.queryParams.includes('q') ? `?q=${row?.username as string}` : '';
+        const path = `${op.path.replace('{customerId}', theirs)}${search}`;
+        const reply = await world.harness.request(op.method, path, {
+          token: as.token,
+          ...(op.method === 'GET' ? {} : { body: {} }),
+        });
+        letThrough(reply);
+        if (op.method === 'GET') expect(reply.text).toContain(theirs);
+      }),
+    );
+  } else if (BODY_BRANCH[op.operationId] !== undefined) {
+    cases.push(
+      named('wrong branch: creating in another branch is 404', async (world) => {
+        const as = await holder(world);
+        expect((await send(world, op, { as, branch: world.other })).status).toBe(404);
+      }),
+    );
+  } else if (paramsOf(op.path).some((p) => BRANCH_PARAMS.has(p))) {
     cases.push(
       named('wrong branch: the record of another branch is 404', async (world) => {
         const as = await holder(world);
@@ -265,6 +325,7 @@ function problemWith(op: Operation): string | undefined {
   const unknown = paramsOf(op.path).filter((p) => !(p in FIXTURES));
   if (unknown.length > 0) return `has no fixture for {${unknown.join('}, {')}}`;
   if (op.permission?.scope !== 'branch-filtered') return undefined;
+  if (ANY_BRANCH.has(op.operationId) || op.operationId in BODY_BRANCH) return undefined;
   const params = paramsOf(op.path);
   if (params.some((p) => !BRANCH_PARAMS.has(p))) {
     return 'has a branch-filtered record whose fixture does not place it in a branch';
