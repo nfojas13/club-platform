@@ -12,6 +12,7 @@ export interface AppendOnlyRegistration {
 
 export const APPEND_ONLY_REGISTRY: readonly AppendOnlyRegistration[] = [
   { migration: { version: 2, name: 'foundation' }, tables: ['audit_log'] },
+  { migration: { version: 13, name: 'members_and_sessions' }, tables: ['session_events'] },
 ];
 
 /** Trigger function behind `club_append_only`; the check looks for it by this name. */
@@ -40,7 +41,13 @@ export const APPEND_ONLY_GUARD_SOURCE_SHA256 =
  */
 export const SECURITY_MIGRATION = { version: 5, name: 'foundation_hardening_3' } as const;
 
+/** The migrations that added security objects later; an entry that names one is checked with it. */
+export const PLACES_MIGRATION = { version: 12, name: 'places_and_pcs' } as const;
+export const PLAY_MIGRATION = { version: 13, name: 'members_and_sessions' } as const;
+
 export interface SecurityTrigger {
+  /** Checked once this migration is among the files; without it, with SECURITY_MIGRATION. */
+  readonly migration?: { readonly version: number; readonly name: string };
   readonly table: string;
   readonly name: string;
   readonly function: string;
@@ -155,6 +162,90 @@ export const SECURITY_TRIGGERS: readonly SecurityTrigger[] = [
     name: 'settings_immutable',
     function: 'club_immutable_columns_guard',
     fingerprint: '20ac7519800040394f144192bcae8a13720b8363f97f49c5e9d4895c4c270bbb',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'host_groups',
+    name: 'host_groups_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '8e9f13dd05d3545d91133e9b45d03c469baf0beb0b7e61df7ccc3de0342f4341',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'stations',
+    name: 'stations_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: 'ffa8fe4e8f13aca9723196fa07cea527497bbc31d65277edad152561c2b051fb',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'devices',
+    name: 'devices_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '7b426dddd6e5ed1f291bd70140fb65bd9904919eb6d67c077a064c01e7045365',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'hosts',
+    name: 'hosts_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: 'a5ba5245eef78bcbcb3ac4f231e9e4064eb02154b388889e35334316d85d3dd4',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'setup_keys',
+    name: 'setup_keys_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '90192a5a6681f65f873272bbc45c955edd10156495d9267b9efcefab38bcc815',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'setup_keys',
+    name: 'setup_keys_revoked_final',
+    function: 'club_system_row_guard',
+    fingerprint: '6e74b534aa7fe35c6c004827c34ce4c9b6f5efdf90f9372c69b231181834cdb6',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'layouts',
+    name: 'layouts_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '8e9f13dd05d3545d91133e9b45d03c469baf0beb0b7e61df7ccc3de0342f4341',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'branch_pc_settings',
+    name: 'branch_pc_settings_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: 'ba254ef559c3f7c42604122fd9fb45ed26d75493e6a2f751b7018a6834e3321a',
+  },
+  {
+    migration: PLAY_MIGRATION,
+    table: 'customers',
+    name: 'customers_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '7a40f944e62f3dc45a3fa46f3d43c1cd0bbaa23e3d9516c5db1a132f7ca8e306',
+  },
+  {
+    migration: PLAY_MIGRATION,
+    table: 'sessions',
+    name: 'sessions_ended_final',
+    function: 'club_system_row_guard',
+    fingerprint: '33760f6c8bc269a16c014cbde03b04990e21592b4775d4358d5d9e95718e48f9',
+  },
+  {
+    migration: PLAY_MIGRATION,
+    table: 'sessions',
+    name: 'sessions_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '32fa8ea577b446b2a885af3dfa8ff898be00ffa88d7c1f953627f55687e3f514',
+  },
+  {
+    migration: PLAY_MIGRATION,
+    table: 'host_commands',
+    name: 'host_commands_immutable',
+    function: 'club_immutable_columns_guard',
+    fingerprint: '4babc816f198e56506d7c94bcf541a0cceaae6778eab36470e0594ed373a63c8',
   },
 ];
 
@@ -313,14 +404,18 @@ export const SECURITY_FUNCTIONS: readonly SecurityFunction[] = [
 
 /**
  * CHECK constraints a migration may drop from a registered table because a later one replaces them
- * (the lint allows exactly these DROP CONSTRAINT actions). 0004 replaced the 0003 key rule, 0005 the 0004 one.
+ * (the lint allows exactly these DROP CONSTRAINT actions). 0004 replaced the 0003 key rule, 0005 the 0004 one,
+ * 0012 the actor types (a device was added).
  */
 export const SUPERSEDED_CONSTRAINTS: readonly string[] = [
   'audit_log_changes_keys_check',
   'audit_log_changes_keys_v2_check',
+  'audit_log_actor_type_check',
 ];
 
 export interface SecurityCheck {
+  /** As for a trigger. */
+  readonly migration?: { readonly version: number; readonly name: string };
   readonly table: string;
   readonly name: string;
   /** The function the CHECK calls, when it calls one (the definition hash covers it anyway). */
@@ -413,6 +508,48 @@ export const SECURITY_CHECKS: readonly SecurityCheck[] = [
     function: null,
     sha256: '18b3a8cbbf88d7f6e3c07863c41ec2ee9a459db7f398657e658a70c38b871289',
   },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'audit_log',
+    name: 'audit_log_actor_type_v2_check',
+    function: null,
+    sha256: '88473bfae74451fcda668829a7893418678dd2278865fb25b619b5002046ec75',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'audit_log',
+    name: 'audit_log_device_actor_check',
+    function: null,
+    sha256: 'acc3cbedc521cbd8b62608cd10cd972c9283301dfab9374bbf8909a706dbc8dd',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'setup_keys',
+    name: 'setup_keys_key_hash_check',
+    function: null,
+    sha256: '550ac4099cc3779ab4626b4734d5c42e6400f9ba10eddec2f4c3eabfb5365a96',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'setup_keys',
+    name: 'setup_keys_key_id_check',
+    function: null,
+    sha256: 'f855d731f8402c383d722850f510a00cc7bd19500818b789c18cefec19e88221',
+  },
+  {
+    migration: PLACES_MIGRATION,
+    table: 'branch_pc_settings',
+    name: 'branch_pc_settings_staff_code_check',
+    function: null,
+    sha256: '6bc039e4851503917a8783ecf67025f6231c8203eecc0526b0d063517776c591',
+  },
+  {
+    migration: PLAY_MIGRATION,
+    table: 'customers',
+    name: 'customers_password_hash_check',
+    function: null,
+    sha256: '6946eafebb00ca2a7c6b586e616e00dbd248b4de228b3cba5eb03ac2d8efa0bd',
+  },
 ];
 
 /** Functions that may be SECURITY DEFINER (the start-up check refuses any other, the lint too). */
@@ -450,6 +587,12 @@ export const GRANT_PROTECTED_TABLES: readonly string[] = [
   ...APPEND_ONLY_REGISTRY.flatMap((r) => r.tables),
   'operator_session_retired_tokens',
   'operator_sessions',
+  // Phase 2 (0012, 0013): rows that are remembered and never deleted.
+  'devices',
+  'setup_keys',
+  'sessions',
+  'customers',
+  'host_commands',
   // The outbox (0002, 0006, 0008, 0009) and pg-boss (0007): only the migration that owns a table sets
   // its rights, through the club_app_* helpers (a plain GRANT or REVOKE is refused).
   'outbox_events',
@@ -483,6 +626,12 @@ export const SESSION_FORBIDDEN_RIGHTS: readonly string[] = [
     (p) => `public.operator_session_retired_tokens|${p}`,
   ),
 ];
+
+/** Rows the server keeps for good: it must not be able to delete them or touch the triggers. */
+const keptForGood = (tables: readonly string[]): readonly string[] =>
+  tables.flatMap((table) => ['DELETE', 'TRUNCATE', 'TRIGGER'].map((p) => `public.${table}|${p}`));
+export const PLACES_FORBIDDEN_RIGHTS = keptForGood(['devices', 'setup_keys']);
+export const PLAY_FORBIDDEN_RIGHTS = keptForGood(['sessions', 'customers', 'host_commands']);
 
 /**
  * The pg-boss schema (migration 0007, ADR 0018 follow-up). Checked once that migration is among the files.

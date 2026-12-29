@@ -54,14 +54,21 @@ export class ProbeService {
       await tx.db.execute(
         sql`INSERT INTO branches (id, code, name) VALUES (${id}, ${code}, 'Branch')`,
       );
-      const context =
-        options.context ??
-        AuditContexts.forPrincipal({
+      let context = options.context;
+      if (context === undefined) {
+        // audit_log.device_id refers to devices: the PC of the entry must exist.
+        const deviceId = randomUUID();
+        const mac = `02${deviceId.replaceAll('-', '').slice(0, 10)}`;
+        await tx.db.execute(
+          sql`INSERT INTO devices (id, branch_id, mac_address) VALUES (${deviceId}, ${id}, ${mac})`,
+        );
+        context = AuditContexts.forPrincipal({
           actorType: 'operator',
           actorId: randomUUID(),
           app: 'manager_web',
-          deviceId: randomUUID(),
+          deviceId,
         });
+      }
       const record = this.audit.record(tx, context, {
         action: PROBE_ACTION,
         entity: { type: 'branch', id },

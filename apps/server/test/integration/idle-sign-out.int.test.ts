@@ -306,7 +306,7 @@ describe('migration 0011', () => {
     const sandbox = await Sandbox.create();
     try {
       const all = readMigrations();
-      const before = Object.fromEntries(Object.entries(all).filter(([n]) => !n.startsWith('0011')));
+      const before = Object.fromEntries(Object.entries(all).filter(([n]) => n < '0011'));
       await sandbox.migrate(await sandbox.migrationsDir(before));
       await sandbox.as(sandbox.superUrl(), async (c) => {
         await c.query(`INSERT INTO organization (id, name) VALUES (uuidv7(), 'Old Club')`);

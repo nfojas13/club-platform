@@ -484,7 +484,7 @@ For every service that changes something worth auditing (ADR 0018, task P1-11).
   call it in a second transaction, a queue or after the commit. `record` marks the transaction as failed before it throws, so even a
   service that swallows the error gets `TransactionPoisonedError` and a rollback instead of an unaudited change.
 - **`context` (an `AuditContext`) is the only source of actor, app and device.** It comes from `AuditContexts.forPrincipal(...)`, called only by the
-  authentication code (`src/modules/auth/**`: P1-14 to P1-16 must call it after verifying the token, with the operator or customer id,
+  authentication code (`src/modules/auth/**`: P1-14 to P1-16 must call it after verifying the token, with the operator, customer or device id,
   the `app` of the session and the device id) and from `SystemActor.for('job-name')` for jobs, webhooks and migrations, never for
   work an operator asked for (`src/worker/**`). A repository test (`audit-context.test.ts`) fails when another source file uses the
   factories. Tests may use them freely.

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { matches } from './helpers.js';
 import { branches } from './organization.js';
+import { devices } from './places.js';
 
 /**
  * [F] The audit log. Append-only: the application role has SELECT and INSERT only, and triggers
@@ -18,13 +19,20 @@ export const auditLog = pgTable(
     entityId: uuid('entity_id').notNull(),
     branchId: uuid('branch_id').references(() => branches.id),
     app: text('app').notNull(),
-    deviceId: uuid('device_id'),
+    deviceId: uuid('device_id').references(() => devices.id),
     changes: jsonb('changes').notNull().default({}),
     reason: text('reason'),
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   },
   (t) => [
-    check('audit_log_actor_type_check', sql`${t.actorType} IN ('operator', 'customer', 'system')`),
+    check(
+      'audit_log_actor_type_v2_check',
+      sql`${t.actorType} IN ('operator', 'customer', 'device', 'system')`,
+    ),
+    check(
+      'audit_log_device_actor_check',
+      sql`${t.actorType} <> 'device' OR (${t.deviceId} IS NOT NULL AND ${t.actorId} IS NOT NULL AND ${t.actorId} = ${t.deviceId})`,
+    ),
     check('audit_log_action_check', matches(t.action, '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$')),
     check('audit_log_entity_type_check', matches(t.entityType, '^[a-z][a-z0-9_]*$')),
     check(

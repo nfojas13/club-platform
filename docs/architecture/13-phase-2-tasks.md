@@ -162,6 +162,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: 
 - [ ] A MAC address active in another branch is refused (`device_other_branch`): the PC is not moved and its identity is not returned
 - [ ] At most 250 new PCs per branch in 10 minutes (configuration); 200 new PCs booting together are all added
 - [ ] `redact.ts` covers `setupKey`, `setupCode`, `staffCode`, `recoveryCode` and any string holding a `CLUB1:` setup code, with tests
+- Note (P2-05 review): `GET /audit-log` must return `deviceId`: it is stored, and the list leaves it out today.
 
 #### P2-07 Host groups, stations and layouts API
 Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-04 | Status: not started
@@ -170,6 +171,8 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P
 - [ ] Layouts save positions for stations of the same branch only; a station may be on several layouts
 - [ ] Permission-denied and other-branch cases are tested; changes are audited
 - [ ] `lockMode` `lock_off` and setting `trialReleaseMinutes` also need `devices.manage`
+- Note (P2-05 review): Retiring a seat clears its host group and removes its layout items.
+- Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
 #### P2-08 Branch PC settings and staff unlock code
 Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04, P2-35 | Status: not started
@@ -190,6 +193,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] The permission held in any branch reaches every member (ADR 0027); the access matrix is changed deliberately for the member operations only (no "other branch is 404 or left out"), with a test that staff of another branch are allowed
 - [ ] Member changes are audited with the operator, the home branch and `actorBranchIds`
 - [ ] The contract and the guard express "any branch" for the member operations only, with a test that no other operation uses it
+- Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
 #### P2-10 PC connection, heartbeat and seat state
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-35 | Status: not started
@@ -203,6 +207,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] The socket and heartbeat boot id must equal the token's; the first authenticate with a new boot id ends the old session (`pc_rebooted`), audited
 - [ ] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
 - [ ] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
+- Note (P2-05 review): A heartbeat does not bump `devices.version`.
 
 #### P2-11 Member and guest sign-in from a PC
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-35 | Status: not started
@@ -215,6 +220,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Password tries, change-password included, are limited per name and PC, per name and per source IP, apart from operator sign-ins
 - [ ] `/client` routes are served only while the PC's socket is live with the token's boot id (`duplicate_device`, `station_offline`), and flag the seat
 - [ ] The per-address password delay uses the client address from the trusted proxy, so one club is not delayed as a whole
+- Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-12 Lost connections, resume, reboot and server restart
 Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-10, P2-11 | Status: not started
@@ -226,6 +232,7 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [ ] Running the job twice, or killing it, never ends a session twice or loses an event
 - [ ] Tests move a test clock; none of them sleeps for minutes
 - [ ] A recovery report without a session id ends nothing
+- Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-13 Staff seat actions and PC commands
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-10, P2-11 | Status: not started
@@ -234,6 +241,8 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Message, restart and shut down expire after 30 s and are never delivered later; restart and shut down end the session first
 - [ ] Maintenance is refused while someone is signed in
 - [ ] A double submit acts once; every action is audited with who and which PC; `hosts.control` is enforced per branch
+- Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
+- Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
 
 #### P2-14 Live map API and events
 Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-10, P2-11 | Status: not started
@@ -396,6 +405,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] A token needs a setup key of the device's branch (else `device_unknown`), and is bound to the key and the boot id; a revoked key stops it at once
 - [ ] While a socket is live with another boot id, token requests answer `duplicate_device` and the seat is flagged
 - [ ] A route mark for the device audience; the access matrix shows that a device token is refused on operator routes, as operator tokens are on device routes
+- Note (P2-05 review): Removing a PC deletes its `hosts` row in the same transaction, with the device row locked; blocking takes the same lock (a blocked PC keeps its seat).
 
 #### P2-36 Web: managing added PCs
 Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P2-07, P2-35 | Status: not started

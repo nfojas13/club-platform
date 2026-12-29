@@ -4,7 +4,7 @@ import { auditLog } from './schema/audit.js';
 
 export interface AuditInsert {
   readonly id: string;
-  readonly actorType: 'operator' | 'customer' | 'system';
+  readonly actorType: 'operator' | 'customer' | 'device' | 'system';
   readonly actorId: string | null;
   readonly action: string;
   readonly entityType: string;

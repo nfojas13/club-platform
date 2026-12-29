@@ -16,6 +16,16 @@ describe('AuditContexts', () => {
     expect(Object.isFrozen(context)).toBe(true);
     expect(context).toMatchObject({ actorType: 'operator', actorId: id, deviceId: null });
   });
+  it('issues a context for a PC that names itself as the source, and for no other PC', () => {
+    const device = { actorType: 'device', actorId: id, app: 'client' } as const;
+    expect(AuditContexts.forPrincipal({ ...device, deviceId: id })).toMatchObject({
+      actorType: 'device',
+      deviceId: id,
+    });
+    expect(() => AuditContexts.forPrincipal(device)).toThrow();
+    const other = '0197c0a8-0000-7000-8000-000000000002';
+    expect(() => AuditContexts.forPrincipal({ ...device, deviceId: other })).toThrow();
+  });
   it('does not recognise a copy or a lookalike', () => {
     const context = AuditContexts.forPrincipal({
       actorType: 'operator',

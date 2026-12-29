@@ -7,11 +7,12 @@ export const normalizeUsername = (username: string): string => username.trim().t
 
 /**
  * Keyed HMAC-SHA-256 (hex) for `login_attempts.identifier_hash`: a leaked table does not list names.
- * The prefix keeps a username and an operator id from ever colliding.
+ * The prefix keeps a username and an operator id from ever colliding, and a member from an operator
+ * of the same name.
  */
 export function identifierHash(
   key: Secret,
-  kind: 'login' | 'password_change',
+  kind: 'login' | 'password_change' | 'customer_login' | 'staff_unlock',
   value: string,
 ): string {
   return createHmac('sha256', key.reveal()).update(`${kind}:${value}`).digest('hex');
