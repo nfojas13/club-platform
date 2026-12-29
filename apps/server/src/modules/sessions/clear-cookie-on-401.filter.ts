@@ -1,17 +1,21 @@
-import { Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
-import type { Response } from 'express';
+import { Catch, Inject, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { writeProblem } from '../../common/errors/problem.filter.js';
 import { ProblemException, problemFor } from '../../common/errors/problem.js';
-import { clearedRefreshCookie } from './refresh-cookie.js';
+import { clearedRefreshCookie, requestPassesCsrf } from './refresh-cookie.js';
+import { SESSION_SETTINGS, type SessionSettings } from './sessions.tokens.js';
 
 /**
- * The contract says every 401 of POST /auth/logout clears the refresh cookie. The permission guard
- * answers before the handler runs (no usable access token, session already ended), so the handler
+ * The contract says a 401 of POST /auth/logout clears the refresh cookie when the request passes the
+ * Origin and `X-Requested-With` check, so that a form on another site cannot sign a browser out.
+ * The permission guard answers before the handler runs (no usable access token, session already ended), so the handler
  * cannot do it: this filter, bound to that one route, adds the clearing header to the guard's 401
  * and then writes the same problem the global filter would. Other statuses are written unchanged.
  */
 @Catch(ProblemException)
 export class ClearCookieOn401Filter implements ExceptionFilter<ProblemException> {
+  constructor(@Inject(SESSION_SETTINGS) private readonly settings: SessionSettings) {}
+
   catch(error: ProblemException, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     const status = error.getStatus();
@@ -19,8 +23,13 @@ export class ClearCookieOn401Filter implements ExceptionFilter<ProblemException>
       res.end();
       return;
     }
+    const { headers } = host.switchToHttp().getRequest<Request>();
     // Once, even when the handler already added it.
-    if (status === 401 && !hasClearing(res.getHeader('Set-Cookie'))) {
+    if (
+      status === 401 &&
+      requestPassesCsrf(headers, this.settings.allowedOrigins) &&
+      !hasClearing(res.getHeader('Set-Cookie'))
+    ) {
       res.append('Set-Cookie', clearedRefreshCookie());
     }
     writeProblem(

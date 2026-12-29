@@ -234,6 +234,8 @@ describe('no route handler outside the controllers', () => {
     expect(hits.map((h) => h.replace(/^[^:]+: /, '')).sort()).toEqual(
       [
         'app.use(requestIdMiddleware(logger));',
+        // The JSON body parser (bodyParser is off, so no form parser); no route is added.
+        "app.useBodyParser('json');",
         'app.use((_req: Request, res: Response) => {',
         'const bound = app.getHttpServer().address();',
         'const health = app.get(HealthService);',

@@ -33,7 +33,7 @@ Permission names are in section 4. "session" means the customer's own session.
 
 | Method and path | Permission |
 |---|---|
-| `POST /auth/login`, `POST /auth/refresh` | public, rate limited. Web: the refresh token is only an HttpOnly cookie, and refresh needs the header `X-Requested-With: club-web` |
+| `POST /auth/login`, `POST /auth/refresh` | public, rate limited. Web: the refresh token is only an HttpOnly cookie, and refresh needs the header `X-Requested-With: club-web` and an allowed `Origin`; login refuses an `Origin` that is not allowed (ADR 0017) |
 | `POST /auth/mobile/login`, `POST /auth/mobile/refresh` | public, rate limited. Mobile: the refresh token is in the body, for the Keychain / Keystore (the only responses that carry one) |
 | `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | any operator (logout also accepts the web refresh cookie). While `mustChangePassword` is set, only these three work |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | own sessions |

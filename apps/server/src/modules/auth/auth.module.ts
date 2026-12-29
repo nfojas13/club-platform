@@ -60,7 +60,7 @@ export class AuthModule implements OnModuleInit {
     if (this.config.sessions.allowedOrigins?.length === 0) {
       this.logger.warn(
         { event: 'auth_allowed_origins_empty' },
-        'AUTH_ALLOWED_ORIGINS is empty: web refresh and cookie sign-out refuse every request',
+        'AUTH_ALLOWED_ORIGINS is empty: web refresh, cookie sign-out and browser sign-in refuse every request',
       );
     }
     const instance = this.adapter.httpAdapter.getInstance<{
