@@ -75,6 +75,24 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   in CI; consider `addGeneratedScheme: false`; targeting Android SDK 37 needs the local network permission.
 - Two-factor login for owners before remote access (Q25).
 
+### Phase 2 client shell
+
+- **Must be fixed before P2-19: a sign-out made offline can be lost.** It is held only in the service's memory.
+  If the service crashes or is restarted (Windows is not) before the server has been told, the boot id is
+  unchanged, so the server resumes the session and the next person at the seat gets the account
+  (review of P2-16/P2-17). Nothing has been decided; the options:
+  1. A volatile registry key, written by the service only: it survives a service crash and is gone after a
+     reboot. Needs a decision under [ADR 0024](adr/0024-session-authority-offline-and-restart.md) and a
+     deliberate change to the guard test that forbids registry access.
+  2. A file only SYSTEM can read and write, marked with the boot id and ignored after a reboot. A new local
+     write, which ADR 0024 ("nothing is cached") has to allow; in maintenance mode it stays in the image.
+  3. A new boot id at every start of the service: no write at all, but any service crash then ends the running
+     session, which changes ADR 0024.
+  4. Accept the gap and record it in ADR 0024.
+- **Certificate revocation is not checked** by the PC's connection (the .NET default). A stolen server
+  certificate stays accepted until it expires. Decide with the real certificates in P2-28: an online check
+  needs the PCs to reach the issuer, and a club with no internet must still connect.
+
 ### Before the client shell or Companion is installed on a real PC
 
 - Client shell, on real PCs: a second Windows account is refused, the service works as LocalSystem with a

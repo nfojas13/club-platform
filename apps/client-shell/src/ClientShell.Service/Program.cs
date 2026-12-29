@@ -1,5 +1,6 @@
 using System.Security.Principal;
 using ClientShell.Service;
+using Club.WindowsShared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,13 @@ builder.Logging.AddJsonConsole(options =>
 // Does nothing when run from a console. Nothing here installs a service.
 builder.Services.AddWindowsService(options => options.ServiceName = "ClubClientShell");
 
+// Warnings and errors also go to the server: a diskless PC keeps no log file.
+var problems = new HostLogBuffer(TimeProvider.System);
+builder.Services.AddSingleton(problems);
+#pragma warning disable CA2000 // The logging system disposes its providers.
+builder.Logging.AddProvider(new HostLogProvider(problems));
+#pragma warning restore CA2000
+
 builder.Services.AddSingleton(_ =>
 {
     using var identity = WindowsIdentity.GetCurrent();
@@ -28,6 +36,7 @@ builder.Services.AddSingleton(_ =>
 });
 builder.Services.AddHostedService<PipeHostService>();
 builder.Services.AddHostedService<ServerStatusService>();
+builder.Services.AddHostedService<DeviceConnectionService>();
 
 using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ClientShell.Service");

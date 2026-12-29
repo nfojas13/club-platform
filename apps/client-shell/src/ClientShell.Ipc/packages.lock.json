@@ -3,6 +3,12 @@
   "dependencies": {
     "net10.0-windows7.0": {
       "clientshell.core": {
+        "type": "Project",
+        "dependencies": {
+          "Club.Contracts": "[1.0.0, )"
+        }
+      },
+      "club.contracts": {
         "type": "Project"
       }
     }
