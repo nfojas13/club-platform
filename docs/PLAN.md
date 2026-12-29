@@ -531,20 +531,20 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Size: S | Depends on: none
 - [x] No password or token is logged while investigating
 
 #### P2-04 Migration: places and PCs
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-01 | Status: not started
-- [ ] `host_groups`, `stations`, `hosts`, `devices` (MAC address; active, blocked or removed), branch setup keys, `layouts`, `layout_items` and branch PC settings including the default group for new PCs, with branch foreign keys that stop a row pointing into another branch
-- [ ] One device per MAC address and at most one active device per station; setup keys are stored only as hashes, at most two live per branch
-- [ ] `audit_log.device_id` gets its foreign key to `devices`, and the audit log can record a device or a member as the source of an action
-- [ ] `db:check` passes; the application role has no more rights than it needs; 03 section 4 matches
+Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-01 | Status: done
+- [x] `host_groups`, `stations`, `hosts`, `devices` (MAC address; active, blocked or removed), branch setup keys, `layouts`, `layout_items` and branch PC settings including the default group for new PCs, with branch foreign keys that stop a row pointing into another branch
+- [x] One device per MAC address and at most one active device per station; setup keys are stored only as hashes, at most two live per branch
+- [x] `audit_log.device_id` gets its foreign key to `devices`, and the audit log can record a device or a member as the source of an action
+- [x] `db:check` passes; the application role has no more rights than it needs; 03 section 4 matches
 
 #### P2-05 Migration: members and sessions
-Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-02, P2-04 | Status: not started
-- [ ] A minimal `customers` table (kind member or guest, username unique ignoring case, password hash, status, must change password, consent time, home branch, `version`)
-- [ ] `sessions`, `session_events` (append-only, like the audit log) and `host_commands`
-- [ ] Partial unique indexes: one non-ended session per customer and per station
-- [ ] A session stores the boot id of its PC, so that a reboot can be told from a lost connection
-- [ ] Member sign-in attempts cannot lock an operator of the same name, and the other way round
-- [ ] `db:check` passes; 03 matches, including what Phase 3 adds
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-02, P2-04 | Status: done
+- [x] A minimal `customers` table (kind member or guest, username unique ignoring case, password hash, status, must change password, consent time, home branch, `version`)
+- [x] `sessions`, `session_events` (append-only, like the audit log) and `host_commands`
+- [x] Partial unique indexes: one non-ended session per customer and per station
+- [x] A session stores the boot id of its PC, so that a reboot can be told from a lost connection
+- [x] Member sign-in attempts cannot lock an operator of the same name, and the other way round
+- [x] `db:check` passes; 03 matches, including what Phase 3 adds
 
 #### P2-06 Adding PCs automatically, and setup codes
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: P2-04 | Status: not started
@@ -656,23 +656,23 @@ Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk:
 - [ ] If the helper is missing, the command fails with a clear code
 
 #### P2-16 Finding the server, PC identity and connection (Windows)
-Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02 | Status: not started
+Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02 | Status: in progress
 - [ ] `packages/windows-shared` asks the network for the server, then tries the name in the setup code, then the fixed address if set, with nothing typed on the PC
-- [ ] Every answer is tried; a server is used only if its certificate is valid for the name in the setup code and it proves it knows the setup key. The key, and any password, are sent only after both
-- [ ] There is no switch to accept a bad certificate; fake and second servers are covered by tests
-- [ ] It sends hello and asks for tokens with the MAC address of the adapter carrying the connection; on a PC with several adapters only that one, chosen again at every connection, with tests
-- [ ] Nothing is needed from a previous boot; tokens stay in memory only; no token or key reaches a log
-- [ ] Searching and reconnecting use random back-off
-- [ ] Sends its warnings and errors to the server, from a small buffer in memory
-- [ ] No redirect is followed; certificate and server proof are checked again on every new connection; the setup key, tokens and passwords go only to the endpoint that passed
-- [ ] After a fast reboot, `duplicate_device` is retried with back-off and recovers without staff action
+- [x] Every answer is tried; a server is used only if its certificate is valid for the name in the setup code and it proves it knows the setup key. The key, and any password, are sent only after both
+- [x] There is no switch to accept a bad certificate; fake and second servers are covered by tests
+- [x] It sends hello and asks for tokens with the MAC address of the adapter carrying the connection; on a PC with several adapters only that one, chosen again at every connection, with tests
+- [x] Nothing is needed from a previous boot; tokens stay in memory only; no token or key reaches a log
+- [x] Searching and reconnecting use random back-off
+- [x] Sends its warnings and errors to the server, from a small buffer in memory
+- [x] No redirect is followed; certificate and server proof are checked again on every new connection; the setup key, tokens and passwords go only to the endpoint that passed
+- [x] After a fast reboot, `duplicate_device` is retried with back-off and recovers without staff action
 
 #### P2-17 Client state machine
-Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-02 | Status: not started
-- [ ] Pure logic in `ClientShell.Core`: searching for server, refused (blocked or removed), locked, signed in, staff-locked, offline grace, maintenance, staff mode, lock off
-- [ ] Start-up follows the image's lock default until the server answers, then the seat's switch (ADR 0026)
-- [ ] With no server contact for the offline timeout it locks, measured with a monotonic clock; changing the PC's clock changes nothing
-- [ ] A sign-out while offline locks at once and is reported after reconnecting
+Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-02 | Status: done
+- [x] Pure logic in `ClientShell.Core`: searching for server, refused (blocked or removed), locked, signed in, staff-locked, offline grace, maintenance, staff mode, lock off
+- [x] Start-up follows the image's lock default until the server answers, then the seat's switch (ADR 0026)
+- [x] With no server contact for the offline timeout it locks, measured with a monotonic clock; changing the PC's clock changes nothing
+- [x] A sign-out while offline locks at once and is reported after reconnecting
 
 #### P2-18 Service starts and watches the window; secured pipe
 Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-02 | Status: not started
@@ -812,8 +812,8 @@ Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P
 - [ ] Actions the operator may not do are hidden; texts in English and Filipino
 
 #### P2-37 LAN helper: server discovery
-Owner: backend-builder, with lead-architect for `infra` | Rules: none | High-risk: yes | Size: M | Depends on: P2-02 | Status: not started
+Owner: backend-builder, with lead-architect for `infra` | Rules: none | High-risk: yes | Size: M | Depends on: P2-02 | Status: in progress
 - [ ] A separate small process on the host network answers a discovery question with the server's HTTPS port, to the sender only
-- [ ] It holds no secret and reads nothing else from the network; malformed questions are ignored
-- [ ] It runs natively in development; the production compose file runs it with no capabilities and a read-only file system
-- [ ] The install guide names the port
+- [x] It holds no secret and reads nothing else from the network; malformed questions are ignored
+- [x] It runs natively in development; the production compose file runs it with no capabilities and a read-only file system
+- [x] The install guide names the port

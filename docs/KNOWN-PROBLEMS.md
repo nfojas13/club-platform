@@ -40,6 +40,8 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 | What has not been tried | Source |
 |---|---|
+| The gaming PC client on a real diskless PC: discovery, certificate, network card address, boot id (fast startup must be off) | P2-16 |
+| Server discovery on a Linux host network, and the helper inside its container limits | P2-37 |
 | The production stack on a clean Linux server (install guide, update, recovery) | P1-35 |
 | The "new version is ready" prompt in a real browser after a real update | P1-35 |
 | `recover-owner` typed by a person in a real terminal (tests simulate the terminal) | P1-35 |

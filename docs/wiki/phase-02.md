@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 8% (2 of 36 steps complete). Last updated: 2026-12-28.
+Status: in progress, 21% (5 of 36 steps complete). Last updated: 2026-12-29.
 
 ## Scope
 
@@ -14,8 +14,8 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-01 | Contract: places, PCs, discovery and PC settings | 100% |
 | P2-02 | Contract: members, sessions, PC protocol and live map | 100% |
 | P2-03 | Explain the sign-in refusal from PowerShell | 80% |
-| P2-04 | Migration: places and PCs | 0% |
-| P2-05 | Migration: members and sessions | 0% |
+| P2-04 | Migration: places and PCs | 100% |
+| P2-05 | Migration: members and sessions | 100% |
 | P2-06 | Adding PCs automatically, and setup codes | 0% |
 | P2-07 | Host groups, stations and layouts API | 0% |
 | P2-08 | Branch PC settings and staff unlock code | 0% |
@@ -26,8 +26,8 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-13 | Staff seat actions and PC commands | 0% |
 | P2-14 | Live map API and events | 0% |
 | P2-15 | LAN helper: Wake-on-LAN | 0% |
-| P2-16 | Finding the server, PC identity and connection (Windows) | 0% |
-| P2-17 | Client state machine | 0% |
+| P2-16 | Finding the server, PC identity and connection (Windows) | 89% |
+| P2-17 | Client state machine | 100% |
 | P2-18 | Service starts and watches the window; secured pipe | 0% |
 | P2-19 | Lock screen and sign-in screens | 0% |
 | P2-20 | Ways out of the lock | 0% |
@@ -46,7 +46,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-33 | Documentation, PC trial checklist and phase demo | 0% |
 | P2-35 | PC tokens, block, remove and replace | 0% |
 | P2-36 | Web: managing added PCs | 0% |
-| P2-37 | LAN helper: server discovery | 0% |
+| P2-37 | LAN helper: server discovery | 75% |
 
 The demo goal, order of work and the human's own tasks (domain, spare PC, Linux box) are in
 [the Phase 2 task breakdown](../architecture/13-phase-2-tasks.md).
