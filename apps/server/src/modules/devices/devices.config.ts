@@ -1,0 +1,88 @@
+import { z } from 'zod';
+import { absent, integer, optional, parseEnv } from '../../common/config/config.js';
+
+/** A lower-case DNS name, with a port unless it is 443 (the setup code's form, ADR 0027). */
+const SERVER_NAME = /^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$/;
+const SERVER_NAME_MESSAGE = 'must be the name in the server certificate, with a port if not 443';
+
+const envSchema = z.object({
+  PC_SERVER_NAME: z.preprocess(
+    (v) => (absent(v) ? undefined : String(v).toLowerCase()),
+    z
+      .string()
+      .regex(SERVER_NAME, { error: SERVER_NAME_MESSAGE })
+      .refine(
+        (v) => Number(v.split(':')[1] ?? 443) >= 1 && Number(v.split(':')[1] ?? 443) <= 65535,
+        {
+          error: SERVER_NAME_MESSAGE,
+        },
+      )
+      .optional(),
+  ),
+  // A branch holds at most this many active PCs (409 device_limit), so a leaked key cannot fill it.
+  PC_MAX_ACTIVE_PER_BRANCH: optional(
+    integer(1, 9_999, 'must be a whole number from 1 to 9999'),
+    '500',
+  ),
+  // At most this many new PCs per branch within the window (429 rate_limited). Known PCs do not count.
+  PC_ADD_MAX_PER_BRANCH: optional(
+    integer(1, 10_000, 'must be a whole number from 1 to 10000'),
+    '250',
+  ),
+  PC_ADD_WINDOW_SECONDS: optional(
+    integer(1, 86_400, 'must be a whole number from 1 to 86400'),
+    '600',
+  ),
+  // Proof questions and hellos, each, per client address: a burst, then a steady rate. A whole club
+  // can reach the server through one address, so the burst is well above 200 PCs.
+  PC_REQUEST_BURST: optional(integer(1, 100_000, 'must be a whole number from 1 to 100000'), '600'),
+  PC_REQUESTS_PER_SECOND: optional(
+    integer(1, 10_000, 'must be a whole number from 1 to 10000'),
+    '10',
+  ),
+});
+
+export interface DevicesConfig {
+  /** Undefined: setup codes cannot be made until it is configured. */
+  readonly serverName: string | undefined;
+  readonly maxActivePerBranch: number;
+  readonly maxNewPerBranch: number;
+  readonly newWindowSeconds: number;
+  readonly requestBurst: number;
+  readonly requestsPerSecond: number;
+  /** PC requests that may wait for a database connection; more are refused at once. */
+  readonly maxWaiting: number;
+  /** How long one waits. Below the 5 s the client gives a call. */
+  readonly waitMs: number;
+  /** Raised in code only, for a change to the protocol that cannot be made by adding (ADR 0027). */
+  readonly minClientVersion: string;
+}
+
+/** The host (with a non-default port) of the only https origin of the manager web app, if one. */
+function nameFromOrigins(origins: string): string | undefined {
+  const hosts = origins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.startsWith('https://') && URL.canParse(origin))
+    .map((origin) => new URL(origin).host);
+  const [host] = hosts;
+  return hosts.length === 1 && host !== undefined && SERVER_NAME.test(host) ? host : undefined;
+}
+
+export function loadDevicesConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): DevicesConfig {
+  const v = parseEnv(envSchema, env);
+  const name = v.PC_SERVER_NAME ?? nameFromOrigins(env.AUTH_ALLOWED_ORIGINS ?? '');
+  return {
+    serverName: name?.replace(/:443$/, ''),
+    maxActivePerBranch: v.PC_MAX_ACTIVE_PER_BRANCH,
+    maxNewPerBranch: v.PC_ADD_MAX_PER_BRANCH,
+    newWindowSeconds: v.PC_ADD_WINDOW_SECONDS,
+    requestBurst: v.PC_REQUEST_BURST,
+    requestsPerSecond: v.PC_REQUESTS_PER_SECOND,
+    maxWaiting: 500,
+    waitMs: 4_000,
+    minClientVersion: '0.0.0',
+  };
+}

@@ -227,6 +227,22 @@ async function memberChange(
   };
 }
 
+/** A made-up setup key, obviously fake: 32 zero bytes. */
+const FAKE_KEY = 'A'.repeat(43);
+const NONCE = 'A'.repeat(22);
+
+/** A live setup code of a new branch, made through the API. */
+async function aSetupCode() {
+  const branch = await harness.createBranch();
+  const as = await holding('devices.manage');
+  const made = await harness.request('POST', `/branches/${branch}/setup-codes`, {
+    token: as.token,
+  });
+  expect(made.status).toBe(201);
+  const key = (made.json?.setupCode as string).split(':').pop() as string;
+  return { branch, as, key, id: made.json?.id as string, keyId: made.json?.keyId as string };
+}
+
 const ALLOWED: Record<string, () => Promise<Call>> = {
   listCustomers: async () => {
     const id = await createMember(world, world.own);
@@ -264,6 +280,27 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
     };
   },
 
+  getServerProof: async () => {
+    const code = await aSetupCode();
+    return {
+      query: `?keyId=${code.keyId}&nonce=${NONCE}`,
+      verify: (reply) => expect(reply.json?.proof).toHaveLength(43),
+    };
+  },
+
+  helloDevice: async () => {
+    const code = await aSetupCode();
+    return {
+      body: { setupKey: code.key, macAddress: '02:00:00:ac:ce:01', clientVersion: '1.0.0' },
+      verify: async (reply) => {
+        const row = await one('SELECT branch_id FROM devices WHERE id = $1', [
+          reply.json?.deviceId,
+        ]);
+        expect(row.branch_id).toBe(code.branch);
+      },
+    };
+  },
+
   updateCustomer: () =>
     memberChange(
       (version) => ({ version, displayName: 'Renamed Member' }),
@@ -296,6 +333,43 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       },
       'disabled',
     ),
+  listSetupCodes: async () => {
+    const code = await aSetupCode();
+    return {
+      as: code.as,
+      params: { branchId: code.branch },
+      verify: (reply) => {
+        expect(idsOf(reply)).toEqual([code.id]);
+        expect(reply.text).not.toContain(code.key);
+      },
+    };
+  },
+
+  createSetupCode: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'devices.manage'),
+      params: { branchId: branch },
+      verify: async (reply) => {
+        const row = await one('SELECT branch_id, revoked_at FROM setup_keys WHERE id = $1', [
+          reply.json?.id,
+        ]);
+        expect(row).toEqual({ branch_id: branch, revoked_at: null });
+      },
+    };
+  },
+
+  revokeSetupCode: async () => {
+    const code = await aSetupCode();
+    return {
+      as: code.as,
+      params: { branchId: code.branch, setupCodeId: code.id },
+      verify: async () => {
+        const row = await one('SELECT revoked_at FROM setup_keys WHERE id = $1', [code.id]);
+        expect(row.revoked_at).not.toBeNull();
+      },
+    };
+  },
 
   getHealthLive: () => Promise.resolve(health()),
   getHealthReady: () => Promise.resolve(health()),
@@ -817,6 +891,16 @@ describe('every Phase 1 operation has a successful call', () => {
 
 /** A refused call for each public operation that is reachable from outside. */
 const DENIED: Record<string, { call: Omit<Call, 'verify'>; status: number; code: string }> = {
+  getServerProof: {
+    call: { query: `?keyId=${'0'.repeat(16)}&nonce=${NONCE}` },
+    status: 401,
+    code: 'setup_key_invalid',
+  },
+  helloDevice: {
+    call: { body: { setupKey: FAKE_KEY, macAddress: '02:00:00:00:00:01', clientVersion: '1.0.0' } },
+    status: 401,
+    code: 'setup_key_invalid',
+  },
   loginOperator: {
     call: { body: { username: 'nobody', password: PASSWORD } },
     status: 401,

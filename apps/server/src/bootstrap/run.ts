@@ -22,6 +22,7 @@ import { NestLogger, createLogger } from '../common/logging/logger.js';
 import { requestIdMiddleware } from '../common/logging/request-id.js';
 import { AuditModule } from '../modules/audit/index.js';
 import { MembersModule } from '../modules/members/index.js';
+import { DevicesModule, loadDevicesConfig } from '../modules/devices/index.js';
 import { OperatorsModule } from '../modules/operators/index.js';
 import { OrganizationModule } from '../modules/organization/index.js';
 import { RealtimeConsumer, RealtimeModule } from '../modules/realtime/index.js';
@@ -176,6 +177,18 @@ function readAuthConfig(deps: RunDeps) {
   }
 }
 
+/** Like readAuthConfig, for the settings of adding PCs. */
+function readDevicesConfig(deps: RunDeps) {
+  try {
+    return loadDevicesConfig(deps.env);
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    (deps.stderr ?? ((text) => process.stderr.write(text)))(`${err.message}\n`);
+    deps.proc.exit(1);
+    return undefined;
+  }
+}
+
 /**
  * Entry point of the API process. A configuration error is printed and ends the process with
  * code 1 before anything starts.
@@ -189,6 +202,8 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
   try {
     const authConfig = deps.withAuth === true ? readAuthConfig(deps) : undefined;
     if (deps.withAuth === true && authConfig === undefined) return undefined;
+    const devicesConfig = deps.withAuth === true ? readDevicesConfig(deps) : undefined;
+    if (deps.withAuth === true && devicesConfig === undefined) return undefined;
     app = await createApiApp(
       config,
       logger,
@@ -197,13 +212,14 @@ export async function runApi(deps: RunDeps): Promise<RunningApi | undefined> {
             DatabaseModule.register(),
             AuditModule.register(),
             // Operator management needs the sign-in pieces (password hasher, sessions, principal).
-            ...(authConfig === undefined
+            ...(authConfig === undefined || devicesConfig === undefined
               ? []
               : [
                   AuthModule.register({ config: authConfig }),
                   OperatorsModule.register(),
                   OrganizationModule.register(),
                   MembersModule.register(),
+                  DevicesModule.register({ config: devicesConfig }),
                   RealtimeModule.register({
                     allowedOrigins: authConfig.sessions.allowedOrigins ?? [],
                   }),

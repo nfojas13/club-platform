@@ -138,3 +138,25 @@ describe('redactString credential shapes', () => {
     }
   });
 });
+
+describe('what a PC and its setup code hold never reaches a log', () => {
+  const fake = 'A'.repeat(43);
+
+  it.each(['setupKey', 'setupCode', 'staffCode', 'recoveryCode', 'setup_key', 'Staff-Code'])(
+    'masks the value of the key %s',
+    (key) => {
+      expect(redact({ outer: [{ [key]: fake }] })).toEqual({ outer: [{ [key]: REDACTED }] });
+      expect(redactString(`${key}=${fake}`)).not.toContain(fake);
+    },
+  );
+
+  it.each([
+    `CLUB1:club.example.test:${fake}`,
+    `image holds CLUB1:club.example.test:8443:${fake}, keep it safe`,
+    `{"text":"CLUB1:club.example.test:${fake}"}`,
+    `club1:x:${fake}`,
+  ])('masks a setup code inside %s', (text) => {
+    expect(redactString(text)).not.toContain(fake);
+    expect(JSON.stringify(redact({ note: text, error: new Error(text) }))).not.toContain(fake);
+  });
+});

@@ -15,6 +15,11 @@ import {
   loadAuthConfig,
 } from '../../src/modules/auth/index.js';
 import { MembersModule } from '../../src/modules/members/index.js';
+import {
+  DevicesModule,
+  loadDevicesConfig,
+  type DevicesConfig,
+} from '../../src/modules/devices/index.js';
 import { OperatorsModule } from '../../src/modules/operators/index.js';
 import { OrganizationModule } from '../../src/modules/organization/index.js';
 import { RealtimeModule } from '../../src/modules/realtime/index.js';
@@ -87,6 +92,8 @@ export interface HarnessOptions {
   readonly extraModules?: readonly (Type | DynamicModule)[];
   /** Only for test-only routes: replaces the contract of the start-up check. */
   readonly contract?: readonly ContractOperation[];
+  /** Settings of adding PCs, such as a lower limit of new PCs. */
+  readonly pcConfig?: Partial<DevicesConfig>;
   /** Added to the auth settings, such as the allowed origins of the web refresh. */
   readonly authEnv?: Readonly<Record<string, string>>;
 }
@@ -138,6 +145,12 @@ export class ApiHarness {
           OperatorsModule.register(),
           OrganizationModule.register(),
           MembersModule.register(),
+          DevicesModule.register({
+            config: {
+              ...loadDevicesConfig({ PC_SERVER_NAME: 'club.example.test' }),
+              ...options.pcConfig,
+            },
+          }),
           RealtimeModule.register({ allowedOrigins: [] }),
           ...(options.extraModules ?? []),
         ],

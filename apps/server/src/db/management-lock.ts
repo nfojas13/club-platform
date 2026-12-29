@@ -19,6 +19,8 @@ import type { Transaction } from './database.js';
  *   3. the target operator row FOR UPDATE, its set rows FOR SHARE (`loadTargetGrantsIn`)
  *   4. the sets about to be granted FOR SHARE (`loadSetsForGrantIn`), ordered by id
  *   5. branch rows FOR SHARE, ordered by id
+ *   5a. the PC lock of a branch, exclusive (`lockBranchPcs`): revoking a setup key or archiving the
+ *       branch, before the key row is written or the branch row is taken FOR UPDATE
  *   6. writes: assignments, sessions
  * A permission-set edit (P1-18) takes, instead of 3 to 5: the operator rows of everyone who holds
  * the set, ordered by id (`loadTargetGrantsIn`), and only then the set row FOR UPDATE. Before that
@@ -26,6 +28,11 @@ import type { Transaction } from './database.js';
  * waits for a later holder. That is safe ONLY because every FOR UPDATE on a set row is taken under
  * this lock: a writer that locked a set FOR UPDATE without it could deadlock with an edit. A delete
  * takes the set row FOR UPDATE only (a set in use is refused).
+ * A PC saying hello (P2-06) takes none of 0 to 5. It takes the PC lock of its key's branch SHARED
+ * (`shareBranchPcs`), reads the key again, and only then locks its device row and, to add itself,
+ * the adding lock of the branch. It holds no row of the branch before the PC lock, and never waits
+ * for this lock or an operator row. A shared request queues behind a waiting exclusive one, so a
+ * stream of hellos cannot keep a revoke or an archive waiting (row locks FOR SHARE could).
  * The organization and branch writes (P1-19) take 0 (create and archive only), 1 and 2; changing the
  * organization and creating or renaming a branch lock nothing below that but the row they write. An
  * archive takes, instead of 3 to 5: the operator rows of everyone assigned to the branch FOR UPDATE
@@ -45,4 +52,19 @@ export async function lockManagement(tx: Transaction): Promise<void> {
   await tx.db.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${MANAGEMENT_LOCK_NAME}, 0))`,
   );
+}
+
+const branchPcsKey = (branchId: string) => sql`hashtextextended(${'pc-branch:' + branchId}, 0)`;
+
+/** Held by a PC while it uses a setup key of the branch: any number at once. */
+export async function shareBranchPcs(tx: Transaction, branchId: string): Promise<void> {
+  await tx.db.execute(sql`SELECT pg_advisory_xact_lock_shared(${branchPcsKey(branchId)})`);
+}
+
+/**
+ * Taken to revoke a setup key or archive the branch: waits for the PCs in flight, and the ones that
+ * come after wait for this transaction and then read what it committed.
+ */
+export async function lockBranchPcs(tx: Transaction, branchId: string): Promise<void> {
+  await tx.db.execute(sql`SELECT pg_advisory_xact_lock(${branchPcsKey(branchId)})`);
 }

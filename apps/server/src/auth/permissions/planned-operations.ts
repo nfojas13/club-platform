@@ -7,12 +7,6 @@
  * Only ever take lines away.
  */
 export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
-  // P2-06
-  'getServerProof',
-  'helloDevice',
-  'listSetupCodes',
-  'createSetupCode',
-  'revokeSetupCode',
   // P2-07
   'listHostGroups',
   'createHostGroup',

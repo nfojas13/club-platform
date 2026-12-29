@@ -395,6 +395,29 @@ describe('a share of the pool', () => {
     );
   });
 
+  it('refuses at once when as many are waiting as may wait', async () => {
+    const { pool } = fakePool();
+    const { db } = database(pool);
+    const held = db.connectionShare(1, 1);
+    let end = () => {};
+    let started = false;
+    const first = held(5_000, () =>
+      db.withTransaction(tx, () => {
+        started = true;
+        return new Promise<void>((resolve) => (end = resolve));
+      }),
+    );
+    const waiter = held(5_000, () => db.withTransaction(tx, () => Promise.resolve('served')));
+    // A wait this long would time the test out, so the refusal is immediate.
+    await expect(
+      held(60_000, () => db.withTransaction(tx, () => Promise.resolve())),
+    ).rejects.toThrow(ConnectionShareBusyError);
+    await vi.waitFor(() => expect(started).toBe(true));
+    end();
+    await first;
+    expect(await waiter).toBe('served');
+  });
+
   it('frees its place when the transaction fails', async () => {
     const { pool } = fakePool();
     const { db } = database(pool);

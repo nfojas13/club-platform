@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
@@ -122,9 +122,20 @@ const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>
   permissionSetId: ({ harness }) => harness.createPermissionSet([]),
   sessionId: () => Promise.resolve(randomUUID()),
   customerId: createMember,
+  // Revoked, so that the fixtures never fill the two live places of a branch.
+  setupCodeId: async ({ harness }, branch) => {
+    const hash = randomBytes(32).toString('hex');
+    const [row] = await harness.query(
+      `INSERT INTO setup_keys (id, branch_id, slot, key_hash, key_id, revoked_at)
+       VALUES (uuidv7(), $1, 1, $2, substr(encode(sha256(decode($2, 'hex')), 'hex'), 1, 16), now())
+       RETURNING id`,
+      [branch, hash],
+    );
+    return row?.id as string;
+  },
 };
 /** Path parameters whose record belongs to a branch. */
-const BRANCH_PARAMS = new Set(['branchId']);
+const BRANCH_PARAMS = new Set(['branchId', 'setupCodeId']);
 
 const paramsOf = (path: string): string[] =>
   [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string);
