@@ -7,6 +7,9 @@ namespace ClientShell.UI;
 /// <summary>The UI's settings, read from environment variables.</summary>
 internal sealed record UiSettings(PipeClientOptions Pipe, CultureInfo? Culture)
 {
+    /// <summary>The service puts the secret of this launch here when it starts the window.</summary>
+    public const string NonceVariable = "CLUBSHELL_LAUNCH_NONCE";
+
     /// <param name="variable">Reads an environment variable.</param>
     /// <param name="currentAccount">What the value <c>current</c> of CLUBSHELL_SERVICE_SID stands for.</param>
     /// <param name="allowDevelopmentOverrides">
@@ -31,8 +34,21 @@ internal sealed record UiSettings(PipeClientOptions Pipe, CultureInfo? Culture)
                 "current" => currentAccount,
                 var sid => new SecurityIdentifier(sid),
             },
+            Nonce = Value(NonceVariable),
         };
-        var culture = Value("CLUBSHELL_UI_CULTURE") is { } language ? CultureInfo.GetCultureInfo(language) : null;
-        return new UiSettings(pipe, culture);
+        return new UiSettings(pipe, Language(Value("CLUBSHELL_UI_CULTURE")));
+    }
+
+    // A wrong language must not keep the window from opening: it then has that of Windows.
+    private static CultureInfo? Language(string? name)
+    {
+        try
+        {
+            return name is null ? null : CultureInfo.GetCultureInfo(name);
+        }
+        catch (CultureNotFoundException)
+        {
+            return null;
+        }
     }
 }

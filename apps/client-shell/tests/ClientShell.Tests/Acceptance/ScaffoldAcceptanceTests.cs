@@ -2,6 +2,8 @@
 // nothing in Windows (no registry, service installation, hooks, kiosk window, elevation or
 // process policies). The source checks are meant to fail when lockdown work arrives, so that
 // it arrives with a task and a security review of its own.
+// P2-18 (the service starts the window in the guest's session) is such a task: native imports are
+// allowed in one file only, and every function it imports is listed below.
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -62,7 +64,8 @@ public class ScaffoldAcceptanceTests
     [Theory]
     [InlineData("registry", @"Microsoft\.Win32|\bRegistry(Key|Hive)?\b|\breg(\.exe)?\s+add\b")]
     [InlineData("service installation", @"ServiceInstaller|ServiceProcessInstaller|CreateService|\bsc(\.exe)?\s+create\b|New-Service|installutil")]
-    [InlineData("hooks and native calls", @"SetWindowsHook|SetWinEventHook|RegisterHotKey|BlockInput|DllImport|LibraryImport|NativeLibrary")]
+    [InlineData("hooks and native calls", @"SetWindowsHook|SetWinEventHook|RegisterHotKey|BlockInput|LibraryImport|NativeLibrary")]
+    [InlineData(NativeCalls, @"(?<!Default)DllImport(?!SearchPath)")]
     [InlineData("kiosk window", @"Topmost|WindowStyle\s*=\s*""?(None|WindowStyle\.None)|WindowState\s*=\s*""?(Maximized|WindowState\.Maximized)|ResizeMode\s*=\s*""?NoResize|ShowInTaskbar")]
     [InlineData("elevation", @"requireAdministrator|highestAvailable|uiAccess|ApplicationManifest|""runas""|SeDebugPrivilege|AdjustTokenPrivileges")]
     [InlineData("process policy", @"SetProcessMitigationPolicy|JobObject|RtlSetProcessIsCritical|SetKernelObjectSecurity|ProcessCritical")]
@@ -73,6 +76,7 @@ public class ScaffoldAcceptanceTests
         var forbidden = new Regex(pattern, RegexOptions.CultureInvariant);
 
         var found = ProductFiles()
+            .Where(file => what != NativeCalls || Path.GetRelativePath(Root, file) != NativeFile)
             .Where(file => Path.GetExtension(file) is ".cs" or ".xaml" or ".csproj" or ".json" or ".manifest" or ".ps1" or ".cmd" or ".bat")
             .Where(file => !file.EndsWith("packages.lock.json", StringComparison.Ordinal))
             .SelectMany(file => File.ReadLines(file).Select((line, number) => (file, line, number)))
@@ -81,6 +85,66 @@ public class ScaffoldAcceptanceTests
             .ToList();
 
         Assert.True(found.Count == 0, $"{what}:\n{string.Join('\n', found)}");
+    }
+
+    private const string NativeCalls = "native imports outside the one file for them";
+
+    private static readonly string NativeFile =
+        Path.Combine("apps", "client-shell", "src", "ClientShell.Service", "WindowsNative.cs");
+
+    [Fact]
+    public void P2_18_the_one_native_file_imports_only_what_starting_and_checking_the_window_needs()
+    {
+        var source = File.ReadAllText(Path.Combine(Root, NativeFile));
+
+        // Each import with its library, and the one search path that stops a DLL planted beside the
+        // program from being loaded instead.
+        var imported = Regex.Matches(
+                source,
+                @"\[DllImport\(""([^""]+)""[^\]]*\)\]\s*"
+                + @"\[DefaultDllImportSearchPaths\(DllImportSearchPath\.System32\)\]\s*"
+                + @"(?:\[return:[^\]]*\]\s*)?(?:private|internal) static extern [\w.]+ (\w+)\(")
+            .Select(match => $"{match.Groups[1].Value}!{match.Groups[2].Value}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(
+            [
+                "advapi32.dll!CreateProcessAsUserW",
+                "kernel32.dll!CloseHandle",
+                "kernel32.dll!CreateProcessW",
+                "kernel32.dll!GetNamedPipeClientProcessId",
+                "kernel32.dll!TerminateProcess",
+                "kernel32.dll!WaitForSingleObject",
+                "userenv.dll!CreateEnvironmentBlock",
+                "userenv.dll!DestroyEnvironmentBlock",
+                "wtsapi32.dll!WTSEnumerateSessionsW",
+                "wtsapi32.dll!WTSFreeMemory",
+                "wtsapi32.dll!WTSQueryUserToken",
+            ],
+            imported);
+        // Nothing imported in another way, in either spelling of the attribute.
+        Assert.Equal(imported.Count, Regex.Count(source, @"(?<!Default)DllImport(Attribute)?\s*\("));
+        Assert.Equal(imported.Count, Regex.Count(source, @"\bextern\b"));
+        Assert.Equal(imported.Count, Regex.Count(source, @"DefaultDllImportSearchPaths"));
+        Assert.DoesNotContain("EntryPoint", source, StringComparison.Ordinal);
+    }
+
+    // The native file can start any program. Only the window supervisor reaches it: through the
+    // sessions of this computer, or, in a Debug build, through the development ones.
+    [Fact]
+    public void P2_18_only_the_supervisor_and_development_paths_start_processes()
+    {
+        List<string> Using(string pattern) => [.. ProductFiles()
+            .Where(file => file.EndsWith(".cs", StringComparison.Ordinal))
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), pattern))
+            .Select(file => Path.GetFileName(file))
+            .Order(StringComparer.Ordinal)];
+
+        Assert.Equal(["DevelopmentSessions.cs", "WindowsNative.cs"], Using(@"\bWindowsNative\s*\.\s*Start\b"));
+        Assert.Empty(Using(@"using\s+(static\s+[\w.]*WindowsNative|\w+\s*=\s*[\w.]*WindowsNative)"));
+        Assert.Equal(["WindowSupervisionService.cs"], Using(@"new (WindowsSessions|DevelopmentSessions)\b"));
+        Assert.Equal(["WindowSupervisor.cs"], Using(@"\bsystem\.Start\("));
     }
 
     [Theory]

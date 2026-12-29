@@ -1,9 +1,17 @@
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using ClientShell.Service;
 using Club.WindowsShared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
+
+#if DEBUG
+const bool AllowDevelopment = true;
+#else
+const bool AllowDevelopment = false;
+#endif
 
 // Settings are read from next to the program, never from whatever folder it was started in.
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -22,6 +30,14 @@ builder.Logging.AddJsonConsole(options =>
 // Does nothing when run from a console. Nothing here installs a service.
 builder.Services.AddWindowsService(options => options.ServiceName = "ClubClientShell");
 
+// Tells a stop asked for by Windows or the console from the service giving up by itself.
+var stop = new StopRequest();
+builder.Services.AddSingleton(stop);
+if (WindowsServiceHelpers.IsWindowsService())
+{
+    builder.Services.AddSingleton<IHostLifetime, RequestedStopLifetime>();
+}
+
 // Warnings and errors also go to the server: a diskless PC keeps no log file.
 var problems = new HostLogBuffer(TimeProvider.System);
 builder.Services.AddSingleton(problems);
@@ -32,9 +48,12 @@ builder.Logging.AddProvider(new HostLogProvider(problems));
 builder.Services.AddSingleton(_ =>
 {
     using var identity = WindowsIdentity.GetCurrent();
-    return ServiceSettings.Read(builder.Configuration, identity.User!);
+    return ServiceSettings.Read(builder.Configuration, identity.User!, AllowDevelopment);
 });
+builder.Services.AddSingleton<WindowSupervisionService>();
 builder.Services.AddHostedService<PipeHostService>();
+// After the pipe: on a stop the windows are closed while it still answers.
+builder.Services.AddHostedService(services => services.GetRequiredService<WindowSupervisionService>());
 builder.Services.AddHostedService<ServerStatusService>();
 builder.Services.AddHostedService<DeviceConnectionService>();
 
@@ -43,7 +62,16 @@ var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Cl
 try
 {
     await host.StartAsync();
+    // Registered after the console's own handlers, so these run first.
+    using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => stop.Set());
+    using var quit = PosixSignalRegistration.Create(PosixSignal.SIGQUIT, _ => stop.Set());
+    using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => stop.Set());
     await host.WaitForShutdownAsync();
+    if (!stop.Requested)
+    {
+        logger.LogCritical("The service stopped by itself.");
+        Environment.ExitCode = 1;
+    }
 }
 #pragma warning disable CA1031 // The last stop: log it as JSON and exit with a failure code.
 catch (Exception error)

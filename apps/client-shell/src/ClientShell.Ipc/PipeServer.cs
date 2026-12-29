@@ -21,10 +21,16 @@ public sealed record PipeServerOptions
     public TimeSpan ExchangeTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     public int MaxConnections { get; init; } = 4;
+
+    /// <summary>
+    /// Checks that the caller is the window the service started. Without it any program of the UI
+    /// account is answered, which is only acceptable for a ping.
+    /// </summary>
+    public IPipeCallerCheck? CallerCheck { get; init; }
 }
 
 /// <summary>
-/// The service's end of the pipe: one ping and one pong per connection. All instances are created at
+/// The service's end of the pipe: one command and one answer per connection. All instances are created at
 /// start and reused, so the name is never free while the server runs.
 /// </summary>
 public sealed class PipeServer : IAsyncDisposable
@@ -87,9 +93,18 @@ public sealed class PipeServer : IAsyncDisposable
         }
 
         var instances = new List<NamedPipeServerStream> { Create(first: true) };
-        while (instances.Count < _options.MaxConnections)
+        try
         {
-            instances.Add(Create(first: false));
+            while (instances.Count < _options.MaxConnections)
+            {
+                instances.Add(Create(first: false));
+            }
+        }
+        catch
+        {
+            // Or a later try would find the name taken by this process itself.
+            instances.ForEach(pipe => pipe.Dispose());
+            throw;
         }
         _loops = [.. instances.Select(pipe => ListenAsync(pipe, _stop.Token))];
         Completion = Task.WhenAny(_loops).Unwrap();
@@ -218,6 +233,11 @@ public sealed class PipeServer : IAsyncDisposable
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(_options.ExchangeTimeout);
 
+        if (_options.CallerCheck?.CheckConnection(pipe) is { } stranger)
+        {
+            _onRefused(stranger);
+            return;
+        }
         var body = await Framing.ReadAsync(pipe, limit.Token).ConfigureAwait(false);
         if (body is null)
         {
@@ -235,13 +255,18 @@ public sealed class PipeServer : IAsyncDisposable
             _onRefused(refusal);
             return;
         }
-        if (message.Type != PipeProtocol.Ping)
+        if (!PipeProtocol.Commands.Contains(message.Type))
         {
             _onRefused(PipeRefusal.UnknownType);
             return;
         }
+        if (_options.CallerCheck?.Check(pipe, message.Nonce) is { } rejected)
+        {
+            _onRefused(rejected);
+            return;
+        }
 
-        var pong = message with { Type = PipeProtocol.Pong };
+        var pong = message with { Type = PipeProtocol.Pong, Nonce = null };
         await Framing.WriteAsync(pipe, MessageCodec.Encode(pong), limit.Token).ConfigureAwait(false);
 
         // Disconnecting throws away unread data, so wait for the client to close first.
