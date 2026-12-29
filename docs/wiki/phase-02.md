@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 21% (5 of 36 steps complete). Last updated: 2026-12-29.
+Status: in progress, 31% (7 of 36 steps complete). Last updated: 2026-12-29.
 
 ## Scope
 
@@ -16,10 +16,10 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-03 | Explain the sign-in refusal from PowerShell | 80% |
 | P2-04 | Migration: places and PCs | 100% |
 | P2-05 | Migration: members and sessions | 100% |
-| P2-06 | Adding PCs automatically, and setup codes | 0% |
+| P2-06 | Adding PCs automatically, and setup codes | 100% |
 | P2-07 | Host groups, stations and layouts API | 0% |
 | P2-08 | Branch PC settings and staff unlock code | 0% |
-| P2-09 | Members API | 0% |
+| P2-09 | Members API | 100% |
 | P2-10 | PC connection, heartbeat and seat state | 0% |
 | P2-11 | Member and guest sign-in from a PC | 0% |
 | P2-12 | Lost connections, resume, reboot and server restart | 0% |
@@ -28,7 +28,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-15 | LAN helper: Wake-on-LAN | 0% |
 | P2-16 | Finding the server, PC identity and connection (Windows) | 89% |
 | P2-17 | Client state machine | 100% |
-| P2-18 | Service starts and watches the window; secured pipe | 0% |
+| P2-18 | Service starts and watches the window; secured pipe | 75% |
 | P2-19 | Lock screen and sign-in screens | 0% |
 | P2-20 | Ways out of the lock | 0% |
 | P2-21 | Commands on the PC | 0% |

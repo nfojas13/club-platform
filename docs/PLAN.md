@@ -547,18 +547,18 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [x] `db:check` passes; 03 matches, including what Phase 3 adds
 
 #### P2-06 Adding PCs automatically, and setup codes
-Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: P2-04 | Status: not started
-- [ ] The server answers a proof question so that a client can check it knows the setup key before the client sends the key
-- [ ] A hello without a live setup key is refused; hellos are rate limited, and 200 PCs booting at once are not refused
-- [ ] A new MAC gets a station in the branch of the key, in the default group, in one transaction; repeated or simultaneous hellos add it once
-- [ ] Its name is the computer name, or `PC-nn`; its number is the one ending the computer name if free, otherwise the next free one; 200 new PCs get 200 different numbers
-- [ ] A blocked or removed MAC is refused and nothing is created
-- [ ] An all-zero, broadcast or multicast address is refused
-- [ ] Setup codes can be created (shown once) and revoked, need `devices.manage`, and adding a PC is audited
-- [ ] A MAC address active in another branch is refused (`device_other_branch`): the PC is not moved and its identity is not returned
-- [ ] At most 250 new PCs per branch in 10 minutes (configuration); 200 new PCs booting together are all added
-- [ ] A branch holds at most 500 active PCs (configuration, default 500; human, 2026-12-29): one more answers 409 `device_limit` and creates nothing, also when hellos arrive together. Known PCs with a seat are not affected; blocked and removed PCs do not count
-- [ ] `redact.ts` covers `setupKey`, `setupCode`, `staffCode`, `recoveryCode` and any string holding a `CLUB1:` setup code, with tests
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: P2-04 | Status: done
+- [x] The server answers a proof question so that a client can check it knows the setup key before the client sends the key
+- [x] A hello without a live setup key is refused; hellos are rate limited, and 200 PCs booting at once are not refused
+- [x] A new MAC gets a station in the branch of the key, in the default group, in one transaction; repeated or simultaneous hellos add it once
+- [x] Its name is the computer name, or `PC-nn`; its number is the one ending the computer name if free, otherwise the next free one; 200 new PCs get 200 different numbers
+- [x] A blocked or removed MAC is refused and nothing is created
+- [x] An all-zero, broadcast or multicast address is refused
+- [x] Setup codes can be created (shown once) and revoked, need `devices.manage`, and adding a PC is audited
+- [x] A MAC address active in another branch is refused (`device_other_branch`): the PC is not moved and its identity is not returned
+- [x] At most 250 new PCs per branch in 10 minutes (configuration); 200 new PCs booting together are all added
+- [x] A branch holds at most 500 active PCs (configuration, default 500; human, 2026-12-29): one more answers 409 `device_limit` and creates nothing, also when hellos arrive together. Known PCs with a seat are not affected; blocked and removed PCs do not count
+- [x] `redact.ts` covers `setupKey`, `setupCode`, `staffCode`, `recoveryCode` and any string holding a `CLUB1:` setup code, with tests
 - Note (P2-05 review): `GET /audit-log` must return `deviceId`: it is stored, and the list leaves it out today.
 
 #### P2-07 Host groups, stations and layouts API
@@ -581,17 +581,17 @@ Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-0
 - [ ] `redact.ts` covers `staffCode` (and the fields of P2-06), with a test that the code never reaches a log
 
 #### P2-09 Members API
-Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-05 | Status: not started
-- [ ] Create with a temporary password and recorded consent, list and search, change name, reset password, disable and enable
-- [ ] Passwords use the same Argon2id code and common-password check as operators; minimum length 8 (Q35)
-- [ ] No response or log holds a password or hash; every change is audited
-- [ ] Disabling a member ends their session
-- [ ] A password reset by staff signs the member out (human, 2026-12-29): their active or pending session, at any branch, ends once with the reason `password_reset`, in the same transaction, audited; a repeat with the same `Idempotency-Key` ends nothing more
-- [ ] Enabling a member who is not disabled answers 409 `member_not_disabled`, not `conflict`
-- [ ] `customers.view` and `customers.manage` are enforced, with denied cases tested
-- [ ] The permission held in any branch reaches every member (ADR 0027); the access matrix is changed deliberately for the member operations only (no "other branch is 404 or left out"), with a test that staff of another branch are allowed
-- [ ] Member changes are audited with the operator, the home branch and `actorBranchIds`
-- [ ] The contract and the guard express "any branch" for the member operations only, with a test that no other operation uses it
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-05 | Status: done
+- [x] Create with a temporary password and recorded consent, list and search, change name, reset password, disable and enable
+- [x] Passwords use the same Argon2id code and common-password check as operators; minimum length 8 (Q35)
+- [x] No response or log holds a password or hash; every change is audited
+- [x] Disabling a member ends their session
+- [x] A password reset by staff signs the member out (human, 2026-12-29): their active or pending session, at any branch, ends once with the reason `password_reset`, in the same transaction, audited; a repeat with the same `Idempotency-Key` ends nothing more
+- [x] Enabling a member who is not disabled answers 409 `member_not_disabled`, not `conflict`
+- [x] `customers.view` and `customers.manage` are enforced, with denied cases tested
+- [x] The permission held in any branch reaches every member (ADR 0027); the access matrix is changed deliberately for the member operations only (no "other branch is 404 or left out"), with a test that staff of another branch are allowed
+- [x] Member changes are audited with the operator, the home branch and `actorBranchIds`
+- [x] The contract and the guard express "any branch" for the member operations only, with a test that no other operation uses it
 - Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
 #### P2-10 PC connection, heartbeat and seat state
@@ -685,11 +685,11 @@ Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [x] A sign-out while offline locks at once and is reported after reconnecting
 
 #### P2-18 Service starts and watches the window; secured pipe
-Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-02 | Status: not started
+Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-02 | Status: in progress
 - [ ] The service starts the window in the configured guest account's session only, and starts it again within 5 s if it ends
-- [ ] Per-launch nonce, caller process check and a fixed command list (ADR 0008), with refusal tests
-- [ ] The service keeps running and retries when the pipe name is taken; refusal warnings are rate limited
-- [ ] Development still works without LocalSystem, only in Debug builds
+- [x] Per-launch nonce, caller process check and a fixed command list (ADR 0008), with refusal tests
+- [x] The service keeps running and retries when the pipe name is taken; refusal warnings are rate limited
+- [x] Development still works without LocalSystem, only in Debug builds
 
 #### P2-19 Lock screen and sign-in screens
 Owner: windows-builder | Rules: 1, 10 | High-risk: yes | Size: L | Depends on: P2-16, P2-17, P2-18 | Status: not started
