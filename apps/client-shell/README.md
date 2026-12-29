@@ -107,7 +107,7 @@ command line (`--Pipe:Name=...`). Only the setup code is secret: see `Server:Set
 | `Server:SetupCode`    | none                | `CLUB1:...` from the manager app. Secret. Without it there is no device connection                                                                                             |
 | `Server:FixedAddress` | none                | `host` or `host:port`, tried last. The certificate is still checked against the name in the setup code                                                                         |
 | `Lock:Default`        | `off`               | `on` or `off`. The image's lock default until the server answers (ADR 0026)                                                                                                    |
-| `Window:Program`      | none                | Debug builds only, for development: full path of a window to start in this session. A Release service does not start with it set                                                |
+| `Window:Program`      | none                | Debug builds only, for development: full path of a window to start in this session. A Release service does not start with it set                                               |
 
 ## Window settings (environment variables)
 
