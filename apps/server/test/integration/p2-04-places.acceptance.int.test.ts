@@ -552,7 +552,11 @@ describe('rule-11 migrating a club that already has data, and the schema check',
         }
       });
       const result = await sandbox.migrate(await sandbox.migrationsDir(files));
-      expect(result.applied).toEqual(['0012_places_and_pcs.sql', '0013_members_and_sessions.sql']);
+      expect(result.applied).toEqual([
+        '0012_places_and_pcs.sql',
+        '0013_members_and_sessions.sql',
+        '0014_password_reset_end_reason.sql',
+      ]);
       await sandbox.as(sandbox.superUrl(), async (c) => {
         const [row] = await rowsOf(
           c,

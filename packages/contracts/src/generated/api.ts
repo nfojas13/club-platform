@@ -690,7 +690,7 @@ export interface paths {
         put?: never;
         /**
          * A PC says who it is; an unknown MAC address is added.
-         * @description Needs a live setup key (401 setup_key_invalid). A new MAC address gets a station in the branch of the key, in the default group, named after the computer or PC-nn and numbered from the computer name if free, else the next free number, in one transaction; repeated or simultaneous calls add it once, so no Idempotency-Key. A blocked or removed address answers 403 device_blocked or device_removed and nothing is created. A client older than the server accepts answers 403 client_too_old. Audited only when a PC is added. A MAC address that is active in another branch answers 403 device_other_branch: the PC is never moved and nothing about it is returned (to move one, remove it there and allow it again). At most 250 new PCs per branch in 10 minutes (429 rate_limited); known PCs do not count.
+         * @description Needs a live setup key (401 setup_key_invalid). A new MAC address gets a station in the branch of the key, in the default group, named after the computer or PC-nn and numbered from the computer name if free, else the next free number, in one transaction; repeated or simultaneous calls add it once, so no Idempotency-Key. A blocked or removed address answers 403 device_blocked or device_removed and nothing is created. A client older than the server accepts answers 403 client_too_old. Audited only when a PC is added. A MAC address that is active in another branch answers 403 device_other_branch: the PC is never moved and nothing about it is returned (to move one, remove it there and allow it again). At most 250 new PCs per branch in 10 minutes (429 rate_limited); known PCs do not count. A branch holds at most 500 active PCs (server configuration, default 500): a hello that would give one more PC a seat answers 409 device_limit and creates nothing. That limit is checked before the 250. Active PCs are those with a seat that are neither blocked nor removed; a known PC with a seat is never refused by either limit.
          */
         post: operations["helloDevice"];
         delete?: never;
@@ -1099,7 +1099,7 @@ export interface paths {
         put?: never;
         /**
          * Sets a temporary password.
-         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         * @description Signs the member out: in the same transaction their session that has not ended, active or pending, at any branch, ends with the reason password_reset. A repeat with the same Idempotency-Key ends nothing more. A disabled member may be reset and stays disabled. Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
          */
         post: operations["resetCustomerPassword"];
         delete?: never;
@@ -1119,7 +1119,7 @@ export interface paths {
         put?: never;
         /**
          * Disables a member and ends their session.
-         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         * @description In the same transaction the session of the member that has not ended, active or pending, at any branch, ends with the reason member_disabled. Disabling a disabled member answers 409 member_disabled. Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
          */
         post: operations["disableCustomer"];
         delete?: never;
@@ -1139,7 +1139,7 @@ export interface paths {
         put?: never;
         /**
          * Enables a member.
-         * @description Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         * @description Enabling a member who is not disabled answers 409 member_not_disabled (conflict means only: try again). Members belong to the whole club: the permission held in any branch is enough for a member of any home branch (human, 2026-12-28; ADR 0027). The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
          */
         post: operations["enableCustomer"];
         delete?: never;
@@ -1400,7 +1400,7 @@ export interface components {
          * @description The codes of this contract version. The UI needs a translation for each, and a general one for the rest.
          * @enum {string}
          */
-        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired" | "conflict" | "idempotency_request_in_progress" | "operation_in_progress" | "reason_not_allowed" | "operator_already_disabled" | "operator_not_disabled" | "branch_already_archived" | "setup_key_invalid" | "setup_key_limit" | "device_unknown" | "device_blocked" | "device_removed" | "device_other_branch" | "duplicate_device" | "client_too_old" | "host_group_name_taken" | "host_group_in_use" | "station_number_taken" | "station_has_pc" | "station_has_no_pc" | "station_offline" | "station_in_use" | "station_unavailable" | "station_retired" | "layout_name_taken" | "member_in_use" | "member_disabled" | "guest_sign_in_off" | "invalid_staff_code" | "staff_code_not_set" | "wake_unavailable";
+        KnownProblemCode: "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "stale_version" | "idempotency_key_missing" | "idempotency_key_reused" | "rate_limited" | "internal_error" | "bad_request" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "not_ready" | "invalid_credentials" | "refresh_token_invalid" | "csrf_check_failed" | "password_change_required" | "current_password_incorrect" | "username_taken" | "owner_required" | "last_owner_required" | "cannot_modify_self" | "cannot_grant_permission" | "target_outranks_caller" | "permission_set_name_taken" | "permission_set_in_use" | "system_permission_set_locked" | "branch_code_taken" | "last_branch_required" | "branch_in_use" | "temporary_password_expired" | "conflict" | "idempotency_request_in_progress" | "operation_in_progress" | "reason_not_allowed" | "operator_already_disabled" | "operator_not_disabled" | "branch_already_archived" | "setup_key_invalid" | "setup_key_limit" | "device_unknown" | "device_blocked" | "device_removed" | "device_other_branch" | "device_limit" | "duplicate_device" | "client_too_old" | "host_group_name_taken" | "host_group_in_use" | "station_number_taken" | "station_has_pc" | "station_has_no_pc" | "station_offline" | "station_in_use" | "station_unavailable" | "station_retired" | "layout_name_taken" | "member_in_use" | "member_disabled" | "member_not_disabled" | "guest_sign_in_off" | "invalid_staff_code" | "staff_code_not_set" | "wake_unavailable";
         /**
          * @description The codes of FieldProblem.code in this contract version; FieldProblem.code itself stays an open string. unknown_field: the body has a field the contract does not define. required: a required field is missing. invalid_type: wrong JSON type. invalid_format: wrong form, for example a pattern, UUID or time. invalid_value: not an allowed value, an id that does not exist or is archived, or a duplicate in a list that must be unique. too_small and too_big: below the minimum or above the maximum of a number, text length or list size. password_too_weak and password_unchanged: password rules. The server maps its validator names to these and never sends the validator's own names or messages.
          * @enum {string}
@@ -2624,10 +2624,10 @@ export interface components {
          */
         SessionStatus: "suspended" | "active" | "pending" | "ended";
         /**
-         * @description Why a session ended.
+         * @description Why a session ended. member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
          * @enum {string}
          */
-        SessionEndReason: "signed_out" | "ended_by_operator" | "operator_restart" | "operator_shutdown" | "connection_lost" | "pc_rebooted" | "signed_in_elsewhere" | "member_disabled" | "pc_blocked" | "pc_removed" | "recovery_code_used";
+        SessionEndReason: "signed_out" | "ended_by_operator" | "operator_restart" | "operator_shutdown" | "connection_lost" | "pc_rebooted" | "signed_in_elsewhere" | "member_disabled" | "password_reset" | "pc_blocked" | "pc_removed" | "recovery_code_used";
         /**
          * @description pc: the customer at the seat. operator: staff from the manager app.
          * @enum {string}

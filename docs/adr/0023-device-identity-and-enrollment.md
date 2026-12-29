@@ -40,6 +40,10 @@ the image.
   device row is checked on every request.
 - A second connection with the same MAC address is refused while the first still answers, and the seat is
   flagged "duplicate".
+- **A branch holds at most 500 active PCs** (human, 2026-12-29; server configuration, default 500), so a leaked
+  setup key cannot fill it. One more is refused with `device_limit`; PCs that already have a seat are not
+  affected, and blocked or removed PCs do not count. This is on top of the 250 new PCs in 10 minutes
+  ([ADR 0027](0027-phase-2-contract.md)).
 - No secret that opens other things is ever sent to a PC (the staff code is checked by the server).
 
 ## Alternatives
@@ -55,6 +59,8 @@ the image.
   copying its MAC address, most easily while it is off. As that PC they see its seat, let a member sign in
   there with their own password, and can keep the real PC from connecting until staff act. They get no staff
   rights. To be looked at again before billing (Phase 3).
+- A leaked setup key can still fill a branch up to the limit, and then no new PC is added until staff remove the
+  false ones and revoke the key.
 - The setup code cannot make a false server trusted: that also needs a certificate for the server's name.
 - A changed or revoked setup code means an image update; revoking it stops every PC on the old image.
 - A restored copy of the server with the same certificate and keys would be accepted like the real one.

@@ -858,6 +858,8 @@ describe('final review rules', () => {
       'operator_already_disabled',
       'operator_not_disabled',
       'branch_already_archived',
+      'device_limit',
+      'member_not_disabled',
     ]) {
       expect(codes).toContain(code);
     }

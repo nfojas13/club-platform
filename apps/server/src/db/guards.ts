@@ -405,12 +405,13 @@ export const SECURITY_FUNCTIONS: readonly SecurityFunction[] = [
 /**
  * CHECK constraints a migration may drop from a registered table because a later one replaces them
  * (the lint allows exactly these DROP CONSTRAINT actions). 0004 replaced the 0003 key rule, 0005 the 0004 one,
- * 0012 the actor types (a device was added).
+ * 0012 the actor types (a device was added), 0014 the end reasons of a session (password_reset was added).
  */
 export const SUPERSEDED_CONSTRAINTS: readonly string[] = [
   'audit_log_changes_keys_check',
   'audit_log_changes_keys_v2_check',
   'audit_log_actor_type_check',
+  'session_events_end_reason_check',
 ];
 
 export interface SecurityCheck {
