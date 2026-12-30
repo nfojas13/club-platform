@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { HOST_SOCKET_CLOSE, HOST_SOCKET_LIMITS, HOST_SOCKET_PATH } from '@club/contracts';
@@ -10,6 +11,7 @@ import type { DeviceTokenClaims } from '../auth/index.js';
 import { refuseUpgrade, serverEvent, AddressBuckets, TokenBucket } from '../realtime/index.js';
 import { PcLog } from './host-log.js';
 import { hostMessage, type HostMessage } from './host-messages.js';
+import type { LiveHosts } from './live-hosts.js';
 import type { PcShare } from './pc-share.js';
 
 export interface HostTimings {
@@ -24,6 +26,8 @@ export interface HostTimings {
   readonly loadMs: number;
   /** How often what the PCs reported is written. */
   readonly reportMs: number;
+  /** How often the PCs are pinged; the heartbeat interval when not given. */
+  readonly pingMs?: number;
 }
 
 /**
@@ -55,11 +59,17 @@ export interface HostGatewayDeps {
   readonly check: (
     pairs: readonly { deviceId: string; setupKeyId: string }[],
   ) => Promise<readonly HostCheckRow[]>;
-  /** The check of one authenticating socket, and when its query began (`performance.now`). */
-  readonly checkOne: (pair: {
-    deviceId: string;
-    setupKeyId: string;
-  }) => Promise<{ row: HostCheckRow | undefined; startedAt: number }>;
+  /**
+   * The check of one authenticating socket, and when its query began (`performance.now`). It may
+   * call `claim` while it holds the PC's row, and then end what an earlier boot left
+   * (`admitHost`). `duplicate` says that the claim was refused there.
+   */
+  readonly checkOne: (
+    identity: Identity,
+    claim: () => Claim,
+  ) => Promise<{ row: HostCheckRow | undefined; startedAt: number; duplicate?: boolean }>;
+  /** Told of the one accepted socket of each PC. */
+  readonly live: LiveHosts;
   readonly report: (reports: readonly HostReport[]) => Promise<void>;
   /** The forms of a client address: the one limits count by, and the one stored. */
   readonly address: (ip: string | undefined) => { key: string; ip: string | null };
@@ -72,14 +82,26 @@ export interface HostGatewayDeps {
   readonly limits?: Partial<HostLimits>;
 }
 
-interface Identity {
+/**
+ * Whether a socket may be the live one of its PC: it is now, another one still answers, or it
+ * closed meanwhile.
+ */
+export type Claim = 'claimed' | 'duplicate' | 'gone';
+
+export interface Identity {
   readonly deviceId: string;
   readonly branchId: string;
   readonly setupKeyId: string;
+  /** The token's: the same for one run of the client service. */
+  readonly bootId: string;
   readonly expiresAtMs: number;
 }
 
 interface Connection {
+  /** Unique, so that a late call of an old socket never touches a newer one. */
+  readonly id: string;
+  /** Set when this socket became the live one of this PC. */
+  claimedDeviceId?: string;
   readonly socket: WebSocket;
   readonly address: string;
   readonly ip: string | null;
@@ -106,9 +128,10 @@ const BAD_MESSAGE = refusal('bad_message', HOST_SOCKET_CLOSE.badMessage);
 const RATE_LIMITED = refusal('rate_limited', HOST_SOCKET_CLOSE.rateLimited);
 const TIMEOUT = refusal('timeout', HOST_SOCKET_CLOSE.timeout);
 const TOO_OLD = refusal('client_too_old', HOST_SOCKET_CLOSE.clientTooOld);
+const DUPLICATE = refusal('duplicate_device', HOST_SOCKET_CLOSE.duplicateDevice);
 
 /** Why the PC of a token may not stay, if so. As `DeviceAuthService.deviceOf` decides it. */
-function refusalOf(row: HostCheckRow | undefined, identity: Identity): Refusal | undefined {
+export function refusalOf(row: HostCheckRow | undefined, identity: Identity): Refusal | undefined {
   const unknown = refusal('device_unknown', HOST_SOCKET_CLOSE.unauthenticated);
   if (row === undefined) return unknown;
   // The PC asks for a new token and learns the same from HTTP.
@@ -124,7 +147,7 @@ const pairKey = (pair: { deviceId: string; setupKeyId: string }): string =>
   `${pair.deviceId}:${pair.setupKeyId}`;
 
 /**
- * A read in the PCs' share, with the time it began. The time is taken inside the transaction: the
+ * A check in the PCs' share, with the time it began. The time is taken inside the transaction: the
  * wait for a place in the share is there, says nothing about the rows, and must not count against
  * the socket's trust.
  */
@@ -132,9 +155,10 @@ export function timedInShare<T>(
   share: Pick<PcShare, 'run'>,
   database: Pick<Database, 'withTransaction'>,
   query: (tx: Transaction) => Promise<T>,
+  { readOnly = true }: { readOnly?: boolean } = {},
 ): Promise<{ result: T; startedAt: number }> {
   return share.run(() =>
-    database.withTransaction({ isolation: 'read committed', readOnly: true }, async (tx) => {
+    database.withTransaction({ isolation: 'read committed', readOnly }, async (tx) => {
       const startedAt = performance.now();
       return { result: await query(tx), startedAt };
     }),
@@ -148,6 +172,8 @@ export function timedInShare<T>(
  */
 export class HostGateway {
   readonly #connections = new Set<Connection>();
+  /** The one accepted socket of each PC. */
+  readonly #current = new Map<string, Connection>();
   readonly #server: WebSocketServer;
   readonly #timings: HostTimings;
   readonly #limits: HostLimits;
@@ -180,6 +206,10 @@ export class HostGateway {
     this.#timers = [
       setInterval(() => void this.#write(), this.#timings.reportMs),
       setInterval(() => this.#upgrades.prune(), 10_000),
+      setInterval(
+        () => this.#ping(),
+        this.#timings.pingMs ?? this.#limits.heartbeatIntervalSeconds * 1_000,
+      ),
     ];
     this.#scheduleSweep();
   }
@@ -253,6 +283,7 @@ export class HostGateway {
       return;
     }
     const connection: Connection = {
+      id: randomUUID(),
       socket,
       address: key,
       ip,
@@ -275,7 +306,10 @@ export class HostGateway {
       if (!connection.bucket.take()) this.#refuse(connection, RATE_LIMITED);
     };
     socket.on('ping', control);
-    socket.on('pong', control);
+    socket.on('pong', () => {
+      control();
+      this.#heard(connection);
+    });
     socket.on('message', (data, isBinary) => {
       if (connection.closing) return;
       if (!connection.bucket.take()) return this.#refuse(connection, RATE_LIMITED);
@@ -300,7 +334,9 @@ export class HostGateway {
     }
     switch (message.type) {
       case 'heartbeat':
+        if (message.bootId !== identity.bootId) return this.#refuse(connection, BAD_MESSAGE);
         if (this.#tooOld(message.clientVersion)) return this.#refuse(connection, TOO_OLD);
+        this.#heard(connection);
         this.#reported(connection, identity, message.clientVersion, message.computerName);
         this.#send(
           connection,
@@ -328,26 +364,39 @@ export class HostGateway {
     const verified = this.deps.verifyToken(message.accessToken, this.deps.clock());
     const claims = verified?.claims;
     const before = connection.identity;
-    // A later token must be of the same PC.
+    // A later token must be of the same PC and the same run of its client service.
     if (
       verified === undefined ||
       claims === undefined ||
-      (before !== undefined && claims.deviceId !== before.deviceId)
+      (before !== undefined &&
+        (claims.deviceId !== before.deviceId || claims.bootId !== before.bootId))
     ) {
       return this.#refuse(connection, UNAUTHENTICATED);
     }
+    if (message.bootId !== claims.bootId) return this.#refuse(connection, BAD_MESSAGE);
     if (this.#tooOld(message.clientVersion)) return this.#refuse(connection, TOO_OLD);
     if (!this.deps.mayRead(claims.deviceId)) return this.#refuse(connection, RATE_LIMITED);
     const identity: Identity = {
       deviceId: claims.deviceId,
       branchId: claims.branchId,
       setupKeyId: claims.setupKeyId,
+      bootId: claims.bootId,
       expiresAtMs: verified.expiresAtMs,
     };
-    const { row, startedAt } = await this.deps.checkOne(identity);
+    const claim = () => this.#claim(connection, identity);
+    const { row, startedAt, duplicate } = await this.deps.checkOne(identity, claim);
     if (connection.closing) return;
     const refused = refusalOf(row, identity);
     if (refused !== undefined) return this.#refuse(connection, refused);
+    const claimed = duplicate === true ? 'duplicate' : claim();
+    if (claimed === 'duplicate') {
+      this.deps.logger.warn(
+        { event: 'host_socket_duplicate', deviceId: identity.deviceId },
+        'a second connection of a PC was refused',
+      );
+      return this.#refuse(connection, DUPLICATE);
+    }
+    if (claimed === 'gone') return;
     connection.identity = identity;
     this.#verified(connection, startedAt);
     if (connection.closing) return;
@@ -366,6 +415,45 @@ export class HostGateway {
         serverTime: this.deps.clock().toISOString(),
       }),
     );
+  }
+
+  /**
+   * Makes this socket the live one of its PC, unless another one still answers; one that no longer
+   * does is closed. No `await` in here: of two sockets that authenticate at the same moment one
+   * claims and the other sees it, so `LiveHosts` is never told of an older socket after a newer
+   * one.
+   */
+  #claim(connection: Connection, { deviceId, bootId }: Identity): Claim {
+    if (connection.closing || connection.socket.readyState !== connection.socket.OPEN)
+      return 'gone';
+    const current = this.#current.get(deviceId);
+    if (current === connection) return 'claimed';
+    if (current !== undefined) {
+      if (current.socket.readyState === current.socket.OPEN && this.deps.live.answers(deviceId)) {
+        return 'duplicate';
+      }
+      this.#refuse(current, DUPLICATE);
+      // Not written any more: it would move `last_seen_at` for a socket that is gone.
+      this.#reports.delete(deviceId);
+    }
+    this.#current.set(deviceId, connection);
+    connection.claimedDeviceId = deviceId;
+    this.deps.live.connected(deviceId, bootId, connection.id);
+    return 'claimed';
+  }
+
+  /** A ping answer or a heartbeat: the socket still answers. */
+  #heard(connection: Connection): void {
+    if (connection.closing || connection.claimedDeviceId === undefined) return;
+    this.deps.live.heard(connection.claimedDeviceId, connection.id);
+  }
+
+  /** An answer keeps a socket live also between heartbeats. */
+  #ping(): void {
+    for (const connection of this.#current.values()) {
+      if (this.#dropSlow(connection)) continue;
+      if (connection.socket.readyState === connection.socket.OPEN) connection.socket.ping();
+    }
   }
 
   /** The next check, a pause after the last one ended: there is never a second one waiting. */
@@ -497,6 +585,11 @@ export class HostGateway {
 
   #retire(connection: Connection): void {
     connection.closing = true;
+    const deviceId = connection.claimedDeviceId;
+    if (deviceId !== undefined && this.#current.get(deviceId) === connection) {
+      this.#current.delete(deviceId);
+      this.deps.live.disconnected(deviceId, connection.id);
+    }
     clearTimeout(connection.authTimer);
     clearTimeout(connection.idleTimer);
     clearTimeout(connection.expiryTimer);

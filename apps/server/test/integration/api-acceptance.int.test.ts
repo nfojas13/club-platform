@@ -481,7 +481,7 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
     const reply = await harness.request('POST', '/devices/token', {
       body: { ...device.pc, bootId },
     });
-    harness.app.get(LiveHosts).connected(device.id, bootId);
+    harness.app.get(LiveHosts).connected(device.id, bootId, 'stand-in');
     return {
       as: { id: device.id, username: '', token: reply.json?.accessToken as string },
       body: { staffCode: TEMPORARY },

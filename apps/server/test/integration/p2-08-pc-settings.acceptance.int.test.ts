@@ -108,7 +108,7 @@ async function newPc(branch: string, live = true) {
   });
   expect(reply.status, reply.text).toBe(200);
   const id = hello.json?.deviceId as string;
-  if (live) harness.app.get(LiveHosts).connected(id, bootId);
+  if (live) harness.app.get(LiveHosts).connected(id, bootId, 'stand-in');
   return {
     id,
     bootId,
@@ -128,7 +128,7 @@ async function newClub(staffCode: string | null = CODE) {
 
 const unlock = (pc: Pc, staffCode: string = CODE) => {
   // A test may outlast the 30 s for which a socket counts; a real PC sends heartbeats.
-  harness.app.get(LiveHosts).heard(pc.id);
+  harness.app.get(LiveHosts).heard(pc.id, 'stand-in');
   return harness.request('POST', '/client/staff-unlock', { token: pc.token, body: { staffCode } });
 };
 
@@ -434,13 +434,13 @@ describe('P2-08 the server checks a code typed at a known PC', () => {
     expect(outcome(await unlock(offline))).toEqual([409, 'station_offline']);
 
     const pc = await newPc(branch, false);
-    harness.app.get(LiveHosts).connected(pc.id, randomUUID());
+    harness.app.get(LiveHosts).connected(pc.id, randomUUID(), 'stand-in');
     expect(outcome(await unlock(pc))).toEqual([409, 'duplicate_device']);
     const [row] = await harness.query('SELECT duplicate_seen_at FROM devices WHERE id = $1', [
       pc.id,
     ]);
     expect(row?.duplicate_seen_at).not.toBeNull();
-    harness.app.get(LiveHosts).disconnected(pc.id);
+    harness.app.get(LiveHosts).disconnected(pc.id, 'stand-in');
     expect(outcome(await unlock(pc))).toEqual([409, 'station_offline']);
   });
 });

@@ -11,17 +11,21 @@ import type { Logger } from 'pino';
 import { LOGGER } from '../../common/tokens.js';
 import { hostRepository } from '../../db/host-repository.js';
 import { Database } from '../../db/index.js';
+import { AuditService } from '../audit/index.js';
 import { AUTH_CLOCK, DeviceTokenService, normalizeIp, type AuthClock } from '../auth/index.js';
 import { UpgradeRoutes } from '../realtime/index.js';
 import { DeviceRate } from './device-rate.js';
 import type { DevicesConfig } from './devices.config.js';
 import { DEVICES_CONFIG } from './devices.tokens.js';
+import { admitHost } from './host-admission.js';
 import { HostGateway, timedInShare } from './host-gateway.js';
+import { LiveHosts } from './live-hosts.js';
 import { PcShare } from './pc-share.js';
 
 /**
  * The host socket on the API (P2-10). `RealtimeModule` owns the server's `upgrade` event and hands
- * this the requests for its path; without that module there is no host socket. It does not tell `LiveHosts` of its sockets yet (P2-38).
+ * this the requests for its path; without that module there is no host socket. `LiveHosts` is
+ * told of the one accepted socket of each PC (P2-38).
  */
 @Injectable()
 export class HostSockets implements OnModuleInit, OnModuleDestroy {
@@ -35,6 +39,8 @@ export class HostSockets implements OnModuleInit, OnModuleDestroy {
     @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(DEVICES_CONFIG) private readonly config: DevicesConfig,
     @Inject(LOGGER) private readonly logger: Logger,
+    @Inject(LiveHosts) private readonly live: LiveHosts,
+    @Inject(AuditService) private readonly audit: AuditService,
     @Optional() @Inject(UpgradeRoutes) private readonly routes?: UpgradeRoutes,
   ) {}
 
@@ -50,12 +56,16 @@ export class HostSockets implements OnModuleInit, OnModuleDestroy {
       // The sweep is one query at a time and outside the PCs' share: a flood of PCs asking must
       // not stop the check that shuts a revoked one out.
       check,
-      checkOne: async (pair) => {
-        const { result, startedAt } = await timedInShare(this.share, this.database, (tx) =>
-          hostRepository.check(tx, [pair]),
+      checkOne: async (identity, claim) => {
+        const { result, startedAt } = await timedInShare(
+          this.share,
+          this.database,
+          (tx) => admitHost(tx, identity, claim, this.audit),
+          { readOnly: false },
         );
-        return { row: result[0], startedAt };
+        return { ...result, startedAt };
       },
+      live: this.live,
       report: (reports) =>
         this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
           hostRepository.report(tx, reports),

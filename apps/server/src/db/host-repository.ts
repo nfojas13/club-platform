@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Transaction } from './database.js';
+import { endSessionsWhere } from './play-session-end.js';
 
 /** The SQL of the host socket (P2-10). Many PCs per statement: never one query per PC. */
 
@@ -40,6 +41,38 @@ export const hostRepository = {
           LEFT JOIN hosts h ON h.device_id = d.id`,
     );
     return res.rows;
+  },
+
+  /**
+   * The PC's row, held until commit: the row a block, a removal and every session start lock too.
+   * NO KEY UPDATE lets the key share of an audit entry through.
+   */
+  async lockDevice(tx: Transaction, deviceId: string): Promise<void> {
+    await tx.db.execute(sql`SELECT 1 FROM devices WHERE id = ${deviceId}::uuid FOR NO KEY UPDATE`);
+  },
+
+  /**
+   * Ends the open session of the PC's seat that another boot id started. Call it with the PC's row
+   * locked.
+   */
+  async endOtherBootSessions(
+    tx: Transaction,
+    deviceId: string,
+    bootId: string,
+    newEventId: () => string,
+  ): Promise<{ id: string; stationId: string }[]> {
+    const seat = await tx.db.execute<{ stationId: string }>(
+      sql`SELECT station_id::text AS "stationId" FROM hosts WHERE device_id = ${deviceId}::uuid`,
+    );
+    const stationId = seat.rows[0]?.stationId;
+    if (stationId === undefined) return [];
+    const ended = await endSessionsWhere(
+      tx,
+      sql`station_id = ${stationId}::uuid AND boot_id <> ${bootId}::uuid`,
+      'pc_rebooted',
+      newEventId,
+    );
+    return ended.map((id) => ({ id, stationId }));
   },
 
   /**

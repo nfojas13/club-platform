@@ -315,11 +315,11 @@ describe('a second PC with the same address', () => {
   it('rule-11 a socket still counts at 29 s and a heartbeat starts the 30 s again', async () => {
     const branch = await newBranch();
     const pc = await newPc(branch);
-    live().connected(pc.id, pc.bootId);
+    live().connected(pc.id, pc.bootId, 'stand-in');
     try {
       later(29_000);
       expect(outcome(await token(branch.key, pc.mac))).toEqual([409, 'duplicate_device']);
-      live().heard(pc.id);
+      live().heard(pc.id, 'stand-in');
       vi.restoreAllMocks();
       later(58_000);
       expect(outcome(await token(branch.key, pc.mac))).toEqual([409, 'duplicate_device']);
@@ -327,14 +327,14 @@ describe('a second PC with the same address', () => {
       later(60_000);
       expect((await token(branch.key, pc.mac)).status).toBe(200);
     } finally {
-      live().disconnected(pc.id);
+      live().disconnected(pc.id, 'stand-in');
     }
   });
 
   it('rule-11 a request that proves nothing about this seat does not flag it', async () => {
     const [branch, other] = [await newBranch(), await newBranch()];
     const pc = await newPc(branch);
-    live().connected(pc.id, pc.bootId);
+    live().connected(pc.id, pc.bootId, 'stand-in');
     try {
       expect(outcome(await token('A'.repeat(43), pc.mac))).toEqual([401, 'setup_key_invalid']);
       expect(outcome(await token(other.key, pc.mac))).toEqual([401, 'device_unknown']);
@@ -343,19 +343,19 @@ describe('a second PC with the same address', () => {
       await act(branch.id, pc.id, 'block');
       expect(outcome(await token(branch.key, pc.mac))).toEqual([403, 'device_blocked']);
     } finally {
-      live().disconnected(pc.id);
+      live().disconnected(pc.id, 'stand-in');
     }
   });
 
   it('rule-11 flags the seat from a request with the token of another boot', async () => {
     const branch = await newBranch();
     const pc = await newPc(branch);
-    live().connected(pc.id, randomUUID());
+    live().connected(pc.id, randomUUID(), 'stand-in');
     try {
       expect(outcome(await me(pc.token))).toEqual([409, 'duplicate_device']);
       expect((await listedOne(branch.id, pc.id))?.duplicate).toBe(true);
     } finally {
-      live().disconnected(pc.id);
+      live().disconnected(pc.id, 'stand-in');
     }
   });
 });
