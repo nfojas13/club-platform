@@ -666,8 +666,20 @@ public class LockExitTests
         await holder.ConnectAsync(Token);
         await accepted;
 
-        var read = Task.Run(() => PipeOwner.Read(name), Token);
-        await Task.Delay(600, Token);
+        // Its own thread, and a blocking wait here: a busy thread pool must not stretch or skip the 400 ms,
+        // which is two tries' worth and leaves most of the ten.
+        using var started = new ManualResetEventSlim();
+        var read = Task.Factory.StartNew(
+            () =>
+            {
+                started.Set();
+                return PipeOwner.Read(name);
+            },
+            Token,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        started.Wait(Token);
+        Thread.Sleep(400);
         holder.Dispose();
         server.Disconnect();
         _ = server.WaitForConnectionAsync(Token);
