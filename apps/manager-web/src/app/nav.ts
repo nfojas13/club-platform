@@ -1,5 +1,5 @@
 import type { ScreenId } from '@club/ui-shared';
-import { Building2, House, KeyRound, Store, Users, type LucideIcon } from 'lucide-react';
+import { Building2, Contact, House, KeyRound, Store, Users, type LucideIcon } from 'lucide-react';
 
 export interface NavEntry {
   screen: ScreenId;
@@ -10,6 +10,7 @@ export interface NavEntry {
 
 export const NAV: readonly NavEntry[] = [
   { screen: 'home', path: '/', label: 'shell:home', icon: House },
+  { screen: 'members', path: '/members', label: 'shell:members', icon: Contact },
   { screen: 'operators', path: '/operators', label: 'shell:operators', icon: Users },
   {
     screen: 'permissionSets',

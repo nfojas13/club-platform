@@ -21,16 +21,11 @@ internal sealed partial class DeviceConnectionService(
         }
         await Task.Yield();
 
-        var (bootId, stable) = BootId.Read();
-        if (!stable)
-        {
-            LogUnstableBootId(logger);
-        }
         var name = Environment.MachineName;
         var version = typeof(DeviceConnectionService).Assembly.GetName().Version!.ToString(3);
         var options = new DeviceOptions(
             local => NetworkAdapters.MacFor(local, NetworkAdapters.OfThisComputer()),
-            bootId,
+            BootId.Current,
             version,
             ComputerName().IsMatch(name) ? name : null);
 
@@ -64,9 +59,4 @@ internal sealed partial class DeviceConnectionService(
 
     [GeneratedRegex(@"\A[A-Za-z0-9._-]{1,63}\z")]
     private static partial Regex ComputerName();
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "The boot time cannot be read by this account, so a restart of the service ends the session.")]
-    private static partial void LogUnstableBootId(ILogger logger);
 }

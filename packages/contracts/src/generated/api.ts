@@ -808,7 +808,7 @@ export interface paths {
         put?: never;
         /**
          * Blocks a PC.
-         * @description The seat stays on the map, marked. Ends its session. Survives reboots. Repeating it changes nothing.
+         * @description The seat stays on the map, marked. Ends its session. Survives reboots. Repeating it changes nothing. Repeated with the same Idempotency-Key, it changes nothing more and returns the PC as it is now, not the first response.
          */
         post: operations["blockDevice"];
         delete?: never;
@@ -828,7 +828,7 @@ export interface paths {
         put?: never;
         /**
          * Allows a blocked or removed PC again.
-         * @description A blocked PC is active again on its seat. A removed one is added afresh at its next start, in the branch of its setup key.
+         * @description A blocked PC is active again on its seat. A removed one is added afresh at its next start, in the branch of its setup key. 409 device_limit when a blocked PC would give the branch more active PCs than it may hold (see helloDevice). Repeated with the same Idempotency-Key, it changes nothing more and returns the PC as it is now, not the first response.
          */
         post: operations["allowDevice"];
         delete?: never;
@@ -848,7 +848,7 @@ export interface paths {
         put?: never;
         /**
          * Removes a PC and takes its seat off the map.
-         * @description Ends its session. The address is remembered, so the PC cannot add itself again. The seat is retired.
+         * @description Ends its session. The address is remembered, so the PC cannot add itself again. The seat is retired. Repeated with the same Idempotency-Key, it changes nothing more and returns the PC as it is now, not the first response.
          */
         post: operations["removeDevice"];
         delete?: never;
@@ -868,7 +868,7 @@ export interface paths {
         put?: never;
         /**
          * Moves a newly added PC onto an existing seat.
-         * @description In one transaction: the PC in the path takes over the seat in the body, the address that seat had is removed, and the seat the new PC was added with is retired. 409 station_in_use while either seat has a session.
+         * @description In one transaction: the PC in the path takes over the seat in the body, the address that seat had is removed, and the seat the new PC was added with is retired. 409 station_in_use while either seat has a session. Repeated with the same Idempotency-Key, it changes nothing more and returns the PC as it is now, not the first response.
          */
         post: operations["replaceDevice"];
         delete?: never;
@@ -991,7 +991,7 @@ export interface paths {
         get?: never;
         /**
          * Sets the staff unlock code.
-         * @description Write-only. Stored as a salted slow hash; never returned, logged, audited or sent to a PC.
+         * @description Write-only. Stored as a salted slow hash; never returned, logged, audited or sent to a PC. A code that is too easy to guess answers 400 validation_failed with password_too_weak at /staffCode.
          */
         put: operations["setStaffCode"];
         post?: never;
@@ -1055,7 +1055,7 @@ export interface paths {
         put?: never;
         /**
          * Creates a member.
-         * @description 409 username_taken. Needs the permission in the home branch given. The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
+         * @description 409 username_taken. Needs the permission in the home branch given; a home branch outside the caller's customers.manage answers 404. The audit entry records the operator, the member's home branch as its branch and, in changes.actorBranchIds, the branches the operator holds the permission in (empty for all branches).
          */
         post: operations["createCustomer"];
         delete?: never;
@@ -1356,7 +1356,7 @@ export interface paths {
         put?: never;
         /**
          * Checks the staff unlock code typed at this PC.
-         * @description A wrong code answers 403 invalid_staff_code, no code set 409 staff_code_not_set. Audited either way. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. Limited per PC (5 wrong tries in 5 minutes) and per branch (20 wrong tries in 15 minutes over all PCs); while either is reached every try answers 429, and the recovery code still works. Thresholds are configuration.
+         * @description A wrong code answers 403 invalid_staff_code, no code set 409 staff_code_not_set. Audited in all three cases: a right code as station.staff_unlocked, a wrong code or no code set as station.staff_unlock_failed. Tries with no code set are limited per PC like wrong ones, but do not count for the branch. Reaching the branch limit is audited as station.staff_unlock_limit_reached, at most once per window. A try answered 429 is not audited; the server only logs that a limit is reached. Served only while the PC has a live host socket with the boot id of the token: with another boot id 409 duplicate_device (the seat is flagged), with none 409 station_offline. Limited per PC (5 wrong tries in 5 minutes) and per branch (20 wrong tries in 15 minutes over all PCs); while either is reached every try answers 429, and the recovery code still works. Thresholds are configuration.
          */
         post: operations["clientStaffUnlock"];
         delete?: never;
@@ -2261,7 +2261,7 @@ export interface components {
         MacAddress: string;
         /**
          * Format: uuid
-         * @description A UUID in lower case that the PC makes once at each boot and keeps only until the next one. A service restart without a reboot keeps it (ADR 0024).
+         * @description A random UUID in lower case, made new at every start of the PC client service, so at every boot and also when only the service restarts. It is kept in memory only and stays the same for every connection and token until the service stops. A new one ends the open session (ADR 0024).
          */
         BootId: string;
         /** @description The version of the installed client, for example 2.3.0. Compared number by number. ADR 0027. */
@@ -2624,7 +2624,7 @@ export interface components {
          */
         SessionStatus: "suspended" | "active" | "pending" | "ended";
         /**
-         * @description Why a session ended. member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
+         * @description Why a session ended. pc_rebooted: the PC came back with a new boot id, after a reboot or a restart of its client service (ADR 0024). member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
          * @enum {string}
          */
         SessionEndReason: "signed_out" | "ended_by_operator" | "operator_restart" | "operator_shutdown" | "connection_lost" | "pc_rebooted" | "signed_in_elsewhere" | "member_disabled" | "password_reset" | "pc_blocked" | "pc_removed" | "recovery_code_used";
@@ -5520,6 +5520,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["RateLimited"];

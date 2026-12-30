@@ -162,8 +162,8 @@ None of this can be checked on one account or on CI:
 
 - Discovery by broadcast, including that Windows Firewall lets the answers in.
 - The real certificate, the MAC address of the adapter in use, and a PC with several adapters.
-- The boot id: the same after the service restarts, different after Windows restarts. Fast startup
-  must be off in the image, or "Shut down" keeps the old one.
+- The boot id: new after the service restarts and after Windows restarts, so both end the session.
+  Fast startup must be off in the image, or "Shut down" may keep the running service and its id.
 
 - A second Windows account is refused, and gets no window.
 - The service as LocalSystem with a guest signed in: the window opens in the guest's session with the

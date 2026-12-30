@@ -18,5 +18,6 @@ The client must lock the PC, survive crashes and run elevated tasks while a gues
 - **WinUI 3, Tauri, Electron**: see 01 section 5.
 
 ## Consequences
-- The UI can crash and restart without ending the session.
+- The UI can crash and restart without ending the session. A crash or restart of the service ends it
+  ([ADR 0024](0024-session-authority-offline-and-restart.md)).
 - Lockdown strength depends on the Windows edition (Q27). Billing never depends on the lock.
