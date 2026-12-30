@@ -38,6 +38,7 @@ export const useT = () =>
     'shell',
     'errors',
     'auth',
+    'members',
     'operators',
     'permissionSets',
     'organization',

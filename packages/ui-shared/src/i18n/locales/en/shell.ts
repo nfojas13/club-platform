@@ -2,6 +2,7 @@ export const shell = {
   appName: 'Club Manager',
   navigation: 'Main navigation',
   openMenu: 'Open menu',
+  members: 'Members',
   operators: 'Operators',
   permissionSets: 'Permission sets',
   organization: 'Organization',

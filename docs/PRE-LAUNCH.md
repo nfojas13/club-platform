@@ -23,6 +23,10 @@ club server. Do all steps in Chrome, then all steps in Edge.
 6. Open `testop`, **Reset password**, enter another temporary password and confirm. Repeat steps 4 and 5.
 7. Sign out. **Expected:** the sign-in form offers your own user name and password, and they work.
 8. **Disable** `testop`.
+9. Sign in as the owner again. Members, **Add member** `testmember` with a temporary password, then open it
+   and **Reset password**. Repeat steps 4, 5 and 7 (P2-24), then **Disable** `testmember`.
+   **Expected:** if the browser offers to save or update a password, decline it; the saved list still has only
+   your own entry, with your own password.
 
 - [ ] Chrome (version: ______): steps 5, 6 and 7 as expected
 - [ ] Edge (version: ______): steps 5, 6 and 7 as expected

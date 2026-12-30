@@ -45,8 +45,12 @@ export function Checkbox({
   onChange,
   locked = false,
   hint,
+  name,
+  error,
 }: {
   label: string;
+  name?: string;
+  error?: string | undefined;
   checked: boolean;
   onChange: (checked: boolean) => void;
   /** Cannot be changed now. It stays focusable, so the reason in `hint` can be read. */
@@ -54,6 +58,7 @@ export function Checkbox({
   hint?: string | undefined;
 }) {
   const id = useId();
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
   return (
     <div>
       <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -61,8 +66,10 @@ export function Checkbox({
           type="checkbox"
           className="size-5 shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           checked={checked}
+          name={name}
           aria-labelledby={id}
-          aria-describedby={hint ? `${id}-hint` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={described || undefined}
           aria-disabled={locked || undefined}
           onChange={(event) => !locked && onChange(event.target.checked)}
         />
@@ -71,6 +78,11 @@ export function Checkbox({
       {hint && (
         <p id={`${id}-hint`} className="pb-1 pl-7 text-sm text-muted-foreground">
           {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="pb-1 pl-7 text-sm font-medium">
+          {error}
         </p>
       )}
     </div>
