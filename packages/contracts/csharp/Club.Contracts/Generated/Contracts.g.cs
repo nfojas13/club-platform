@@ -3265,7 +3265,7 @@ namespace Club.Contracts
     }
 
     /// <summary>
-    /// Why a session ended. member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
+    /// Why a session ended. pc_rebooted: the PC came back with a new boot id, after a reboot or a restart of its client service (ADR 0024). member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum SessionEndReason

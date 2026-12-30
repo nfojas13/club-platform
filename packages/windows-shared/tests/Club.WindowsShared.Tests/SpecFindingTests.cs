@@ -295,12 +295,34 @@ public sealed class SpecFindingTests
     }
 
     [Fact]
-    public void The_boot_id_is_the_same_within_a_boot_and_new_after_one()
+    public void The_boot_id_is_the_same_within_a_run_and_new_at_the_next_start()
     {
-        var booted = new DateTime(2026, 12, 29, 1, 2, 3, DateTimeKind.Utc);
-        Assert.Equal(BootId.From("PC-07", booted), BootId.From("PC-07", booted));
-        Assert.NotEqual(BootId.From("PC-07", booted), BootId.From("PC-07", booted.AddMinutes(2)));
-        Assert.NotEqual(BootId.From("PC-07", booted), BootId.From("PC-08", booted));
-        Assert.Equal(BootId.Read().Id, BootId.Read().Id);
+        static Guid NextStart()
+        {
+            var context = new System.Runtime.Loader.AssemblyLoadContext("next start", isCollectible: true);
+            try
+            {
+                var property = context.LoadFromAssemblyPath(typeof(BootId).Assembly.Location)
+                    .GetType(typeof(BootId).FullName!, throwOnError: true)!
+                    .GetProperty(nameof(BootId.Current))!;
+                var first = (Guid)property.GetValue(null)!;
+                Assert.Equal(first, (Guid)property.GetValue(null)!);
+                return first;
+            }
+            finally
+            {
+                context.Unload();
+            }
+        }
+
+        var run = BootId.Current;
+        var next = NextStart();
+        var afterThat = NextStart();
+
+        Assert.Equal(run, BootId.Current);
+        Assert.NotEqual(Guid.Empty, next);
+        Assert.NotEqual(run, next);
+        Assert.NotEqual(run, afterThat);
+        Assert.NotEqual(next, afterThat);
     }
 }

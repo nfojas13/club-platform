@@ -9,7 +9,7 @@
     },
     "BootId": {
       "type": "string",
-      "description": "A UUID in lower case that the PC makes once at each boot and keeps only until the next one. A service restart without a reboot keeps it (ADR 0024).",
+      "description": "A random UUID in lower case, made new at every start of the PC client service, so at every boot and also when only the service restarts. It is kept in memory only and stays the same for every connection and token until the service stops. A new one ends the open session (ADR 0024).",
       "format": "uuid",
       "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
     },
