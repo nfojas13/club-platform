@@ -1,5 +1,9 @@
 import type { RouteObject } from 'react-router';
 import { AccountPage } from '../auth/AccountPage';
+import { HostGroups } from '../hosts/HostGroups';
+import { PcSettings } from '../hosts/PcSettings';
+import { StationDetail } from '../hosts/StationDetail';
+import { StationList } from '../hosts/StationList';
 import { MemberDetail } from '../members/MemberDetail';
 import { MemberList } from '../members/MemberList';
 import { NewMember } from '../members/NewMember';
@@ -53,6 +57,15 @@ export const routes: RouteObject[] = [
           ].map(({ path, page }) => ({
             path,
             element: <SessionRoute screen="members">{page}</SessionRoute>,
+          })),
+          ...[
+            { path: '/pcs', page: <StationList /> },
+            { path: '/pcs/groups', page: <HostGroups /> },
+            { path: '/pcs/settings', page: <PcSettings /> },
+            { path: '/pcs/seats/:stationId', page: <StationDetail /> },
+          ].map(({ path, page }) => ({
+            path,
+            element: <SessionRoute screen="hosts">{page}</SessionRoute>,
           })),
           ...[
             { path: '/operators', page: <OperatorList /> },

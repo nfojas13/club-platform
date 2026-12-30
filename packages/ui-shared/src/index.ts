@@ -26,6 +26,12 @@ export {
   statusReasonSchema,
   type AssignmentChoice,
 } from './operator-schemas.js';
+export {
+  hostGroupNameSchema,
+  offlineTimeoutSchema,
+  staffCodeSchema,
+  stationSchema,
+} from './host-schemas.js';
 export { createMemberSchema, resetMemberPasswordSchema } from './member-schemas.js';
 export {
   applyPermissionChanges,

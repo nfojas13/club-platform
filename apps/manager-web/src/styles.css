@@ -51,6 +51,11 @@
     color: var(--foreground);
   }
 
+  /* A secret that the browser must not treat as a password. */
+  input[data-masked] {
+    -webkit-text-security: disc;
+  }
+
   /* One visible focus style for everything. Do not remove it with outline-none. */
   :focus-visible {
     outline: 2px solid var(--ring);

@@ -19,7 +19,15 @@ export function RenameForm<T>({
   /** The name on the record now. */
   saved: string;
   version: number;
-  text: { label: string; submit: string; done: string; current: string };
+  text: {
+    label: string;
+    submit: string;
+    done: string;
+    current: string;
+    /** Where a page has several of these: names that say which. They must contain the visible text. */
+    labelName?: string;
+    submitName?: string;
+  };
   send: (displayName: string) => Promise<T>;
   /** The name on the latest record, or undefined if it could not be had. */
   reload: () => Promise<string | undefined>;
@@ -104,6 +112,7 @@ export function RenameForm<T>({
         ref={input}
         readOnly={busy}
         label={text.label}
+        aria-label={text.labelName}
         autoComplete="off"
         required
         value={value}
@@ -115,7 +124,12 @@ export function RenameForm<T>({
         }}
         error={fieldMessage(code)}
       />
-      <Button type="submit" className="self-start" aria-disabled={busy || stale || !dirty}>
+      <Button
+        type="submit"
+        className="self-start"
+        aria-label={busy ? undefined : text.submitName}
+        aria-disabled={busy || stale || !dirty}
+      >
         {busy ? t('saving') : text.submit}
       </Button>
     </form>

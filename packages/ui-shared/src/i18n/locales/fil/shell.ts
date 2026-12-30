@@ -5,6 +5,7 @@ export const shell: typeof english = {
   navigation: 'Pangunahing nabigasyon',
   openMenu: 'Buksan ang menu',
   members: 'Mga miyembro',
+  hosts: 'Mga PC at upuan',
   operators: 'Mga operator',
   permissionSets: 'Mga set ng pahintulot',
   organization: 'Organisasyon',

@@ -42,3 +42,7 @@ describe.each([':root', '\\.dark'])('colour contrast of %s', (selector) => {
     expect(ratio(colour[text]!, colour[surface]!)).toBeGreaterThanOrEqual(minimum);
   });
 });
+
+it('masks the staff unlock code field, which is a text input', () => {
+  expect(css).toMatch(/input\[data-masked\]\s*\{[^}]*-webkit-text-security:\s*disc/);
+});
