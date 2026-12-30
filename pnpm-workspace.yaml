@@ -25,6 +25,9 @@ overrides:
   # workbox-build 7.4.1 (the PWA build) asks for glob 11, which has moderate advisories, also through its
   # minimatch. 14 is the first line whose minimatch is patched. Remove when a workbox release moves on.
   'workbox-build@7.4.1>glob': 14.0.9
-  # @expo/fingerprint 0.22.0 (Expo SDK 58) asks for minimatch 10, which has two moderate advisories. 11.0.10
-  # is the first 11.x patched for those and for the low one of 11.0.x. Remove when a fingerprint release moves on.
-  '@expo/fingerprint@0.22.0>minimatch': 11.0.10
+  # minimatch 11 before 11.0.25 has a moderate denial-of-service advisory (GHSA-p9q2-3w37-w9wr), and glob and
+  # the Expo tooling had it locked at older versions. Remove when a fresh lock file resolves to 11.0.25 or later.
+  'minimatch@^11': 11.0.27
+  # @expo/fingerprint 0.22.0 (Expo SDK 58) asks for minimatch 10, which has two moderate advisories, so it gets
+  # the same 11.x. Remove when a fingerprint release moves on.
+  '@expo/fingerprint@0.22.0>minimatch': 11.0.27

@@ -82,7 +82,7 @@ the same time because they touch different folders.
 | 2 | | P2-04, P2-05, P2-37 | P2-16, P2-17 | | |
 | 3 | P2-28 (when unblocked) | P2-06, P2-09 | P2-18 | | |
 | 4 | | P2-35, P2-07, P2-08, P2-29 | P2-19 | P2-24 | |
-| 5 | | P2-10, P2-11, P2-14 | P2-20 | P2-23 | |
+| 5 | | P2-10, P2-38, P2-39, P2-11, P2-14 | P2-20 | P2-23 | |
 | 6 | | P2-12, P2-13 | P2-22 | P2-36, P2-25 | P2-30 |
 | 7 | | P2-15 | P2-21 | P2-27 | |
 | 8 | | | | P2-26 | P2-31 |
@@ -198,19 +198,22 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [x] The contract and the guard express "any branch" for the member operations only, with a test that no other operation uses it
 - Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
-#### P2-10 PC connection, heartbeat and seat state
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-35 | Status: not started
+#### P2-10 PC connection, heartbeat and limits
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-35 | Status: not started
 - [ ] `/ws/v1/host` accepts only a valid device token; a revoked PC loses its connection within 5 s
 - [ ] A heartbeat every 10 s updates `last_seen_at`, name, IP and client version; only the server clock is stored
-- [ ] On connect and on every change the PC receives the whole seat state, the seat's lock switch and branch settings
 - [ ] PC connections have their own limits, so 200 PCs reconnecting at once cannot shut managers out; revocation is checked with one query per round, not one per PC
-- [ ] A second connection for one identity is refused while the first still answers, replaces it otherwise, and the seat is flagged "duplicate"
 - [ ] Warnings from a PC go to the server log with size and rate limits and no secrets
 - [ ] Messages from a PC cannot change anything except what it reports about itself
-- [ ] The socket and heartbeat boot id must equal the token's; the first authenticate with a new boot id ends the old session (`pc_rebooted`), audited
 - [ ] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
 - [ ] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
-- [ ] When staff end a session by disabling the member or resetting the password (P2-09), a connected PC gets the new seat state within 1 s of the commit, and so locks
+- [ ] Rate limiting of the device routes is settled before more device routes are added
+- Note (P2-05 review): A heartbeat does not bump `devices.version`.
+
+#### P2-38 One live connection per PC, and boot ids
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-10 | Status: not started
+- [ ] A second connection for one identity is refused while the first still answers, replaces it otherwise, and the seat is flagged "duplicate"
+- [ ] The socket and heartbeat boot id must equal the token's; the first authenticate with a new boot id ends the old session (`pc_rebooted`), audited
 - [ ] Socket authenticate locks the `devices` row, the same row every session start locks, and compares the boot id with `sessions.boot_id` under that lock. If they differ, the old session ends in that same transaction, before any seat state is sent
 - [ ] Seat state never includes a session with another boot id than the socket's
 - [ ] A socket counts as live only while a ping answer or heartbeat came within the last 30 s, so a half-open one cannot keep a restarted PC out for longer
@@ -218,14 +221,17 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Tests: a new boot id while the session is active and while it is pending; a crash between authenticate and seat state; a late heartbeat and close of a replaced socket; a half-open socket past 30 s
 - [ ] `LiveHosts` connected, heard and disconnected require a unique socket id (not optional), so a late call of an old socket never touches the entry of a newer one
 - [ ] `connected()` is never called for an older socket after a newer one of the same PC; tested with two sockets that authenticate at the same moment
+
+#### P2-39 Seat state and settings sent to the PC
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-38 | Status: not started
+- [ ] On connect and on every change the PC receives the whole seat state, the seat's lock switch and branch settings
+- [ ] When staff end a session by disabling the member or resetting the password (P2-09), a connected PC gets the new seat state within 1 s of the commit, and so locks
 - [ ] Blocking, removing or replacing a PC (both PCs of a replace) and revoking its setup key close its sockets; `duplicate_device` is decided from real sockets
 - [ ] `host.config` (the PC settings) is sent after authentication and on every change; this is also the open part of P2-08
 - [ ] A change of `lockMode` or of a trial release is pushed to the connected PC
-- [ ] Rate limiting of the device routes is settled before more device routes are added
-- Note (P2-05 review): A heartbeat does not bump `devices.version`.
 
 #### P2-11 Member and guest sign-in from a PC
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-10, P2-35 | Status: not started
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-39, P2-35 | Status: not started
 - [ ] Wrong name, wrong password and disabled member give the same answer and similar timing; limits apply per name and PC
 - [ ] A temporary password allows only choosing a new one
 - [ ] One session per member and per station, also under 20 simultaneous attempts; a member already active elsewhere is refused, and a pending session of theirs is ended and replaced
@@ -247,7 +253,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-12 Lost connections, resume, reboot and server restart
-Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-10, P2-11 | Status: not started
+Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-39, P2-11 | Status: not started
 - [ ] No heartbeat for 30 s makes the session pending; a return in time with the same boot id (the client service kept running) resumes it
 - [ ] A PC that connects with a new boot id ends the old session (`pc_rebooted`), also one that is not pending yet; nothing is resumed after a reboot or after a crash or restart of the client service
 - [ ] It ends after the offline timeout, counted from the later of the last heartbeat and the time the API became available again; nothing ends while the API is down
@@ -262,7 +268,7 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-13 Staff seat actions and PC commands
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-10, P2-11 | Status: not started
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-39, P2-11 | Status: not started
 - [ ] Staff can sign a member or guest in to an idle, connected PC and sign out any session, also a pending one (`sessions.manage`)
 - [ ] Lock and unlock change the seat state, so they survive a reconnect; unlock never opens a PC without a session
 - [ ] Message, restart and shut down expire after 30 s and are never delivered later; restart and shut down end the session first
@@ -278,7 +284,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
 
 #### P2-14 Live map API and events
-Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-10, P2-11 | Status: not started
+Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-39, P2-11 | Status: not started
 - [ ] One call returns every station of the branch with status, user, start time and server time, with no query per station
 - [ ] Status (offline, idle, in use, locked, connection lost, maintenance) is calculated, not stored twice
 - [ ] Topic `branch:{id}:map` needs `hosts.view` and sends changes within 1 s of the commit
@@ -313,7 +319,7 @@ Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [x] Start-up follows the image's lock default until the server answers, then the seat's switch (ADR 0026)
 - [x] With no server contact for the offline timeout it locks, measured with a monotonic clock; changing the PC's clock changes nothing
 - [x] A sign-out while offline locks at once and is reported after reconnecting
-- Note (human, 2026-12-29): A sign-out not yet reported is lost if the service crashes or restarts. The new boot id of the next start then ends that session (ADR 0024; code in P2-16, server in P2-10 and P2-12).
+- Note (human, 2026-12-29): A sign-out not yet reported is lost if the service crashes or restarts. The new boot id of the next start then ends that session (ADR 0024; code in P2-16, server in P2-38 and P2-12).
 
 #### P2-18 Service starts and watches the window; secured pipe
 Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-02 | Status: in progress
@@ -414,7 +420,7 @@ Owner: backend-builder, after a contract change by lead-architect | Rules: 10 | 
 - [ ] Existing sessions are signed out once at most; development and the current tests still work
 
 #### P2-30 PC simulator
-Owner: test-engineer | Rules: 1 | High-risk: no | Size: M | Depends on: P2-10, P2-11 | Status: not started
+Owner: test-engineer | Rules: 1 | High-risk: no | Size: M | Depends on: P2-39, P2-11 | Status: not started
 - [ ] `tools/simulator` adds N fake PCs with different MAC addresses, heartbeats, signs in and out, reboots and answers commands
 - [ ] 200 new PCs booting at once, then 10 minutes, then an API restart: no refused manager and map updates under 1 s; numbers are recorded
 - [ ] CI runs the Windows shared connection against the real server
@@ -454,7 +460,7 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [x] A token needs a setup key of the device's branch (else `device_unknown`), and is bound to the key and the boot id; a revoked key stops it at once
 - [x] While a socket is live with another boot id, token requests answer `duplicate_device` and the seat is flagged
 - [x] A route mark for the device audience; the access matrix shows that a device token is refused on operator routes, as operator tokens are on device routes
-- [x] A socket counts as live only within the 30 s limit of P2-10, so a dead one does not keep answering `duplicate_device`
+- [x] A socket counts as live only within the 30 s limit of P2-38, so a dead one does not keep answering `duplicate_device`
 - [x] A token request never ends, resumes or refreshes a session, and does not change `last_seen_at`; tested with an active and a pending session and a new boot id
 - Note (P2-05 review): Removing a PC deletes its `hosts` row in the same transaction, with the device row locked; blocking takes the same lock (a blocked PC keeps its seat).
 
