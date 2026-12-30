@@ -137,6 +137,12 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - Companion: authentication on the local page before any action; pairing; print and drawer jobs, offline
   queue, customer display; background device polling; HID scanners do not work from a session-0 service;
   low-privilege service account and ACLs. Choose the hardware models (human).
+- A second copy of the client service that is stopped before it has read who owns the pipe ends the real
+  service's windows. The real service starts them again within seconds; it takes an administrator to trigger
+  (P2-20 audit, low; `WindowSupervisor.Stop`).
+- `WhoHasThePipe` in `PipeHostService` is outside the `try`: an error that `PipeOwner.Read` does not catch
+  would stop the service. Its windows stay up, but nothing starts one again until the service runs again. No way
+  to cause such an error is known (P2-20 audit, low).
 - Run the client shell's status check against the real server in CI or the simulator (P1-30).
 
 ### Before a pilot or an upgrade of a real installation
