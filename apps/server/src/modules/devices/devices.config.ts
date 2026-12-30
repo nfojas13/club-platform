@@ -58,6 +58,26 @@ const envSchema = z.object({
     integer(1, 10_000, 'must be a whole number from 1 to 10000'),
     '10',
   ),
+  // Upgrades of the host socket per client address: a burst, then a steady rate. A whole club can
+  // share one address and must be back quickly after a server restart.
+  HOST_UPGRADE_BURST: optional(
+    integer(1, 100_000, 'must be a whole number from 1 to 100000'),
+    '600',
+  ),
+  HOST_UPGRADES_PER_SECOND: optional(
+    integer(1, 10_000, 'must be a whole number from 1 to 10000'),
+    '20',
+  ),
+  // What one signed-in PC may ask (device routes and socket authentications): a burst, then a
+  // steady rate.
+  DEVICE_REQUEST_BURST: optional(
+    integer(1, 100_000, 'must be a whole number from 1 to 100000'),
+    '60',
+  ),
+  DEVICE_REQUESTS_PER_SECOND: optional(
+    integer(1, 10_000, 'must be a whole number from 1 to 10000'),
+    '2',
+  ),
 });
 
 export interface DevicesConfig {
@@ -75,6 +95,10 @@ export interface DevicesConfig {
   };
   readonly requestBurst: number;
   readonly requestsPerSecond: number;
+  readonly hostUpgradeBurst: number;
+  readonly hostUpgradesPerSecond: number;
+  readonly deviceRequestBurst: number;
+  readonly deviceRequestsPerSecond: number;
   /** PC requests that may wait for a database connection; more are refused at once. */
   readonly maxWaiting: number;
   /** How long one waits. Below the 5 s the client gives a call. */
@@ -112,6 +136,10 @@ export function loadDevicesConfig(
     },
     requestBurst: v.PC_REQUEST_BURST,
     requestsPerSecond: v.PC_REQUESTS_PER_SECOND,
+    hostUpgradeBurst: v.HOST_UPGRADE_BURST,
+    hostUpgradesPerSecond: v.HOST_UPGRADES_PER_SECOND,
+    deviceRequestBurst: v.DEVICE_REQUEST_BURST,
+    deviceRequestsPerSecond: v.DEVICE_REQUESTS_PER_SECOND,
     maxWaiting: 500,
     waitMs: 4_000,
     minClientVersion: '0.0.0',

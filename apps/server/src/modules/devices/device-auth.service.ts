@@ -14,7 +14,8 @@ import {
 import { ProblemException } from '../../common/errors/problem.js';
 import { deviceRepository as repo } from '../../db/device-repository.js';
 import { Database, shareBranchPcs } from '../../db/index.js';
-import { AUTH_CLOCK, DeviceTokenService, type AuthClock } from '../auth/index.js';
+import { AUTH_CLOCK, DeviceTokenService, RateLimitedError, type AuthClock } from '../auth/index.js';
+import { DeviceRate } from './device-rate.js';
 import type { DevicesConfig } from './devices.config.js';
 import { DEVICES_CONFIG } from './devices.tokens.js';
 import { LiveHosts } from './live-hosts.js';
@@ -38,6 +39,7 @@ export class DeviceAuthService implements DeviceSource, OnModuleInit {
     @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(DEVICES_CONFIG) private readonly config: DevicesConfig,
     @Inject(DeviceSourceRegistry) private readonly sources: DeviceSourceRegistry,
+    @Inject(DeviceRate) private readonly rate: DeviceRate,
   ) {}
 
   onModuleInit(): void {
@@ -99,6 +101,10 @@ export class DeviceAuthService implements DeviceSource, OnModuleInit {
     const claims =
       match?.[1] === undefined ? undefined : this.tokens.verify(match[1], this.clock());
     if (claims === undefined) return undefined;
+    // Before the database: every device route passes here.
+    if (!this.rate.take(claims.deviceId)) {
+      throw new RateLimitedError(Math.max(1, Math.ceil(1 / this.config.deviceRequestsPerSecond)));
+    }
     const row = await this.share.run(() =>
       this.database.withTransaction({ isolation: 'read committed', readOnly: true }, (tx) =>
         repo.findTokenDevice(tx, claims.deviceId, claims.setupKeyId),

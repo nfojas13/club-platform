@@ -4,8 +4,8 @@ import { Injectable } from '@nestjs/common';
 export const LIVE_SOCKET_MS = 30_000;
 
 /**
- * Which PCs have a live host socket, and with which boot id (ADR 0027). The host socket (P2-10) is
- * the only writer; until it exists no PC is live. In memory: the sockets are of this process. A
+ * Which PCs have a live host socket, and with which boot id (ADR 0027). The host socket is the only
+ * writer; until it writes here (P2-38) no PC is live. In memory: the sockets are of this process. A
  * socket that died without closing stops counting after `LIVE_SOCKET_MS` of silence, so that it
  * does not keep its PC out. Time is the process's monotonic clock: a clock step changes nothing.
  *
