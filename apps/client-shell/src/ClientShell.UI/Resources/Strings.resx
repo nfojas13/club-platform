@@ -6,12 +6,58 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="WindowTitle" xml:space="preserve"><value>Club client</value></data>
-  <data name="Heading" xml:space="preserve"><value>Connection to the club service</value></data>
-  <data name="Checking" xml:space="preserve"><value>Checking...</value></data>
   <data name="InvalidSettings" xml:space="preserve"><value>The settings of this program are not valid.</value></data>
   <data name="StateConnected" xml:space="preserve"><value>Connected to the service.</value></data>
   <data name="StateUnavailable" xml:space="preserve"><value>The service is not running or is busy. Trying again...</value></data>
   <data name="StateUntrusted" xml:space="preserve"><value>The program answering is not the expected service. Please tell the staff.</value></data>
   <data name="StateRejected" xml:space="preserve"><value>The service did not accept the connection. Please tell the staff.</value></data>
   <data name="StateBadAnswer" xml:space="preserve"><value>The service sent an answer that could not be read. Please tell the staff.</value></data>
+  <data name="ScreenConnecting" xml:space="preserve"><value>Starting</value></data>
+  <data name="ScreenNoService" xml:space="preserve"><value>Connection to the club service</value></data>
+  <data name="ScreenSearching" xml:space="preserve"><value>Searching for the server</value></data>
+  <data name="ScreenRefused" xml:space="preserve"><value>This PC cannot be used</value></data>
+  <data name="ScreenSignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="ScreenNewPassword" xml:space="preserve"><value>Choose a new password</value></data>
+  <data name="ScreenSession" xml:space="preserve"><value>You are signed in</value></data>
+  <data name="ScreenStaffLocked" xml:space="preserve"><value>Staff locked this screen</value></data>
+  <data name="ScreenMaintenance" xml:space="preserve"><value>This PC is under maintenance</value></data>
+  <data name="ScreenStaffMode" xml:space="preserve"><value>Opened by staff</value></data>
+  <data name="RefusedBlocked" xml:space="preserve"><value>This PC is blocked. Please ask the staff.</value></data>
+  <data name="RefusedRemoved" xml:space="preserve"><value>This PC was removed. Please ask the staff.</value></data>
+  <data name="RefusedOtherBranch" xml:space="preserve"><value>This PC belongs to another branch. Please ask the staff.</value></data>
+  <data name="RefusedClientTooOld" xml:space="preserve"><value>The program on this PC is too old. Please ask the staff.</value></data>
+  <data name="MacAddress" xml:space="preserve"><value>MAC address:</value></data>
+  <data name="ServerLost" xml:space="preserve"><value>The server is not answering. The PC will lock if this goes on.</value></data>
+  <data name="PleaseWait" xml:space="preserve"><value>Please wait...</value></data>
+  <data name="Username" xml:space="preserve"><value>Username</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Guest" xml:space="preserve"><value>Continue as guest</value></data>
+  <data name="CurrentPassword" xml:space="preserve"><value>Temporary password</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>New password (at least 8 characters)</value></data>
+  <data name="RepeatPassword" xml:space="preserve"><value>New password again</value></data>
+  <data name="SavePassword" xml:space="preserve"><value>Save and sign in</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="TimeUsed" xml:space="preserve"><value>Time used</value></data>
+  <data name="EndSession" xml:space="preserve"><value>End session</value></data>
+  <data name="MessageTitle" xml:space="preserve"><value>Message from the staff</value></data>
+  <data name="MessageClose" xml:space="preserve"><value>OK</value></data>
+  <data name="ErrorMissing" xml:space="preserve"><value>Fill in every field.</value></data>
+  <data name="ErrorPasswordMismatch" xml:space="preserve"><value>The two new passwords are not the same.</value></data>
+  <data name="ErrorPasswordTooWeak" xml:space="preserve"><value>Choose a stronger password of at least 8 characters.</value></data>
+  <data name="ErrorPasswordUnchanged" xml:space="preserve"><value>The new password must differ from the old one.</value></data>
+  <data name="ErrorWrongCredentials" xml:space="preserve"><value>Wrong username or password.</value></data>
+  <data name="ErrorPasswordChangeRequired" xml:space="preserve"><value>You must choose a new password first.</value></data>
+  <data name="ErrorTooManyAttempts" xml:space="preserve"><value>Too many tries. Wait a while or ask the staff.</value></data>
+  <data name="ErrorStationInUse" xml:space="preserve"><value>Somebody is already signed in on this PC.</value></data>
+  <data name="ErrorStationUnavailable" xml:space="preserve"><value>Signing in is not possible on this PC now.</value></data>
+  <data name="ErrorMemberInUse" xml:space="preserve"><value>This account is already signed in on another PC.</value></data>
+  <data name="ErrorGuestSignInOff" xml:space="preserve"><value>Guest sign-in is turned off.</value></data>
+  <data name="ErrorOffline" xml:space="preserve"><value>The server cannot be reached. Try again shortly.</value></data>
+  <data name="ErrorAskStaff" xml:space="preserve"><value>This PC cannot sign anyone in now. Please ask the staff.</value></data>
+  <data name="ErrorBusy" xml:space="preserve"><value>Please wait a moment and try again.</value></data>
+  <data name="ErrorNotAllowed" xml:space="preserve"><value>That cannot be done now.</value></data>
+  <data name="ErrorFailed" xml:space="preserve"><value>That did not work. Please ask the staff.</value></data>
+  <data name="ErrorNoAnswer" xml:space="preserve"><value>The club service did not answer. Please try again.</value></data>
+  <data name="ErrorSignOut" xml:space="preserve"><value>You may still be signed in: the sign-out was not taken. Try again or ask the staff.</value></data>
 </root>

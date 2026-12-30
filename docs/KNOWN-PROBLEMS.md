@@ -109,14 +109,19 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - Client shell, on real PCs: a second Windows account is refused, the service works as LocalSystem and starts
   the window in the guest's session (P2-18, never run as LocalSystem yet), another computer cannot open the
   pipe. Installer work: service recovery, read-only install folder, file log, Entra ID accounts.
-- After a crash of the client service the old window stays open (refused by the new service) beside the new
-  one. To be settled with the lock screen (P2-19, P2-20).
 - A second copy of the client service starts windows too, although it cannot get the pipe (P2-19, P2-20).
-- A suspended or hung window counts as running and is not started again (P2-19, P2-20).
+- A window that hangs before it has asked the service anything counts as running and is not started again
+  (P2-20). One that stops asking later is replaced after 30 s (P2-19).
 - An administrator as the guest account: with UAC it gets a limited window and a warning, without UAC none.
   ADR 0026 says an administrator is never locked; to be settled in P2-20.
 - A program of the guest account can read the window's memory and so its nonce: the pipe must never offer more
   than the person at the PC may do ([ADR 0008](adr/0008-windows-client-service-ui-split.md)).
+- Customer passwords stay in the memory of the window process, which runs on the shared guest account and
+  can live across customers. A later customer could dump it or inject into it and read them (P2-19).
+- A staff message on an idle PC stays until somebody presses OK. It does not bring the window to the front
+  of a full-screen game (P2-21).
+- A covering window that no service answers stays covering, by design. If the new service never gets a
+  window up, staff restart the PC (P2-19, P2-20).
 - Companion: authentication on the local page before any action; pairing; print and drawer jobs, offline
   queue, customer display; background device polling; HID scanners do not work from a session-0 service;
   low-privilege service account and ACLs. Choose the hardware models (human).

@@ -21,8 +21,9 @@ public partial class App : Application
             using var identity = WindowsIdentity.GetCurrent();
             settings = UiSettings.Read(
                 Environment.GetEnvironmentVariable, identity.User!, AllowDevelopmentOverrides);
-            // Programs started from the window must not inherit it.
+            // Programs started from the window must not inherit them.
             Environment.SetEnvironmentVariable(UiSettings.NonceVariable, null);
+            Environment.SetEnvironmentVariable(UiSettings.LockVariable, null);
         }
         catch (ArgumentException)
         {
@@ -36,6 +37,9 @@ public partial class App : Application
             CultureInfo.CurrentUICulture = culture;
             CultureInfo.DefaultThreadCurrentUICulture = culture;
         }
-        new MainWindow(new PipeClient(settings.Pipe)).Show();
+        var window = new MainWindow(
+            new PipeClient(settings.Pipe), settings.Pipe.Nonce is not null, settings.LockOn);
+        SessionEnding += (_, _) => window.AllowClose();
+        window.Show();
     }
 }

@@ -14,7 +14,11 @@ public static class Framing
 
     /// <returns>The body, or null if the other side closed without starting a message.</returns>
     /// <exception cref="FrameException">The length is zero or too large, or the message was cut short.</exception>
-    public static async Task<byte[]?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    /// <param name="stream">The pipe.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <param name="maxBytes">The longest body taken.</param>
+    public static async Task<byte[]?> ReadAsync(
+        Stream stream, CancellationToken cancellationToken, int maxBytes = PipeProtocol.MaxMessageBytes)
     {
         var header = new byte[HeaderBytes];
         var read = await stream
@@ -30,7 +34,7 @@ public static class Framing
         }
 
         var length = BinaryPrimitives.ReadUInt32LittleEndian(header);
-        if (length > PipeProtocol.MaxMessageBytes)
+        if (length > maxBytes)
         {
             throw new FrameException(PipeRefusal.Oversized);
         }
@@ -46,13 +50,25 @@ public static class Framing
         return read == body.Length ? body : throw new FrameException(PipeRefusal.Malformed);
     }
 
-    public static async Task WriteAsync(Stream stream, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+    public static async Task WriteAsync(
+        Stream stream,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken,
+        int maxBytes = PipeProtocol.MaxMessageBytes)
     {
         ArgumentOutOfRangeException.ThrowIfZero(body.Length);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(body.Length, PipeProtocol.MaxMessageBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(body.Length, maxBytes);
         var frame = new byte[HeaderBytes + body.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(frame, (uint)body.Length);
         body.CopyTo(frame.AsMemory(HeaderBytes));
-        await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // It may hold a password.
+            Array.Clear(frame);
+        }
     }
 }

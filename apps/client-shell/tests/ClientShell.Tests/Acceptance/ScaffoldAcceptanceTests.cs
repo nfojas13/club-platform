@@ -4,6 +4,8 @@
 // it arrives with a task and a security review of its own.
 // P2-18 (the service starts the window in the guest's session) is such a task: native imports are
 // allowed in one file only, and every function it imports is listed below.
+// P2-19 (the lock screen) is another: a window may cover the screen from one file only, and what
+// that file sets on the window is listed below.
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -66,7 +68,7 @@ public class ScaffoldAcceptanceTests
     [InlineData("service installation", @"ServiceInstaller|ServiceProcessInstaller|CreateService|\bsc(\.exe)?\s+create\b|New-Service|installutil")]
     [InlineData("hooks and native calls", @"SetWindowsHook|SetWinEventHook|RegisterHotKey|BlockInput|LibraryImport|NativeLibrary")]
     [InlineData(NativeCalls, @"(?<!Default)DllImport(?!SearchPath)")]
-    [InlineData("kiosk window", @"Topmost|WindowStyle\s*=\s*""?(None|WindowStyle\.None)|WindowState\s*=\s*""?(Maximized|WindowState\.Maximized)|ResizeMode\s*=\s*""?NoResize|ShowInTaskbar")]
+    [InlineData(KioskWindow, @"Topmost|WindowStyle\s*=\s*""?(None|WindowStyle\.None)|WindowState\s*=\s*""?(Maximized|WindowState\.Maximized)|ResizeMode\s*=\s*""?NoResize|ShowInTaskbar")]
     [InlineData("elevation", @"requireAdministrator|highestAvailable|uiAccess|ApplicationManifest|""runas""|SeDebugPrivilege|AdjustTokenPrivileges")]
     [InlineData("process policy", @"SetProcessMitigationPolicy|JobObject|RtlSetProcessIsCritical|SetKernelObjectSecurity|ProcessCritical")]
     [InlineData("starting programs or autostart", @"Process\.Start|ProcessStartInfo|schtasks|TaskScheduler|SpecialFolder\.(Common)?Startup")]
@@ -77,6 +79,7 @@ public class ScaffoldAcceptanceTests
 
         var found = ProductFiles()
             .Where(file => what != NativeCalls || Path.GetRelativePath(Root, file) != NativeFile)
+            .Where(file => what != KioskWindow || Path.GetRelativePath(Root, file) != CoverFile)
             .Where(file => Path.GetExtension(file) is ".cs" or ".xaml" or ".csproj" or ".json" or ".manifest" or ".ps1" or ".cmd" or ".bat")
             .Where(file => !file.EndsWith("packages.lock.json", StringComparison.Ordinal))
             .SelectMany(file => File.ReadLines(file).Select((line, number) => (file, line, number)))
@@ -88,6 +91,28 @@ public class ScaffoldAcceptanceTests
     }
 
     private const string NativeCalls = "native imports outside the one file for them";
+
+    private const string KioskWindow = "kiosk window";
+
+    private static readonly string CoverFile =
+        Path.Combine("apps", "client-shell", "src", "ClientShell.UI", "ScreenCover.cs");
+
+    [Fact]
+    public void P2_19_the_one_covering_file_sets_only_what_covering_the_screen_needs()
+    {
+        var source = File.ReadAllText(Path.Combine(Root, CoverFile));
+
+        var set = Regex.Matches(source, @"\bwindow\.(\w+)\s*=[^=]")
+            .Select(match => match.Groups[1].Value)
+            .Distinct()
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(
+            ["Height", "Left", "ResizeMode", "ShowInTaskbar", "Top", "Topmost", "Width", "WindowState", "WindowStyle"],
+            set);
+        // Nothing beyond the window: no other program, key or setting of Windows.
+        Assert.DoesNotMatch(@"DllImport|\bInterop\b|Microsoft\.Win32|Process\b|Keyboard|KeyDown|Cursor|SetValue|SetCurrentValue", source);
+    }
 
     private static readonly string NativeFile =
         Path.Combine("apps", "client-shell", "src", "ClientShell.Service", "WindowsNative.cs");

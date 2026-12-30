@@ -71,6 +71,9 @@ public sealed class ServerRefusedException : Exception
 
     public int Status { get; }
 
+    /// <summary>The codes of the invalid fields, for example password_too_weak.</summary>
+    public IReadOnlyList<string> FieldCodes { get; init; } = [];
+
     /// <summary>The problem code of the contract, for example device_blocked. Empty if there was none.</summary>
     public string Code { get; }
 }
@@ -199,7 +202,11 @@ public sealed class VerifiedConnection : IDisposable
         var status = (int)response.StatusCode;
         if (!response.IsSuccessStatusCode)
         {
-            throw new ServerRefusedException(status, Read<Problem>(bytes)?.Code ?? "");
+            var problem = Read<Problem>(bytes);
+            throw new ServerRefusedException(status, problem?.Code ?? "")
+            {
+                FieldCodes = [.. problem?.Errors?.Select(field => field.Code) ?? []],
+            };
         }
         if (status == 204)
         {

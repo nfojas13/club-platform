@@ -13,7 +13,9 @@ public static class MessageCodec
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectNullableAnnotations = true,
         AllowDuplicateProperties = false,
-        MaxDepth = 2,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        // A message, and in an answer the view inside it.
+        MaxDepth = 3,
     };
 
     public static byte[] Encode(PipeMessage message) => JsonSerializer.SerializeToUtf8Bytes(message, Options);
@@ -44,7 +46,7 @@ public static class MessageCodec
             refusal = PipeRefusal.WrongVersion;
             return false;
         }
-        if (!PipeProtocol.Commands.Contains(decoded.Type) && decoded.Type != PipeProtocol.Pong)
+        if (!PipeProtocol.Commands.Contains(decoded.Type) && decoded.Type is not (PipeProtocol.Pong or PipeProtocol.Result))
         {
             refusal = PipeRefusal.UnknownType;
             return false;
