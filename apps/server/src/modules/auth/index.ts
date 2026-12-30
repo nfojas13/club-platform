@@ -20,4 +20,5 @@ export {
 export { QueueFullError } from './semaphore.js';
 export { RateLimitedError } from './auth-errors.js';
 export { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
+export { DeviceTokenService, type DeviceTokenClaims } from './device-token.js';
 export { auditContextForDevice } from './caller-audit-context.js';
