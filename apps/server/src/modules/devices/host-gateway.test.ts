@@ -9,11 +9,14 @@ import type { HostCheckRow, HostReport } from '../../db/host-repository.js';
 import { Database } from '../../db/index.js';
 import type { DevicesConfig } from './devices.config.js';
 import { HOST_TIMINGS, HostGateway, timedInShare, type HostGatewayDeps } from './host-gateway.js';
+import { LiveHosts } from './live-hosts.js';
 import { PcShare } from './pc-share.js';
 import { cleanPcText, PC_LOG_BURST, PcLog } from './host-log.js';
 
 const branchId = randomUUID();
 const setupKeyId = randomUUID();
+/** The boot id of every token and message here: the two have to be equal. */
+const bootId = randomUUID();
 const running: { server: Server; gateway: HostGateway }[] = [];
 
 afterEach(async () => {
@@ -44,10 +47,11 @@ async function start(over: Partial<HostGatewayDeps> = {}) {
   const reports: HostReport[][] = [];
   const gateway = new HostGateway({
     verifyToken: (token) => ({
-      claims: { deviceId: token, branchId, setupKeyId, bootId: randomUUID() },
+      claims: { deviceId: token, branchId, setupKeyId, bootId },
       expiresAtMs: Date.now() + 600_000,
     }),
     clock: () => new Date(),
+    live: new LiveHosts(),
     mayRead: () => true,
     check: (pairs) => {
       checks.push(pairs.length);
@@ -104,7 +108,7 @@ function open(port: number, path = HOST_SOCKET_PATH, headers: Record<string, str
 const authenticate = (accessToken: string, clientVersion = '1.0.0') => ({
   type: 'authenticate',
   accessToken,
-  bootId: randomUUID(),
+  bootId,
   clientVersion,
 });
 
@@ -160,7 +164,7 @@ describe('the host socket', () => {
     await pc.status;
     pc.send(authenticate(randomUUID(), '2.0.0'));
     await vi.waitFor(() => expect(pc.messages).toHaveLength(1));
-    pc.send({ type: 'heartbeat', bootId: randomUUID(), clientVersion: '1.0.0' });
+    pc.send({ type: 'heartbeat', bootId, clientVersion: '1.0.0' });
     expect(await pc.closed).toBe(4426);
   });
 
@@ -245,8 +249,8 @@ describe('the host socket', () => {
       timings: { sweepMs: 50, staleMs: 5_000, loadMs: 100, reportMs: 600_000 },
     });
     const pc = await connect(on.port);
-    pc.send({ type: 'heartbeat', bootId: randomUUID(), clientVersion: '1.0.1', computerName: 'A' });
-    pc.send({ type: 'heartbeat', bootId: randomUUID(), clientVersion: '1.0.2' });
+    pc.send({ type: 'heartbeat', bootId, clientVersion: '1.0.1', computerName: 'A' });
+    pc.send({ type: 'heartbeat', bootId, clientVersion: '1.0.2' });
     await vi.waitFor(() => expect(pc.messages).toHaveLength(3));
     expect(on.reports).toEqual([]);
     await on.gateway.stop();
@@ -334,7 +338,7 @@ describe('the host socket', () => {
       verifyToken: (token) => {
         const [deviceId = '', ms] = token.split('/');
         return {
-          claims: { deviceId, branchId, setupKeyId, bootId: randomUUID() },
+          claims: { deviceId, branchId, setupKeyId, bootId },
           expiresAtMs: Date.now() + Number(ms),
         };
       },
@@ -357,7 +361,7 @@ describe('the host socket', () => {
     });
     const pc = await connect(on.port);
     pc.socket.pause();
-    const beat = { type: 'heartbeat', bootId: randomUUID(), clientVersion: '1.0.0' };
+    const beat = { type: 'heartbeat', bootId, clientVersion: '1.0.0' };
     const slow = () => lines.some((line) => line.includes('host_socket_slow'));
     for (let sent = 0; sent < 200_000 && !slow(); sent += 1_000) {
       for (let i = 0; i < 1_000; i += 1) pc.send(beat);
@@ -406,6 +410,74 @@ describe('the host socket', () => {
     const pc = await connect(on.port);
     await on.gateway.stop();
     expect(await pc.closed).toBe(1001);
+  });
+});
+
+describe('one live socket per PC', () => {
+  it('pings the PCs, and counts an answer as hearing from one', async () => {
+    const live = new LiveHosts();
+    const heard = vi.spyOn(live, 'heard');
+    const on = await start({
+      live,
+      timings: { sweepMs: 50, staleMs: 5_000, loadMs: 100, reportMs: 30, pingMs: 30 },
+    });
+    const pc = await connect(on.port);
+    await vi.waitFor(() => expect(heard.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(heard.mock.calls[0]).toEqual([pc.deviceId, expect.any(String)]);
+    pc.socket.close();
+    await vi.waitFor(() => expect(live.answers(pc.deviceId)).toBe(false));
+  });
+
+  it('keeps the first socket when a second one claims the PC before its check ends', async () => {
+    const live = new LiveHosts();
+    const connected = vi.spyOn(live, 'connected');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const claims: string[] = [];
+    const on = await start({
+      live,
+      timings: { sweepMs: 50, staleMs: 5_000, loadMs: 100, reportMs: 30 },
+      // As `admitHost`: the claim is made inside, and the check ends later.
+      checkOne: async (identity, claim) => {
+        const claimed = claim();
+        claims.push(claimed);
+        if (claimed === 'claimed') await held;
+        return { ...(await answer(row(identity.deviceId))), duplicate: claimed === 'duplicate' };
+      },
+    });
+    const deviceId = randomUUID();
+    const [first, second] = [open(on.port), open(on.port)];
+    await Promise.all([first.status, second.status]);
+    first.send(authenticate(deviceId));
+    await vi.waitFor(() => expect(claims).toEqual(['claimed']));
+    second.send(authenticate(deviceId));
+    expect(await second.closed).toBe(4409);
+    expect(errorOf(second)).toBe('duplicate_device');
+    release();
+    await vi.waitFor(() => expect(first.messages[0]?.type).toBe('host.authenticated'));
+    expect(connected).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not tell of a socket that closed while it was checked', async () => {
+    const live = new LiveHosts();
+    const connected = vi.spyOn(live, 'connected');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const check = vi.fn(async (identity: { deviceId: string }) => {
+      await held;
+      return answer(row(identity.deviceId));
+    });
+    const on = await start({ live, checkOne: check });
+    const pc = open(on.port);
+    await pc.status;
+    pc.send(authenticate(randomUUID()));
+    await vi.waitFor(() => expect(check).toHaveBeenCalled());
+    pc.socket.close();
+    await pc.closed;
+    await wait(50);
+    release();
+    await wait(50);
+    expect(connected).not.toHaveBeenCalled();
   });
 });
 

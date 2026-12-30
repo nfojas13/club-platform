@@ -97,11 +97,20 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### PC connection (before P2-10 is deployed)
 
-- **Do not deploy P2-10 without P2-38.** Until then one PC identity can hold many sockets.
 - The limit of 250 sockets per client address is below the 500 active PCs a branch may hold. A branch behind one
   address (NAT) with more than 250 PCs cannot connect them all. IPv6 gives one machine many addresses, so the
   per-address limit does not hold there.
 - The redaction of warnings from a PC misses short secrets (P2-10, criterion 4, open).
+- A token of an earlier start of a PC, valid for up to 10 minutes, can end the current session once the current
+  socket has been silent for 30 s, or after a server restart before the PC is back. It cannot bring a session
+  back. ADR 0027 says such a token is of no use; keep the superseded boot ids, or correct that sentence (P2-38
+  audit, low).
+- Refused duplicate connections are not throttled: each writes the seat flag and a warning line, up to about
+  two a second for one copied identity (P2-38 audit, low).
+- Someone with a copied identity can end a session of a PC that has been silent for 30 s. ADR 0023 does not
+  say so; settle before billing.
+- A PC back after a short network drop, without a restart, is refused and flagged "duplicate" until its old
+  socket has been silent for 30 s (the client retries).
 - If the revocation check takes longer than about 2 seconds, every PC socket is closed.
 - Contract to settle: 429 on `/devices/me`, `/client/me` and `/client/logout`; the close codes and upgrade
   refusals of the PC socket are not written in the contracts README.

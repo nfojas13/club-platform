@@ -51,6 +51,15 @@ export const DEVICE_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
       defaultHostGroupId: { type: 'uuid' },
     },
   },
+  // A session the PC's own connection ended (P2-38). The source of the entry is the PC.
+  {
+    action: 'session.ended',
+    entityType: 'session',
+    fields: {
+      endReason: { type: 'enum', values: ['pc_rebooted'] },
+      stationId: { type: 'uuid' },
+    },
+  },
   // Neither the code nor its hash: that it was set, by whom and when is the whole entry.
   { action: 'pc_settings.staff_code_set', entityType: 'pc_settings', fields: {} },
   { action: 'station.staff_unlocked', entityType: 'station', fields: {} },

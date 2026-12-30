@@ -60,7 +60,7 @@ async function newPc(branch: string, connected = true) {
   const reply = await harness.request('POST', '/devices/token', { body: { ...pc, bootId } });
   expect(reply.status, reply.text).toBe(200);
   const id = added.json?.deviceId as string;
-  if (connected) harness.app.get(LiveHosts).connected(id, bootId);
+  if (connected) harness.app.get(LiveHosts).connected(id, bootId, 'stand-in');
   return {
     id,
     bootId,
@@ -203,9 +203,9 @@ describe('the staff code', () => {
     const branch = await harness.createBranch();
     const pc = await newPc(branch, false);
     expect(outcome(await unlock(pc, CODE))).toEqual([409, 'station_offline']);
-    harness.app.get(LiveHosts).connected(pc.id, pc.bootId);
+    harness.app.get(LiveHosts).connected(pc.id, pc.bootId, 'stand-in');
     expect(outcome(await unlock(pc, CODE))).toEqual([409, 'staff_code_not_set']);
-    harness.app.get(LiveHosts).connected(pc.id, randomUUID());
+    harness.app.get(LiveHosts).connected(pc.id, randomUUID(), 'stand-in');
     expect(outcome(await unlock(pc, CODE))).toEqual([409, 'duplicate_device']);
   });
 

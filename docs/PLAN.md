@@ -648,6 +648,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Test: a session start running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
 - [ ] Retiring a station with an open session is refused; tested against a session start at the same moment, in both orders
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
+- Note (P2-38 review and audit): The device row lock alone is not enough. Under it, check `isLive(deviceId, bootId)` and store that boot id; a session with another one is ended at the next token renewal on the same socket. Test that a new session survives a renewal.
 
 #### P2-12 Lost connections, resume, reboot and server restart
 Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-39, P2-11 | Status: not started

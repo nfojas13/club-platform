@@ -27,6 +27,9 @@ import type { Transaction } from './database.js';
  * disable or reset locks session rows and then only key shares the station (the event it inserts),
  * which that lock lets through. A token request of a PC is like a hello (PC lock shared, key read
  * again); it takes no row lock, except that flagging a duplicate updates the device row.
+ * A PC authenticating its socket (P2-38) takes none of 0 to 5a: only its device row FOR NO KEY
+ * UPDATE, then the session rows of its seat that another boot id started. Every session start has
+ * to lock that device row first (FOR NO KEY UPDATE or stronger), so the two never run at once.
  * A permission-set edit (P1-18) takes, instead of 3 to 5: the operator rows of everyone who holds
  * the set, ordered by id (`loadTargetGrantsIn`), and only then the set row FOR UPDATE. Before that
  * upgrade it can already hold the set FOR SHARE (through the caller or an earlier holder) while it

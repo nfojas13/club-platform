@@ -176,7 +176,7 @@ describe('device tokens', () => {
     const second = randomUUID();
     const early = (await token(branch.key, pc.mac, second)).json?.accessToken as string;
     const live = harness.app.get(LiveHosts);
-    live.connected(pc.id, pc.bootId);
+    live.connected(pc.id, pc.bootId, 'stand-in');
     try {
       expect((await list(branch.id))[0]?.duplicate).toBe(false);
       expect(outcome(await token(branch.key, pc.mac, second))).toEqual([409, 'duplicate_device']);
@@ -185,7 +185,7 @@ describe('device tokens', () => {
       expect((await me(pc.token)).status).toBe(200);
       expect((await token(branch.key, pc.mac, pc.bootId)).status).toBe(200);
     } finally {
-      live.disconnected(pc.id);
+      live.disconnected(pc.id, 'stand-in');
     }
     expect((await token(branch.key, pc.mac, second)).status).toBe(200);
   });
@@ -194,7 +194,7 @@ describe('device tokens', () => {
     const branch = await newBranch();
     const pc = await newPc(branch);
     const live = harness.app.get(LiveHosts);
-    live.connected(pc.id, pc.bootId);
+    live.connected(pc.id, pc.bootId, 'stand-in');
     const real = performance.now.bind(performance);
     try {
       expect((await token(branch.key, pc.mac)).status).toBe(409);
@@ -202,7 +202,7 @@ describe('device tokens', () => {
       expect((await token(branch.key, pc.mac)).status).toBe(200);
     } finally {
       vi.restoreAllMocks();
-      live.disconnected(pc.id);
+      live.disconnected(pc.id, 'stand-in');
     }
   });
 
@@ -235,11 +235,11 @@ describe('device tokens', () => {
       expect(reply.status).toBe(200);
       expect((await me(reply.json?.accessToken as string)).status).toBe(200);
       const live = harness.app.get(LiveHosts);
-      live.connected(pc.id, pc.bootId);
+      live.connected(pc.id, pc.bootId, 'stand-in');
       try {
         expect(outcome(await token(branch.key, pc.mac))).toEqual([409, 'duplicate_device']);
       } finally {
-        live.disconnected(pc.id);
+        live.disconnected(pc.id, 'stand-in');
       }
       expect(await state()).toEqual(before);
     },
