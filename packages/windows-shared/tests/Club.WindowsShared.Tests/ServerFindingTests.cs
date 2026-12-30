@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
 using Club.Contracts;
@@ -399,23 +400,36 @@ public sealed class ServerFindingTests : IDisposable
     }
 
     [Fact]
-    public void The_boot_id_depends_only_on_the_computer_and_when_it_started()
+    public void Every_start_gets_a_new_boot_id_in_the_same_Windows_boot_too()
     {
-        var booted = new DateTime(2026, 12, 29, 1, 2, 3, DateTimeKind.Utc);
+        var starts = Enumerable.Range(0, 3).Select(_ => BootIdOfAnotherStart()).Append(BootId.Current).ToList();
 
-        Assert.Equal(BootId.From("PC-07", booted), BootId.From("PC-07", booted));
-        Assert.NotEqual(BootId.From("PC-07", booted), BootId.From("PC-07", booted.AddTicks(1)));
-        Assert.NotEqual(BootId.From("PC-07", booted), BootId.From("PC-08", booted));
+        Assert.DoesNotContain(Guid.Empty, starts);
+        Assert.Equal(starts.Count, starts.Distinct().Count());
     }
 
     [Fact]
-    public void The_boot_id_is_the_same_on_a_second_read_when_the_account_can_read_it()
+    public void One_run_reads_the_same_boot_id_every_time()
     {
-        var first = BootId.Read();
-        var second = BootId.Read();
+        var first = BootId.Current;
 
-        Assert.Equal(first.Stable, second.Stable);
-        Assert.Equal(first.Stable, first.Id == second.Id);
+        Assert.All(Enumerable.Range(0, 100), _ => Assert.Equal(first, BootId.Current));
+    }
+
+    /// <summary>A separate load of the assembly has its own statics, as a new process does.</summary>
+    private static Guid BootIdOfAnotherStart()
+    {
+        var context = new AssemblyLoadContext("another start", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromAssemblyPath(typeof(BootId).Assembly.Location);
+            var property = assembly.GetType(typeof(BootId).FullName!, throwOnError: true)!.GetProperty(nameof(BootId.Current))!;
+            return (Guid)property.GetValue(null)!;
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     [Fact]

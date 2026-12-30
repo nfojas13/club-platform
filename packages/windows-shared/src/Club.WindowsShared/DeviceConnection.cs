@@ -41,7 +41,7 @@ public interface IHostListener
 }
 
 /// <param name="MacAddress">Null when the connection is not carried by an adapter with a usable address.</param>
-/// <param name="BootId">The same until Windows restarts.</param>
+/// <param name="BootId">New at every start of the program, the same until it ends (ADR 0024).</param>
 /// <param name="ClientVersion">major.minor.patch.</param>
 /// <param name="ComputerName">Sent only when the contract allows it.</param>
 public sealed record DeviceOptions(Func<IPAddress, string?> MacAddress, Guid BootId, string ClientVersion, string? ComputerName);
