@@ -33,6 +33,24 @@ const envSchema = z.object({
     integer(1, 86_400, 'must be a whole number from 1 to 86400'),
     '600',
   ),
+  // Wrong staff codes (429 rate_limited): at most this many per PC, and per branch over all PCs,
+  // within their windows.
+  STAFF_CODE_PC_MAX_FAILURES: optional(
+    integer(1, 100, 'must be a whole number from 1 to 100'),
+    '5',
+  ),
+  STAFF_CODE_PC_WINDOW_SECONDS: optional(
+    integer(1, 86_400, 'must be a whole number from 1 to 86400'),
+    '300',
+  ),
+  STAFF_CODE_BRANCH_MAX_FAILURES: optional(
+    integer(1, 1_000, 'must be a whole number from 1 to 1000'),
+    '20',
+  ),
+  STAFF_CODE_BRANCH_WINDOW_SECONDS: optional(
+    integer(1, 86_400, 'must be a whole number from 1 to 86400'),
+    '900',
+  ),
   // Proof questions and hellos, each, per client address: a burst, then a steady rate. A whole club
   // can reach the server through one address, so the burst is well above 200 PCs.
   PC_REQUEST_BURST: optional(integer(1, 100_000, 'must be a whole number from 1 to 100000'), '600'),
@@ -48,6 +66,13 @@ export interface DevicesConfig {
   readonly maxActivePerBranch: number;
   readonly maxNewPerBranch: number;
   readonly newWindowSeconds: number;
+  /** Limits of wrong staff codes (P2-08). */
+  readonly staffCode: {
+    readonly pcMaxFailures: number;
+    readonly pcWindowSeconds: number;
+    readonly branchMaxFailures: number;
+    readonly branchWindowSeconds: number;
+  };
   readonly requestBurst: number;
   readonly requestsPerSecond: number;
   /** PC requests that may wait for a database connection; more are refused at once. */
@@ -79,6 +104,12 @@ export function loadDevicesConfig(
     maxActivePerBranch: v.PC_MAX_ACTIVE_PER_BRANCH,
     maxNewPerBranch: v.PC_ADD_MAX_PER_BRANCH,
     newWindowSeconds: v.PC_ADD_WINDOW_SECONDS,
+    staffCode: {
+      pcMaxFailures: v.STAFF_CODE_PC_MAX_FAILURES,
+      pcWindowSeconds: v.STAFF_CODE_PC_WINDOW_SECONDS,
+      branchMaxFailures: v.STAFF_CODE_BRANCH_MAX_FAILURES,
+      branchWindowSeconds: v.STAFF_CODE_BRANCH_WINDOW_SECONDS,
+    },
     requestBurst: v.PC_REQUEST_BURST,
     requestsPerSecond: v.PC_REQUESTS_PER_SECOND,
     maxWaiting: 500,

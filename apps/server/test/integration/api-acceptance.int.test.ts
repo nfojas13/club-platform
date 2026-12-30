@@ -5,6 +5,7 @@ import { MANAGER_SOCKET_PATH, PERMISSION_KEYS, type PermissionKey } from '@club/
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LiveHosts } from '../../src/modules/devices/index.js';
 import { addressOf } from '../helpers.js';
 import { SocketClient } from '../socket-client.js';
 import {
@@ -417,6 +418,65 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       },
       'disabled',
     ),
+
+  getPcSettings: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'hosts.view'),
+      params: { branchId: branch },
+      verify: (reply) =>
+        expect(reply.json).toMatchObject({ branchId: branch, staffCodeSet: false }),
+    };
+  },
+
+  updatePcSettings: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'devices.manage'),
+      params: { branchId: branch },
+      body: { version: 1, offlineTimeoutSeconds: 300 },
+      verify: async () => {
+        const row = await one(
+          'SELECT offline_timeout_seconds FROM branch_pc_settings WHERE branch_id = $1',
+          [branch],
+        );
+        expect(row.offline_timeout_seconds).toBe(300);
+      },
+    };
+  },
+
+  setStaffCode: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'devices.manage'),
+      params: { branchId: branch },
+      body: { version: 1, staffCode: TEMPORARY },
+      verify: (reply) => {
+        expect(reply.json).toMatchObject({ staffCodeSet: true, version: 2 });
+        expect(reply.text).not.toContain(TEMPORARY);
+      },
+    };
+  },
+
+  clientStaffUnlock: async () => {
+    const device = await aPc();
+    const set = await harness.request('PUT', `/branches/${device.branch}/pc-settings/staff-code`, {
+      token: (await holdingAt(device.branch, 'devices.manage')).token,
+      body: { version: 1, staffCode: TEMPORARY },
+    });
+    expect(set.status).toBe(200);
+    const bootId = randomUUID();
+    const reply = await harness.request('POST', '/devices/token', {
+      body: { ...device.pc, bootId },
+    });
+    harness.app.get(LiveHosts).connected(device.id, bootId);
+    return {
+      as: { id: device.id, username: '', token: reply.json?.accessToken as string },
+      body: { staffCode: TEMPORARY },
+      verify: (done) => expect(done.status).toBe(204),
+    };
+  },
+
   listSetupCodes: async () => {
     const code = await aSetupCode();
     return {
