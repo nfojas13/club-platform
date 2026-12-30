@@ -6,7 +6,7 @@ namespace ClientShell.Ipc;
 /// <summary>Who owns a pipe somebody else made. Nothing is sent on it.</summary>
 public static class PipeOwner
 {
-    // The server may drop a stranger before the owner is read, so it is tried more than once.
+    // The server may be busy, or drop a stranger before the owner is read, so it is tried more than once.
     private const int Tries = 10;
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(200);
@@ -33,13 +33,10 @@ public static class PipeOwner
             {
                 return null;
             }
-            catch (TimeoutException)
+            catch (Exception error) when (error is TimeoutException or InvalidOperationException or IOException)
             {
-                return null;
-            }
-            catch (Exception error) when (error is InvalidOperationException or IOException)
-            {
-                // Dropped before it could be read.
+                // Busy for longer than one wait, or dropped before it could be read. A pipe that does not
+                // exist also times out, so it takes all the tries to tell that there is none.
             }
         }
         return null;
