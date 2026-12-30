@@ -12,6 +12,7 @@ namespace ClientShell.Service;
 internal sealed partial class PipeHostService(
     ServiceSettings settings,
     WindowSupervisionService windows,
+    PipeCommandHandler commands,
     ILogger<PipeHostService> logger,
     TimeProvider? time = null) : BackgroundService
 {
@@ -66,7 +67,7 @@ internal sealed partial class PipeHostService(
     }
 
     private PipeServer Create() => new(
-        settings.Pipe with { CallerCheck = windows.Supervisor },
+        settings.Pipe with { CallerCheck = windows.Supervisor, Handler = commands.HandleAsync },
         refusal =>
         {
             if (Warn(refusal.ToString()))

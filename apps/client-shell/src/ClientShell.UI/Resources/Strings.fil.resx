@@ -6,12 +6,58 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="WindowTitle" xml:space="preserve"><value>Club client</value></data>
-  <data name="Heading" xml:space="preserve"><value>Koneksyon sa serbisyo ng club</value></data>
-  <data name="Checking" xml:space="preserve"><value>Sinusuri...</value></data>
   <data name="InvalidSettings" xml:space="preserve"><value>Hindi wasto ang mga setting ng program na ito.</value></data>
   <data name="StateConnected" xml:space="preserve"><value>Nakakonekta sa serbisyo.</value></data>
   <data name="StateUnavailable" xml:space="preserve"><value>Hindi tumatakbo o abala ang serbisyo. Sinusubukang muli...</value></data>
   <data name="StateUntrusted" xml:space="preserve"><value>Ang sumasagot na program ay hindi ang inaasahang serbisyo. Pakisabi sa staff.</value></data>
   <data name="StateRejected" xml:space="preserve"><value>Hindi tinanggap ng serbisyo ang koneksyon. Pakisabi sa staff.</value></data>
   <data name="StateBadAnswer" xml:space="preserve"><value>Nagpadala ang serbisyo ng sagot na hindi mabasa. Pakisabi sa staff.</value></data>
+  <data name="ScreenConnecting" xml:space="preserve"><value>Nagsisimula</value></data>
+  <data name="ScreenNoService" xml:space="preserve"><value>Koneksyon sa serbisyo ng club</value></data>
+  <data name="ScreenSearching" xml:space="preserve"><value>Hinahanap ang server</value></data>
+  <data name="ScreenRefused" xml:space="preserve"><value>Hindi magagamit ang PC na ito</value></data>
+  <data name="ScreenSignIn" xml:space="preserve"><value>Mag-sign in</value></data>
+  <data name="ScreenNewPassword" xml:space="preserve"><value>Pumili ng bagong password</value></data>
+  <data name="ScreenSession" xml:space="preserve"><value>Naka-sign in ka</value></data>
+  <data name="ScreenStaffLocked" xml:space="preserve"><value>Ni-lock ng staff ang screen na ito</value></data>
+  <data name="ScreenMaintenance" xml:space="preserve"><value>Inaayos ang PC na ito</value></data>
+  <data name="ScreenStaffMode" xml:space="preserve"><value>Binuksan ng staff</value></data>
+  <data name="RefusedBlocked" xml:space="preserve"><value>Naka-block ang PC na ito. Magtanong sa staff.</value></data>
+  <data name="RefusedRemoved" xml:space="preserve"><value>Inalis ang PC na ito. Magtanong sa staff.</value></data>
+  <data name="RefusedOtherBranch" xml:space="preserve"><value>Sa ibang branch ang PC na ito. Magtanong sa staff.</value></data>
+  <data name="RefusedClientTooOld" xml:space="preserve"><value>Luma na ang program sa PC na ito. Magtanong sa staff.</value></data>
+  <data name="MacAddress" xml:space="preserve"><value>MAC address:</value></data>
+  <data name="ServerLost" xml:space="preserve"><value>Hindi sumasagot ang server. Mala-lock ang PC kung magpatuloy ito.</value></data>
+  <data name="PleaseWait" xml:space="preserve"><value>Sandali lang...</value></data>
+  <data name="Username" xml:space="preserve"><value>Username</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Mag-sign in</value></data>
+  <data name="Guest" xml:space="preserve"><value>Magpatuloy bilang guest</value></data>
+  <data name="CurrentPassword" xml:space="preserve"><value>Pansamantalang password</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>Bagong password (hindi bababa sa 8 character)</value></data>
+  <data name="RepeatPassword" xml:space="preserve"><value>Ulitin ang bagong password</value></data>
+  <data name="SavePassword" xml:space="preserve"><value>I-save at mag-sign in</value></data>
+  <data name="Back" xml:space="preserve"><value>Bumalik</value></data>
+  <data name="TimeUsed" xml:space="preserve"><value>Nagamit na oras</value></data>
+  <data name="EndSession" xml:space="preserve"><value>Tapusin ang session</value></data>
+  <data name="MessageTitle" xml:space="preserve"><value>Mensahe mula sa staff</value></data>
+  <data name="MessageClose" xml:space="preserve"><value>OK</value></data>
+  <data name="ErrorMissing" xml:space="preserve"><value>Punan ang lahat ng patlang.</value></data>
+  <data name="ErrorPasswordMismatch" xml:space="preserve"><value>Magkaiba ang dalawang bagong password.</value></data>
+  <data name="ErrorPasswordTooWeak" xml:space="preserve"><value>Pumili ng mas matibay na password na hindi bababa sa 8 character.</value></data>
+  <data name="ErrorPasswordUnchanged" xml:space="preserve"><value>Dapat iba ang bagong password sa luma.</value></data>
+  <data name="ErrorWrongCredentials" xml:space="preserve"><value>Maling username o password.</value></data>
+  <data name="ErrorPasswordChangeRequired" xml:space="preserve"><value>Pumili muna ng bagong password.</value></data>
+  <data name="ErrorTooManyAttempts" xml:space="preserve"><value>Masyadong maraming subok. Maghintay muna o magtanong sa staff.</value></data>
+  <data name="ErrorStationInUse" xml:space="preserve"><value>May naka-sign in na sa PC na ito.</value></data>
+  <data name="ErrorStationUnavailable" xml:space="preserve"><value>Hindi puwedeng mag-sign in sa PC na ito ngayon.</value></data>
+  <data name="ErrorMemberInUse" xml:space="preserve"><value>Naka-sign in na ang account na ito sa ibang PC.</value></data>
+  <data name="ErrorGuestSignInOff" xml:space="preserve"><value>Naka-off ang pag-sign in bilang guest.</value></data>
+  <data name="ErrorOffline" xml:space="preserve"><value>Hindi maabot ang server. Subukang muli maya-maya.</value></data>
+  <data name="ErrorAskStaff" xml:space="preserve"><value>Hindi makakapag-sign in sa PC na ito ngayon. Magtanong sa staff.</value></data>
+  <data name="ErrorBusy" xml:space="preserve"><value>Maghintay sandali at subukang muli.</value></data>
+  <data name="ErrorNotAllowed" xml:space="preserve"><value>Hindi iyan magagawa ngayon.</value></data>
+  <data name="ErrorFailed" xml:space="preserve"><value>Hindi iyon gumana. Magtanong sa staff.</value></data>
+  <data name="ErrorNoAnswer" xml:space="preserve"><value>Hindi sumagot ang serbisyo ng club. Subukang muli.</value></data>
+  <data name="ErrorSignOut" xml:space="preserve"><value>Maaaring naka-sign in ka pa: hindi natanggap ang pag-sign out. Subukang muli o magtanong sa staff.</value></data>
 </root>

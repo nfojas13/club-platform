@@ -16,6 +16,9 @@ internal sealed class DevelopmentSessions(SecurityIdentifier account, string pip
         return [new GuestSession(own.SessionId, account, Administrator: false)];
     }
 
+    public IReadOnlyList<IWindowProcess> Running(int sessionId, string program) =>
+        RunningPrograms.Find(sessionId, program);
+
     public IWindowProcess Start(int sessionId, SecurityIdentifier account, LaunchSpec spec)
     {
         // The window expects a LocalSystem service on the default pipe unless told otherwise.

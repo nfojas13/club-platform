@@ -2261,7 +2261,7 @@ export interface components {
         MacAddress: string;
         /**
          * Format: uuid
-         * @description A UUID in lower case that the PC makes once at each boot and keeps only until the next one. A service restart without a reboot keeps it (ADR 0024).
+         * @description A random UUID in lower case, made new at every start of the PC client service, so at every boot and also when only the service restarts. It is kept in memory only and stays the same for every connection and token until the service stops. A new one ends the open session (ADR 0024).
          */
         BootId: string;
         /** @description The version of the installed client, for example 2.3.0. Compared number by number. ADR 0027. */
@@ -2624,7 +2624,7 @@ export interface components {
          */
         SessionStatus: "suspended" | "active" | "pending" | "ended";
         /**
-         * @description Why a session ended. member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
+         * @description Why a session ended. pc_rebooted: the PC came back with a new boot id, after a reboot or a restart of its client service (ADR 0024). member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.
          * @enum {string}
          */
         SessionEndReason: "signed_out" | "ended_by_operator" | "operator_restart" | "operator_shutdown" | "connection_lost" | "pc_rebooted" | "signed_in_elsewhere" | "member_disabled" | "password_reset" | "pc_blocked" | "pc_removed" | "recovery_code_used";

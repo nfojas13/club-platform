@@ -49,7 +49,9 @@ public sealed class ClientStateMachine
         // The contract's range. A wrong value must not switch the timeout off.
         : TimeSpan.FromSeconds(Math.Clamp(_config.OfflineTimeoutSeconds, 60, 600));
 
-    private bool LockEnabled => _config?.LockMode switch
+    public bool GuestSignInEnabled => _config?.GuestSignInEnabled ?? false;
+
+    public bool LockEnabled => _config?.LockMode switch
     {
         StationLockMode.Lock_on => true,
         StationLockMode.Lock_off => false,

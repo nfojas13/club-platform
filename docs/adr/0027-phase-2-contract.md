@@ -19,9 +19,10 @@ start; P2-35 adds the mark, the token check and the reverse test (a device token
 - The key must be of the device's branch, else `device_unknown`. `hello` for a MAC address active in another branch
   answers `device_other_branch`; a PC is never moved by what it sends.
 - Revoking a setup key stops its tokens at once and closes the sockets that use them.
-- The boot id in the token is authoritative. While a PC's socket is live with one boot id, token requests and
+- The boot id is new at every start of the client service (ADR 0024). The one in the token is
+  authoritative. While a PC's socket is live with one boot id, token requests and
   `/client` calls of another answer `duplicate_device` and the seat is flagged. `/client` calls need the live socket
-  of their own boot id, so a token of an earlier boot is of no use.
+  of their own boot id, so a token of an earlier start is of no use.
 - The old session ends (`pc_rebooted`, audited) at the first accepted socket authenticate with a new boot id, not at
   the token request, which anyone with the setup key can make.
 
@@ -55,8 +56,8 @@ in the home branch given.
 To be looked at again before billing (Phase 3), when an account holds money.
 
 **No customer token in Phase 2.** `/client/*` uses the device token and acts only on the seat of that PC.
-Sign-out names the session, so a late report cannot end the next one. A session token would be lost when the
-client service restarts, and a session started by staff would never have had one. A customer audience comes
+Sign-out names the session, so a late report cannot end the next one. A session started by
+staff would never have had a session token. A customer audience comes
 with the first thing a customer may do that the PC itself may not (spending, Phase 3).
 
 **Temporary passwords.** Login answers `password_change_required` and starts nothing;

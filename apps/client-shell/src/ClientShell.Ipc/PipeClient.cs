@@ -33,10 +33,33 @@ public sealed class PipeClient(PipeClientOptions options)
         | PipeAccessRights.Synchronize;
 
     /// <summary>Opens a connection, sends one ping and waits for the pong.</summary>
-    public async Task<ServiceLinkState> PingAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceLinkState> PingAsync(CancellationToken cancellationToken = default) =>
+        (await ExchangeAsync(
+            new PipeRequest(PipeProtocol.Ping),
+            options.Timeout,
+            ServiceLinkState.Rejected,
+            cancellationToken).ConfigureAwait(false)).State;
+
+    /// <summary>One command and its answer. The answer is null unless the state is Connected.</summary>
+    /// <remarks>
+    /// Running out of time counts as Unavailable, so that Rejected means a service that turned this
+    /// caller away.
+    /// </remarks>
+    public Task<(ServiceLinkState State, PipeMessage? Answer)> RequestAsync(
+        PipeRequest request, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExchangeAsync(request, timeout, ServiceLinkState.Unavailable, cancellationToken);
+    }
+
+    private async Task<(ServiceLinkState State, PipeMessage? Answer)> ExchangeAsync(
+        PipeRequest request,
+        TimeSpan timeout,
+        ServiceLinkState whenTimedOut,
+        CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(options.Timeout);
+        limit.CancelAfter(timeout);
         var connected = false;
         try
         {
@@ -54,45 +77,63 @@ public sealed class PipeClient(PipeClientOptions options)
             var owner = pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier));
             if (!options.ExpectedServiceAccount.Equals(owner))
             {
-                return ServiceLinkState.Untrusted;
+                return (ServiceLinkState.Untrusted, null);
             }
 
-            var ping = new PipeMessage
+            var message = new PipeMessage
             {
                 V = PipeProtocol.Version,
-                Type = PipeProtocol.Ping,
+                Type = request.Type,
                 Id = Guid.NewGuid(),
                 Nonce = options.Nonce,
+                Username = request.Username,
+                Password = request.Password,
+                NewPassword = request.NewPassword,
+                SessionId = request.SessionId,
             };
-            await Framing.WriteAsync(pipe, MessageCodec.Encode(ping), limit.Token).ConfigureAwait(false);
-            var body = await Framing.ReadAsync(pipe, limit.Token).ConfigureAwait(false);
+            var bytes = MessageCodec.Encode(message);
+            try
+            {
+                await Framing.WriteAsync(pipe, bytes, limit.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                Array.Clear(bytes);
+            }
+            var body = await Framing.ReadAsync(pipe, limit.Token, PipeProtocol.MaxAnswerBytes)
+                .ConfigureAwait(false);
             if (body is null)
             {
-                return ServiceLinkState.Rejected;
+                return (ServiceLinkState.Rejected, null);
             }
+            var ping = request.Type == PipeProtocol.Ping;
             return MessageCodec.TryDecode(body, out var answer, out _)
-                && answer.Type == PipeProtocol.Pong
-                && answer.Id == ping.Id
-                    ? ServiceLinkState.Connected
-                    : ServiceLinkState.BadAnswer;
+                && answer.Type == (ping ? PipeProtocol.Pong : PipeProtocol.Result)
+                && answer.Id == message.Id
+                && (ping || (answer.Outcome is not null && answer.View is not null))
+                    ? (ServiceLinkState.Connected, answer)
+                    : (ServiceLinkState.BadAnswer, null);
         }
         catch (FrameException)
         {
-            return ServiceLinkState.BadAnswer;
+            return (ServiceLinkState.BadAnswer, null);
         }
         catch (UnauthorizedAccessException)
         {
-            return ServiceLinkState.Rejected;
+            return (ServiceLinkState.Rejected, null);
         }
         catch (InvalidOperationException) when (connected)
         {
             // The service dropped the connection before the owner of the pipe could be read.
-            return ServiceLinkState.Rejected;
+            return (ServiceLinkState.Rejected, null);
         }
         catch (Exception error) when (error is IOException or OperationCanceledException or TimeoutException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return connected ? ServiceLinkState.Rejected : ServiceLinkState.Unavailable;
+            var state = !connected ? ServiceLinkState.Unavailable
+                : error is IOException ? ServiceLinkState.Rejected
+                : whenTimedOut;
+            return (state, null);
         }
     }
 }

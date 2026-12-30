@@ -5,6 +5,8 @@ internal static class ChildEnvironment
 {
     public const string NonceVariable = "CLUBSHELL_LAUNCH_NONCE";
 
+    public const string LockVariable = "CLUBSHELL_LAUNCH_LOCK";
+
     // The account can set these. They would load other code into the window, point it at another
     // runtime, or pretend to come from the service.
     private static readonly string[] Removed = ["DOTNET_", "CORECLR_", "COR_", "COMPlus_", "CLUBSHELL_"];
