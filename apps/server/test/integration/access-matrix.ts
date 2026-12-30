@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PERMISSION_KEYS, type PermissionKey } from '@club/contracts';
@@ -72,6 +72,8 @@ export interface World {
   readonly harness: ApiHarness;
   readonly own: string;
   readonly other: string;
+  /** A live device token of a PC of `own`. */
+  readonly deviceToken: string;
 }
 
 export async function createWorld(harness: ApiHarness): Promise<World> {
@@ -85,7 +87,25 @@ export async function createWorld(harness: ApiHarness): Promise<World> {
       [branch],
     );
   }
-  return { harness, own, other };
+  return { harness, own, other, deviceToken: await createDeviceToken(harness, own) };
+}
+
+/** A PC added and signed in as the client does it: hello, then a token. */
+async function createDeviceToken(harness: ApiHarness, branch: string): Promise<string> {
+  const setupKey = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(Buffer.from(setupKey, 'base64url')).digest('hex');
+  await harness.query(
+    `INSERT INTO setup_keys (id, branch_id, slot, key_hash, key_id)
+     VALUES (uuidv7(), $1, 2, $2, substr(encode(sha256(decode($2, 'hex')), 'hex'), 1, 16))`,
+    [branch, hash],
+  );
+  const pc = { setupKey, macAddress: '02:aa:aa:aa:aa:aa', clientVersion: '1.0.0' };
+  await harness.request('POST', '/devices/hello', { body: pc });
+  const reply = await harness.request('POST', '/devices/token', {
+    body: { ...pc, bootId: randomUUID() },
+  });
+  if (reply.status !== 200) throw new Error(`no device token: ${reply.status} ${reply.text}`);
+  return reply.json?.accessToken as string;
 }
 
 /**
@@ -147,6 +167,14 @@ const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>
     );
     return row?.id as string;
   },
+  deviceId: async ({ harness }, branch) => {
+    const mac = `02:${randomBytes(5).toString('hex').match(/../g)?.join(':')}`;
+    const [row] = await harness.query(
+      'INSERT INTO devices (id, branch_id, mac_address) VALUES (uuidv7(), $1, $2) RETURNING id',
+      [branch, mac],
+    );
+    return row?.id as string;
+  },
   // Revoked, so that the fixtures never fill the two live places of a branch.
   setupCodeId: async ({ harness }, branch) => {
     const hash = randomBytes(32).toString('hex');
@@ -160,7 +188,14 @@ const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>
   },
 };
 /** Path parameters whose record belongs to a branch. */
-const BRANCH_PARAMS = new Set(['branchId', 'setupCodeId', 'hostGroupId', 'stationId', 'layoutId']);
+const BRANCH_PARAMS = new Set([
+  'branchId',
+  'setupCodeId',
+  'deviceId',
+  'hostGroupId',
+  'stationId',
+  'layoutId',
+]);
 
 const paramsOf = (path: string): string[] =>
   [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string);
@@ -207,6 +242,13 @@ export interface AccessCase {
 const everyKey = PERMISSION_KEYS as readonly PermissionKey[];
 const branchKeys = everyKey.filter((key) => !isOrganizationLevel(key));
 
+/** The PC of the world, sending its token where an operator would send theirs. */
+const deviceCaller = (world: World): SignedIn => ({
+  id: '',
+  username: '',
+  token: world.deviceToken,
+});
+
 function casesFor(op: Operation): AccessCase[] {
   const named = (check: string, run: AccessCase['run']): AccessCase => ({
     name: `${op.operationId}: ${check}`,
@@ -216,9 +258,11 @@ function casesFor(op: Operation): AccessCase[] {
     expect((await send(world, op)).status).toBe(401);
   });
   if (op.isDevice === true) {
-    // The reverse, a device token on operator routes, needs device sign-in (P2-35).
     return [
       signedOut,
+      named('a device token is let through', async (world) => {
+        letThrough(await send(world, op, { as: deviceCaller(world) }));
+      }),
       named('an operator with every key is 401', async (world) => {
         const as = await world.harness.signedInOperator({
           assignments: [{ permissions: everyKey }],
@@ -229,6 +273,9 @@ function casesFor(op: Operation): AccessCase[] {
   }
   const cases = [
     signedOut,
+    named('a device token is 401', async (world) => {
+      expect((await send(world, op, { as: deviceCaller(world) })).status).toBe(401);
+    }),
     named(
       op.allowedWhilePasswordChange
         ? 'stays open while a password change is due'

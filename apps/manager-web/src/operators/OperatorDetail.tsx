@@ -1,40 +1,22 @@
-import {
-  renameOperatorSchema,
-  resetPasswordSchema,
-  statusReasonSchema,
-  validateForm,
-} from '@club/ui-shared';
+import { resetPasswordSchema, statusReasonSchema } from '@club/ui-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ErrorState, LoadingState } from '../components/states';
 import { Button } from '../components/ui/button';
-import { FormError, TextField } from '../components/ui/form';
 import { useT } from '../i18n';
 import { Page } from '../pages/pages';
 import { AccessEditor } from './AccessEditor';
-import {
-  detailKey,
-  hasCode,
-  isForbidden,
-  outcomeUnknown,
-  OPERATORS_KEY,
-  serverFields,
-  useCommand,
-  useSession,
-  type Operator,
-} from '../shared/data';
+import { detailKey, OPERATORS_KEY, useSession, type Operator } from '../shared/data';
 import {
   ActionDialog,
   NoticeRegion,
   Section,
-  StaleNotice,
-  useFieldText,
-  useProblemText,
   useTime,
   type Notice,
   type Report,
 } from '../shared/parts';
+import { RenameForm } from '../shared/RenameForm';
 
 export interface RecordProps {
   operator: Operator;
@@ -168,7 +150,25 @@ function Sections({ operator, reload, accept, report }: RecordProps) {
       {canManage && self && <p className="text-sm">{t('operators:selfNotice')}</p>}
       {may('rename') && (
         <Section title={t('operators:details')}>
-          <Rename operator={operator} reload={reload} accept={accept} report={report} />
+          <RenameForm
+            saved={operator.displayName}
+            text={{
+              label: t('operators:displayName'),
+              submit: t('operators:saveName'),
+              done: t('operators:renamed'),
+              current: t('operators:currentName', { name: operator.displayName }),
+            }}
+            send={(displayName) =>
+              auth.client.request('patch', '/operators/{operatorId}', {
+                path,
+                body: { version: operator.version, displayName },
+              })
+            }
+            version={operator.version}
+            reload={async () => (await reload())?.displayName}
+            onSaved={(changed) => void accept(changed)}
+            report={report}
+          />
         </Section>
       )}
       {(mayStatus || mayReset || maySignOut) && (
@@ -264,110 +264,5 @@ function Sections({ operator, reload, accept, report }: RecordProps) {
         />
       )}
     </>
-  );
-}
-
-function Rename({ operator, reload, accept, report }: RecordProps) {
-  const { t } = useT();
-  const { auth } = useSession();
-  const problem = useProblemText();
-  const fieldMessage = useFieldText();
-  const { busy, run } = useCommand(auth);
-  // `base` is the saved name the typing started from, so another person's rename is noticed.
-  const [draft, setDraft] = useState<{ base: string; value: string }>();
-  const [code, setCode] = useState<string>();
-  const [message, setMessage] = useState<string>();
-  const [refused, setRefused] = useState(false);
-  const [reloaded, setReloaded] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const [refusals, setRefusals] = useState(0);
-  useEffect(() => {
-    if (refusals > 0) input.current?.focus();
-  }, [refusals]);
-  const saved = operator.displayName;
-  const value = draft?.value ?? saved;
-  const dirty = value.trim() !== saved;
-  const stale = refused || (dirty && draft !== undefined && draft.base !== saved);
-  // The server now says what was typed (a lost answer that had arrived, or someone else).
-  if (draft && !dirty && draft.base !== saved) {
-    setDraft(undefined);
-    setRefused(false);
-    setReloaded(false);
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (stale || !dirty) return;
-    report(undefined);
-    setMessage(undefined);
-    const checked = validateForm(renameOperatorSchema, { displayName: value });
-    setCode(checked.ok ? undefined : checked.errors.displayName);
-    if (!checked.ok) return setRefusals((count) => count + 1);
-    const body = { version: operator.version, displayName: checked.data.displayName };
-    const outcome = await run(JSON.stringify(body), () =>
-      auth.client.request('patch', '/operators/{operatorId}', {
-        path: { operatorId: operator.id },
-        body,
-      }),
-    );
-    if (!outcome) return;
-    if (outcome.ok) {
-      setDraft(undefined);
-      setReloaded(false);
-      report({ text: t('operators:renamed') });
-      return void accept(outcome.value);
-    }
-    if (hasCode(outcome.error, 'stale_version')) return setRefused(true);
-    const field = serverFields(outcome.error).displayName;
-    setCode(field);
-    if (field) setRefusals((count) => count + 1);
-    if (outcomeUnknown(outcome.error)) void reload();
-    if (isForbidden(outcome.error)) {
-      report({ text: problem(outcome.error), failed: true });
-      // What may be done has changed.
-      void reload();
-    } else setMessage(problem(outcome.error));
-  }
-
-  async function refresh() {
-    const latest = await reload();
-    if (!latest) return setMessage(t('errors:network'));
-    setDraft((old) => old && { ...old, base: latest.displayName });
-    setRefused(false);
-    setReloaded(true);
-    setMessage(undefined);
-  }
-
-  return (
-    <form
-      method="post"
-      noValidate
-      onSubmit={(event) => void submit(event)}
-      className="flex max-w-sm flex-col gap-3"
-    >
-      {stale && <StaleNotice onReload={() => void refresh()} />}
-      {reloaded && dirty && (
-        <p className="text-sm font-medium">{t('operators:currentName', { name: saved })}</p>
-      )}
-      <FormError>{message ?? (code && t('errors:problem.validation_failed'))}</FormError>
-      <TextField
-        ref={input}
-        readOnly={busy}
-        label={t('operators:displayName')}
-        autoComplete="off"
-        required
-        value={value}
-        onChange={(event) => {
-          const next = event.target.value;
-          setDraft(
-            next === saved ? undefined : { base: draft && dirty ? draft.base : saved, value: next },
-          );
-        }}
-        error={fieldMessage(code)}
-      />
-      <Button type="submit" className="self-start" aria-disabled={busy || stale || !dirty}>
-        {t(busy ? 'saving' : 'operators:saveName')}
-      </Button>
-    </form>
   );
 }

@@ -25,12 +25,4 @@ export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
   'setStationServiceState',
   // P2-14
   'getLiveMap',
-  // P2-35
-  'createDeviceToken',
-  'getDeviceSelf',
-  'listDevices',
-  'blockDevice',
-  'allowDevice',
-  'removeDevice',
-  'replaceDevice',
 ]);

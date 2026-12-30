@@ -255,7 +255,91 @@ async function aPlace(kind: 'host_group' | 'station' | 'layout', key: Permission
   return { branch, id, as: await holdingAt(branch, key) };
 }
 
+/** A PC of a new branch, added with its setup key, as the client does it. */
+async function aPc() {
+  const code = await aSetupCode();
+  const pc = {
+    setupKey: code.key,
+    macAddress: `02:${randomUUID().slice(0, 8).match(/../g)?.join(':')}:01`,
+    clientVersion: '1.0.0',
+  };
+  const added = await harness.request('POST', '/devices/hello', { body: pc });
+  expect(added.status).toBe(200);
+  return {
+    ...code,
+    pc,
+    id: added.json?.deviceId as string,
+    stationId: added.json?.stationId as string,
+  };
+}
+
+const deviceRow = (id: string) => one('SELECT * FROM devices WHERE id = $1', [id]);
+
+/** Block, allow again or remove a PC that starts in `from`. */
+async function deviceChange(from: 'active' | 'blocked', to: string): Promise<Call> {
+  const device = await aPc();
+  await harness.query('UPDATE devices SET status = $2 WHERE id = $1', [device.id, from]);
+  return {
+    as: await holdingAt(device.branch, 'devices.manage'),
+    params: { branchId: device.branch, deviceId: device.id },
+    body: { version: (await deviceRow(device.id)).version },
+    verify: async () => {
+      expect((await deviceRow(device.id)).status).toBe(to);
+    },
+  };
+}
+
 const ALLOWED: Record<string, () => Promise<Call>> = {
+  createDeviceToken: async () => {
+    const device = await aPc();
+    return {
+      body: { ...device.pc, bootId: randomUUID() },
+      verify: (reply) => expect(reply.json?.device).toMatchObject({ deviceId: device.id }),
+    };
+  },
+
+  getDeviceSelf: async () => {
+    const device = await aPc();
+    const reply = await harness.request('POST', '/devices/token', {
+      body: { ...device.pc, bootId: randomUUID() },
+    });
+    return {
+      as: { id: device.id, username: '', token: reply.json?.accessToken as string },
+      verify: (me) => expect(me.json).toMatchObject({ deviceId: device.id }),
+    };
+  },
+
+  listDevices: async () => {
+    const device = await aPc();
+    return {
+      as: await holdingAt(device.branch, 'hosts.view'),
+      params: { branchId: device.branch },
+      verify: (reply) => expect(idsOf(reply)).toEqual([device.id]),
+    };
+  },
+
+  blockDevice: () => deviceChange('active', 'blocked'),
+  allowDevice: () => deviceChange('blocked', 'active'),
+  removeDevice: () => deviceChange('active', 'removed'),
+
+  replaceDevice: async () => {
+    const old = await aPc();
+    const added = await harness.request('POST', '/devices/hello', {
+      body: { ...old.pc, macAddress: '02:00:00:ac:ce:02' },
+    });
+    const id = added.json?.deviceId as string;
+    return {
+      as: await holdingAt(old.branch, 'devices.manage'),
+      params: { branchId: old.branch, deviceId: id },
+      body: { version: (await deviceRow(id)).version, stationId: old.stationId },
+      verify: async () => {
+        expect((await deviceRow(old.id)).status).toBe('removed');
+        const host = await one('SELECT station_id FROM hosts WHERE device_id = $1', [id]);
+        expect(host.station_id).toBe(old.stationId);
+      },
+    };
+  },
+
   listCustomers: async () => {
     const id = await createMember(world, world.own);
     return {
@@ -1025,6 +1109,18 @@ describe('every Phase 1 operation has a successful call', () => {
 
 /** A refused call for each public operation that is reachable from outside. */
 const DENIED: Record<string, { call: Omit<Call, 'verify'>; status: number; code: string }> = {
+  createDeviceToken: {
+    call: {
+      body: {
+        setupKey: FAKE_KEY,
+        macAddress: '02:00:00:00:00:01',
+        bootId: '00000000-0000-0000-0000-000000000000',
+        clientVersion: '1.0.0',
+      },
+    },
+    status: 401,
+    code: 'setup_key_invalid',
+  },
   getServerProof: {
     call: { query: `?keyId=${'0'.repeat(16)}&nonce=${NONCE}` },
     status: 401,

@@ -22,6 +22,11 @@ import type { Transaction } from './database.js';
  *   5a. the PC lock of a branch, exclusive (`lockBranchPcs`): revoking a setup key or archiving the
  *       branch, before the key row is written or the branch row is taken FOR UPDATE
  *   6. writes: assignments, sessions
+ * Block, allow again, remove and replace of a PC (P2-35) take 0 to 2, then 5a, then the device
+ * rows FOR UPDATE, then the station rows FOR NO KEY UPDATE by id, then the session rows. A member
+ * disable or reset locks session rows and then only key shares the station (the event it inserts),
+ * which that lock lets through. A token request of a PC is like a hello (PC lock shared, key read
+ * again); it takes no row lock, except that flagging a duplicate updates the device row.
  * A permission-set edit (P1-18) takes, instead of 3 to 5: the operator rows of everyone who holds
  * the set, ordered by id (`loadTargetGrantsIn`), and only then the set row FOR UPDATE. Before that
  * upgrade it can already hold the set FOR SHARE (through the caller or an earlier holder) while it

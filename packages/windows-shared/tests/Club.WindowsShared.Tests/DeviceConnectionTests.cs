@@ -47,7 +47,7 @@ public sealed class DeviceConnectionTests : IDisposable
     }
 
     private DeviceConnection Connection(
-        FakeClubServer server, Func<IPAddress, string?>? mac = null)
+        FakeClubServer server, Func<IPAddress, string?>? mac = null, Guid? bootId = null)
     {
         // The fake does not listen on 443, so the code names its port.
         var finder = new ServerFinder(
@@ -58,7 +58,7 @@ public sealed class DeviceConnectionTests : IDisposable
             _authority.Trust());
         return new DeviceConnection(
             finder,
-            new DeviceOptions(mac ?? (_ => "3c:7c:3f:1a:2b:4c"), Boot, "2.0.0", "PC-07"),
+            new DeviceOptions(mac ?? (_ => "3c:7c:3f:1a:2b:4c"), bootId ?? Boot, "2.0.0", "PC-07"),
             _listener,
             _log,
             TimeProvider.System,
@@ -166,6 +166,30 @@ public sealed class DeviceConnectionTests : IDisposable
             Assert.Equal(2, server.Paths.Count(path => path == "/api/v1/devices/proof"));
             Assert.Contains("disconnected", _listener.Events);
             Assert.NotEmpty(_waits);
+        });
+    }
+
+    [Fact]
+    public async Task Every_connection_and_token_of_one_run_has_the_same_boot_id()
+    {
+        await using var server = new FakeClubServer(_authority);
+
+        await Run(Connection(server, bootId: BootId.Current), async () =>
+        {
+            await Until(() => Sent(server, "heartbeat").Any());
+            await server.DropSocketAsync();
+            await Until(() => Sent(server, "authenticate").Count() >= 2);
+            var before = Sent(server, "heartbeat").Count();
+            await Until(() => Sent(server, "heartbeat").Count() > before + 1);
+
+            var tokens = server.Requests
+                .Where(request => request.Path == "/api/v1/devices/token")
+                .Select(request => JsonDocument.Parse(request.Body).RootElement.GetProperty("bootId").GetGuid())
+                .ToList();
+            Assert.True(tokens.Count >= 2);
+            var all = tokens.Concat(Sent(server, "authenticate").Concat(Sent(server, "heartbeat"))
+                .Select(message => message.GetProperty("bootId").GetGuid()));
+            Assert.All(all, id => Assert.Equal(BootId.Current, id));
         });
     }
 

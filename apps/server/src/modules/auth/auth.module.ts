@@ -3,6 +3,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import type { Logger } from 'pino';
 import { LOGGER } from '../../common/tokens.js';
 import { AccessTokenService } from './access-token.js';
+import { DeviceTokenService } from './device-token.js';
 import { AuditService } from '../audit/index.js';
 import { AccessTokenPrincipalSource } from './access-token-principal.source.js';
 import { AUDIT_PORT, AUTH_AUDIT_ACTIONS } from './audit-port.js';
@@ -113,6 +114,10 @@ export class AuthModule implements OnModuleInit {
           provide: AccessTokenService,
           useValue: tokens,
         },
+        {
+          provide: DeviceTokenService,
+          useValue: new DeviceTokenService(config.jwtKey, config.jwtKeyId),
+        },
         { provide: AUDIT_PORT, useClass: AuthAuditWriter },
         LoginService,
         ChangePasswordService,
@@ -126,6 +131,7 @@ export class AuthModule implements OnModuleInit {
         UnlockService,
         PasswordHasher,
         AccessTokenService,
+        DeviceTokenService,
         AUTH_CLOCK,
         SessionsModule,
       ],

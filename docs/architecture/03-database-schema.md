@@ -416,7 +416,8 @@ Notes
 - **Setup keys** are stored only as SHA-256. A live key takes slot 1 or 2 (partial unique index), so a branch
   has at most two. A revoked key stays revoked (trigger).
 - **Sessions.** Partial unique indexes: one non-ended session per `customer_id` and one per `station_id`. An ended
-  session cannot be updated (trigger). `boot_id` tells a reboot from a lost connection.
+  session cannot be updated (trigger). `boot_id` tells a new start of the PC or of its
+  client service, which ends the session, from a lost connection (ADR 0024).
 - `session_events` is append-only; `started` and `ended` occur once per session.
 - The status shown on the map (offline / idle / in use / locked / connection lost / maintenance / out of order)
   is computed from the connection, the session, `staff_locked` and `service_state`. It is not stored.

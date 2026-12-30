@@ -157,7 +157,7 @@
     },
     "SessionEndReason": {
       "type": "string",
-      "description": "Why a session ended. member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.",
+      "description": "Why a session ended. pc_rebooted: the PC came back with a new boot id, after a reboot or a restart of its client service (ADR 0024). member_disabled and password_reset: staff disabled the member or reset their password, which signs them out.",
       "enum": [
         "signed_out",
         "ended_by_operator",
