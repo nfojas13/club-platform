@@ -95,6 +95,11 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### Phase 2 client shell
 
+- **Anyone at two or more PCs can lock a branch's staff unlock code** for 15 minutes at a time, by typing wrong
+  codes until the branch limit is reached (20 wrong tries in 15 minutes over all PCs, 5 in 5 minutes per PC).
+  Every PC of the branch then refuses the right code too. The recovery code is the way out (P2-20).
+- **Switching a seat from `lock_on` to `follow_image` needs only `hosts.manage`**, although it leaves the seat
+  unlocked where the lock default of the PC image is off.
 - **Certificate revocation is not checked** by the PC's connection (the .NET default). A stolen server
   certificate stays accepted until it expires. Decide with the real certificates in P2-28: an online check
   needs the PCs to reach the issuer, and a club with no internet must still connect.

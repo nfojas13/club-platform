@@ -43,7 +43,7 @@ more. Generated files and lockfiles do not count. A task that turns out larger t
 | Image | Holds only the setup code (server name and setup key; assume customers can read it), an optional fixed server address, the hash of a recovery code, the guest account name and the lock default | ADR 0023, 0026 |
 | Session time | Server and database clock only. The PC shows a count from server times | [ADR 0024](../adr/0024-session-authority-offline-and-restart.md) |
 | PC control | The server sends the whole state of the seat; only message, restart and shut down are one-off commands | ADR 0024 |
-| Lost server | PC locks after 180 s. Server marks the session pending after 30 s. A **reboot ends the session** | ADR 0024 |
+| Lost server | PC locks after 180 s. Server marks the session pending after 30 s. A **reboot or a restart of the client service ends the session** | ADR 0024 |
 | LAN helper | A small container on the server's own network answers the discovery question and sends Wake-on-LAN packets; a woken PC boots from the network | [ADR 0025](../adr/0025-wake-on-lan-sender.md) |
 | Lock screen safety | Staff code (server reachable), recovery code (always), administrator account, per-seat switch; lock off until switched on | [ADR 0026](../adr/0026-phase-2-lock-screen-and-ways-out.md) |
 
@@ -211,10 +211,21 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
 - [ ] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
 - [ ] When staff end a session by disabling the member or resetting the password (P2-09), a connected PC gets the new seat state within 1 s of the commit, and so locks
+- [ ] Socket authenticate locks the `devices` row, the same row every session start locks, and compares the boot id with `sessions.boot_id` under that lock. If they differ, the old session ends in that same transaction, before any seat state is sent
+- [ ] Seat state never includes a session with another boot id than the socket's
+- [ ] A socket counts as live only while a ping answer or heartbeat came within the last 30 s, so a half-open one cannot keep a restarted PC out for longer
+- [ ] A refused or replaced socket never changes the session or `last_seen_at`, also with messages already on their way
+- [ ] Tests: a new boot id while the session is active and while it is pending; a crash between authenticate and seat state; a late heartbeat and close of a replaced socket; a half-open socket past 30 s
+- [ ] `LiveHosts` connected, heard and disconnected require a unique socket id (not optional), so a late call of an old socket never touches the entry of a newer one
+- [ ] `connected()` is never called for an older socket after a newer one of the same PC; tested with two sockets that authenticate at the same moment
+- [ ] Blocking, removing or replacing a PC (both PCs of a replace) and revoking its setup key close its sockets; `duplicate_device` is decided from real sockets
+- [ ] `host.config` (the PC settings) is sent after authentication and on every change; this is also the open part of P2-08
+- [ ] A change of `lockMode` or of a trial release is pushed to the connected PC
+- [ ] Rate limiting of the device routes is settled before more device routes are added
 - Note (P2-05 review): A heartbeat does not bump `devices.version`.
 
 #### P2-11 Member and guest sign-in from a PC
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-35 | Status: not started
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-10, P2-35 | Status: not started
 - [ ] Wrong name, wrong password and disabled member give the same answer and similar timing; limits apply per name and PC
 - [ ] A temporary password allows only choosing a new one
 - [ ] One session per member and per station, also under 20 simultaneous attempts; a member already active elsewhere is refused, and a pending session of theirs is ended and replaced
@@ -227,12 +238,18 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
 - [ ] Login and change-password also check, under that lock, that the password hash is still the one they verified; if not, the answer is `invalid_credentials` and no session starts
 - [ ] Change-password locks the customer row `FOR UPDATE` from that check to the write, so it never overwrites a reset by staff
+- [ ] Every session start locks the `devices` row first, then the customer row; under the device lock it checks that the PC's socket is live with the token's boot id and stores that id in `sessions.boot_id`
+- [ ] `/client/me` never includes a session with another boot id than the token's
+- [ ] Tests: a sign-in racing with an authenticate of a new boot id, in both orders, leaves no open session with the old id; `/client/me` with an old token shows no session
+- [ ] Every session start, and any later move of a session to another station, locks the station row `FOR SHARE` after the `devices` row and before the customer row and any session row. Then, in a new statement (`READ COMMITTED`) and before the insert, it checks again that the station is not retired, still has the same PC, and that the PC is active
+- [ ] Test: a session start running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
+- [ ] Retiring a station with an open session is refused; tested against a session start at the same moment, in both orders
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-12 Lost connections, resume, reboot and server restart
 Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-10, P2-11 | Status: not started
-- [ ] No heartbeat for 30 s makes the session pending; a return of the same boot in time resumes it
-- [ ] A PC that connects with a new boot id ends the old session (`pc_rebooted`); nothing is resumed after a reboot
+- [ ] No heartbeat for 30 s makes the session pending; a return in time with the same boot id (the client service kept running) resumes it
+- [ ] A PC that connects with a new boot id ends the old session (`pc_rebooted`), also one that is not pending yet; nothing is resumed after a reboot or after a crash or restart of the client service
 - [ ] It ends after the offline timeout, counted from the later of the last heartbeat and the time the API became available again; nothing ends while the API is down
 - [ ] A PC returning after more than 15 minutes does not resume (Q36)
 - [ ] A PC that reports it signed out, or that the recovery code was used, is audited; such a report can only end a session
@@ -240,6 +257,8 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [ ] Tests move a test clock; none of them sleeps for minutes
 - [ ] A recovery report without a session id ends nothing
 - [ ] A pending session ended by a disable or a password reset is never resumed: the PC that returns gets the seat state without a session
+- [ ] Pending returns to active only when the boot ids are equal, by a conditional update that also checks that the session is still pending; if it changes no row, nothing is resumed
+- [ ] Tests: a resume racing with the timeout job, a disable and a staff sign-out ends with one outcome and one event; an offline sign-out followed by a service restart is not resumed; a replaced or refused socket resumes nothing
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 
 #### P2-13 Staff seat actions and PC commands
@@ -250,6 +269,11 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Maintenance is refused while someone is signed in
 - [ ] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
 - [ ] A double submit acts once; every action is audited with who and which PC; `hosts.control` is enforced per branch
+- [ ] A staff sign-in locks the `devices` row first, then the customer row; under the device lock it checks that the PC's socket is live and stores that socket's boot id in `sessions.boot_id`
+- [ ] Test: a staff sign-in racing with an authenticate of a new boot id, in both orders, leaves no open session with the old id
+- [ ] A staff sign-in, and any move of a session to another station by staff, locks the station row `FOR SHARE` after the `devices` row and before the customer row and any session row. Then, in a new statement (`READ COMMITTED`) and before the insert, it checks again that the station is not retired, still has the same PC, and that the PC is active
+- [ ] Test: a staff sign-in running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
+- [ ] Retiring a station with an open session is refused, also when it was started by staff; tested against a staff sign-in at the same moment
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
 
@@ -261,6 +285,7 @@ Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2
 - [ ] A station going offline produces an event although the PC sends nothing
 - [ ] The map says when a seat has the lock off or a trial release
 - [ ] A session ended by a disable or a password reset (P2-09) sends its map events like any other end, to the branch of the seat, which may not be the member's home branch
+- [ ] `station.updated` is published when a station is renamed, moved to another group or retired (`removed: true`), and when its `lockMode` or trial release changes
 
 #### P2-15 LAN helper: Wake-on-LAN
 Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13, P2-37 | Status: not started
@@ -280,6 +305,7 @@ Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02
 - [x] Sends its warnings and errors to the server, from a small buffer in memory
 - [x] No redirect is followed; certificate and server proof are checked again on every new connection; the setup key, tokens and passwords go only to the endpoint that passed
 - [x] After a fast reboot, `duplicate_device` is retried with back-off and recovers without staff action
+- [ ] Every start of the client service makes a new random boot id, kept in memory only; all connections and tokens of that run use the same one (ADR 0024, human 2026-12-29)
 
 #### P2-17 Client state machine
 Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-02 | Status: done
@@ -287,6 +313,7 @@ Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [x] Start-up follows the image's lock default until the server answers, then the seat's switch (ADR 0026)
 - [x] With no server contact for the offline timeout it locks, measured with a monotonic clock; changing the PC's clock changes nothing
 - [x] A sign-out while offline locks at once and is reported after reconnecting
+- Note (human, 2026-12-29): A sign-out not yet reported is lost if the service crashes or restarts. The new boot id of the next start then ends that session (ADR 0024; code in P2-16, server in P2-10 and P2-12).
 
 #### P2-18 Service starts and watches the window; secured pipe
 Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-02 | Status: in progress
@@ -301,8 +328,10 @@ Owner: windows-builder | Rules: 1, 10 | High-risk: yes | Size: L | Depends on: P
 - [ ] "Searching for the server" and "this PC is blocked or removed, ask staff" are shown as such, the latter with the MAC address
 - [ ] Member sign-in, forced password change, guest button (hidden when turned off), end session, staff message
 - [ ] After sign-in the window shows the name and time used from server times
+- [ ] After a crash or restart of the client service no window, also not one left open, shows the old session; the user signs in again (ADR 0024)
 - [ ] The window never stores a password; all text is in English and Filipino
 - [ ] When the lock is off for this PC the screens run in an ordinary window
+- [ ] The window drops everything it knows about the session as soon as the pipe is lost, and shows no user until the service sends a new state; tested by ending the service while someone is signed in
 
 #### P2-20 Ways out of the lock
 Owner: windows-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-08, P2-19 | Status: not started
@@ -312,6 +341,10 @@ Owner: windows-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-0
 - [ ] Stopping the service on purpose closes the window; a crash of the service or window does not unlock
 - [ ] An administrator account is never locked, so maintenance mode of the image is not blocked
 - [ ] Each way out is a numbered step in the trial checklist; Safe Mode is not counted as one
+- [ ] A clean stop of the service also ends windows left over from an earlier run, even if no new window was ever heard
+- [ ] With the lock default off, leftover windows are not ended until the server's config has arrived or the lock is known to be on
+- [ ] A second copy of the service, which cannot get the pipe, stops starting windows
+- [ ] A window that hangs before its first request is replaced
 
 #### P2-21 Commands on the PC
 Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13, P2-19 | Status: not started
@@ -319,6 +352,8 @@ Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13
 - [ ] An expired or repeated command id is ignored; the result is reported
 - [ ] Restart and shutdown use fixed Windows calls; no text from the server is run
 - [ ] In development they only log
+- [ ] A staff message on an idle PC expires and leaves the screen by itself
+- [ ] A staff message comes to the front over a full-screen program
 
 #### P2-22 Put the client into the diskless image, update and remove it
 Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2-18, P2-20 | Status: not started
@@ -330,6 +365,7 @@ Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2
 - [ ] Running it again updates the client and keeps the settings; one script removes everything it added
 - [ ] It warns clearly when the guest account is an administrator, and refuses Entra ID accounts
 - [ ] Uses no feature of a particular diskless product; the steps are written in product-neutral words
+- [ ] Windows fast startup is off in the image: the script makes sure of it, checks it again on every run and says clearly when it is still on (ADR 0024); tested with it on
 
 #### P2-23 Web: hosts, groups and PC settings
 Owner: web-builder | Rules: 10 | High-risk: no | Size: M | Depends on: P2-07, P2-08 | Status: not started
@@ -391,6 +427,7 @@ Owner: test-engineer | Rules: 1, 10, 11 | High-risk: no | Size: L | Depends on: 
 - [ ] Named tests exist for rules 1, 10 and 11, for example `rule-11 a server restart keeps an active session`
 - [ ] Races are covered: two sign-ins for one member, two for one PC, revoke during sign-in
 - [ ] `planned-operations.ts` is empty: every operation of the contract is served and tested
+- [ ] The boot id is covered end to end: a restarted client service with an active, a pending and an offline signed-out session never gets the old session back
 
 #### P2-32 Web end-to-end tests
 Owner: test-engineer | Rules: 10 | High-risk: no | Size: M | Depends on: P2-23, P2-24, P2-26, P2-27, P2-30, P2-36 | Status: not started
@@ -404,6 +441,7 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P2-15, P2-21, 
 - [ ] Architecture documents, KNOWN-PROBLEMS, PRE-LAUNCH and the wiki match what was built
 - [ ] The human has run the checklist and approved the demo
 - [ ] `planned-operations.ts` is empty before the phase demo
+- [ ] The trial checklist also has: end the client service while signed in, and again after an offline sign-out; shut down and switch on while signed in. Nobody is signed in afterwards
 
 #### P2-35 PC tokens, block, remove and replace
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-06 | Status: not started
@@ -416,6 +454,8 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - [ ] A token needs a setup key of the device's branch (else `device_unknown`), and is bound to the key and the boot id; a revoked key stops it at once
 - [ ] While a socket is live with another boot id, token requests answer `duplicate_device` and the seat is flagged
 - [ ] A route mark for the device audience; the access matrix shows that a device token is refused on operator routes, as operator tokens are on device routes
+- [ ] A socket counts as live only within the 30 s limit of P2-10, so a dead one does not keep answering `duplicate_device`
+- [ ] A token request never ends, resumes or refreshes a session, and does not change `last_seen_at`; tested with an active and a pending session and a new boot id
 - Note (P2-05 review): Removing a PC deletes its `hosts` row in the same transaction, with the device row locked; blocking takes the same lock (a blocked PC keeps its seat).
 
 #### P2-36 Web: managing added PCs

@@ -11,6 +11,7 @@ import { ProblemCodes, ProblemException, notFound } from '../../common/errors/pr
 import { LOGGER } from '../../common/tokens.js';
 import { BranchResolverRegistry, type BranchRef } from './branch-resolvers.js';
 import { ACCESS_METADATA, type AccessMark } from './decorators.js';
+import { DeviceSourceRegistry, type DeviceRequest } from './device-source.js';
 import { PermissionService, type PermissionSnapshot } from './permission.service.js';
 import {
   PRINCIPAL_SOURCE,
@@ -57,6 +58,8 @@ export class PermissionGuard implements CanActivate {
     @Inject(BranchResolverRegistry) private readonly resolvers: BranchResolverRegistry,
     @Inject(PRINCIPAL_SOURCE) private readonly principals: PrincipalSource,
     @Inject(LOGGER) private readonly logger: Logger,
+    /** Left out: every device route is refused. */
+    @Inject(DeviceSourceRegistry) private readonly devices?: DeviceSourceRegistry,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -71,6 +74,15 @@ export class PermissionGuard implements CanActivate {
       // decide anything but public routes. Deny either way.
       this.logger.error({ handler: context.getHandler().name }, 'access denied: no way to decide');
       throw forbidden();
+    }
+
+    // A PC: its own audience, decided by its own source. An operator token means nothing here.
+    if (mark.kind === 'device') {
+      const pc = context.switchToHttp().getRequest<DeviceRequest>();
+      const device = await this.devices?.deviceOf(pc);
+      if (device === undefined) throw unauthenticated();
+      pc.device = device;
+      return true;
     }
 
     const request = context.switchToHttp().getRequest<AccessRequest>();

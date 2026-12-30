@@ -1,6 +1,7 @@
 import { Module, type DynamicModule, type ModuleMetadata, type Type } from '@nestjs/common';
 import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { BranchResolverRegistry } from './branch-resolvers.js';
+import { DeviceSourceRegistry } from './device-source.js';
 import { PermissionGuard } from './permission.guard.js';
 import { PermissionService } from './permission.service.js';
 import { PRINCIPAL_SOURCE, type PrincipalSource } from './principal.js';
@@ -36,12 +37,13 @@ export class AccessControlModule {
       providers: [
         PermissionService,
         BranchResolverRegistry,
+        DeviceSourceRegistry,
         RouteAccessVerifier,
         { provide: PRINCIPAL_SOURCE, useClass: options.principalSource },
         { provide: ACCESS_OPTIONS, useValue: options },
         { provide: APP_GUARD, useClass: PermissionGuard },
       ],
-      exports: [PermissionService, BranchResolverRegistry, PRINCIPAL_SOURCE],
+      exports: [PermissionService, BranchResolverRegistry, DeviceSourceRegistry, PRINCIPAL_SOURCE],
     };
   }
 }

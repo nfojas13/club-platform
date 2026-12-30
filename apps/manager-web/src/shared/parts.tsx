@@ -86,6 +86,8 @@ interface Field {
   optional?: boolean;
   secret?: boolean;
   hint?: string;
+  /** Whose password it is, so that a password manager does not file it as the operator's own. */
+  account?: string | undefined;
   schema: Parameters<typeof validateForm<Record<string, string>>>[0];
 }
 
@@ -171,9 +173,13 @@ export function ActionDialog<T = Operator>({
       return onClose();
     }
     if (
-      ['operator_already_disabled', 'operator_not_disabled', 'branch_already_archived'].some(
-        (other) => hasCode(error, other),
-      )
+      [
+        'operator_already_disabled',
+        'operator_not_disabled',
+        'branch_already_archived',
+        'member_disabled',
+        'member_not_disabled',
+      ].some((other) => hasCode(error, other))
     ) {
       await reload();
     }
@@ -214,6 +220,16 @@ export function ActionDialog<T = Operator>({
         <FormError>
           {blocked ?? message ?? (code && t('errors:problem.validation_failed'))}
         </FormError>
+        {field?.account && (
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            value={field.account}
+            readOnly
+            hidden
+          />
+        )}
         {field && (
           <TextField
             ref={input}

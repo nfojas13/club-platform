@@ -43,6 +43,8 @@ export type PermissionScope = 'organization' | 'branch-filtered';
 
 export type AccessMark =
   | { readonly kind: 'public' }
+  /** A PC with a device token, never an operator. */
+  | { readonly kind: 'device' }
   | {
       readonly kind: 'any-operator';
       readonly allowedWhilePasswordChange: boolean;
@@ -75,6 +77,9 @@ export interface RequirePermissionOptions {
 
 /** No sign-in needed. Only for the routes the contract marks `x-public`. Method level only. */
 export const Public = (): CustomDecorator => SetMetadata(ACCESS_METADATA, { kind: 'public' });
+
+/** A PC with a device token. Only for the routes the contract marks `x-device`. */
+export const DeviceOnly = (): CustomDecorator => SetMetadata(ACCESS_METADATA, { kind: 'device' });
 
 /**
  * Any signed-in, active operator, for their own data only (`x-any-operator`).

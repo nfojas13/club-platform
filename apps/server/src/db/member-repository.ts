@@ -1,3 +1,4 @@
+import { endSessionsWhere } from './play-session-end.js';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Transaction } from './database.js';
 import { escapeLike } from './operator-admin-repository.js';
@@ -136,22 +137,6 @@ export const memberRepository = {
     reason: 'member_disabled' | 'password_reset',
     newEventId: () => string,
   ): Promise<string[]> {
-    const res = await tx.db.execute<{ id: string; branchId: string; stationId: string }>(
-      sql`UPDATE sessions
-          SET status = 'ended', ended_at = greatest(now(), started_at), end_reason = ${reason},
-              version = version + 1
-          WHERE customer_id = ${customerId}::uuid AND status <> 'ended'
-          RETURNING id::text AS "id", branch_id::text AS "branchId", station_id::text AS "stationId"`,
-    );
-    for (const session of res.rows) {
-      await tx.db.execute(
-        sql`INSERT INTO session_events
-              (id, session_id, branch_id, type, station_id, host_group_id, end_reason)
-            SELECT ${newEventId()}::uuid, ${session.id}::uuid, ${session.branchId}::uuid, 'ended',
-                   st.id, st.host_group_id, ${reason}
-            FROM stations st WHERE st.id = ${session.stationId}::uuid`,
-      );
-    }
-    return res.rows.map((s) => s.id);
+    return endSessionsWhere(tx, sql`customer_id = ${customerId}::uuid`, reason, newEventId);
   },
 };

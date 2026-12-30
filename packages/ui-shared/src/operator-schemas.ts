@@ -21,23 +21,28 @@ export const nameSchema = trimmed(100).refine((value) => !NAME_FORBIDDEN_CHARACT
   error: 'forbidden_characters',
 });
 
-/** 10 to 128 characters after NFKC, counted as the server counts them. */
-const temporaryPassword = z.string().superRefine((value, context) => {
-  const length = [...value.normalize('NFKC')].length;
-  const code =
-    value === '' ? 'required' : length < 10 ? 'too_small' : length > 128 ? 'too_big' : undefined;
-  if (code) context.addIssue({ code: 'custom', message: code });
-});
+/** Up to 128 characters after NFKC, counted as the server counts them. */
+export const passwordOfAtLeast = (min: number) =>
+  z.string().superRefine((value, context) => {
+    const length = [...value.normalize('NFKC')].length;
+    const code =
+      value === '' ? 'required' : length < min ? 'too_small' : length > 128 ? 'too_big' : undefined;
+    if (code) context.addIssue({ code: 'custom', message: code });
+  });
+
+const temporaryPassword = passwordOfAtLeast(10);
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .min(1, { error: 'required', abort: true })
+  .min(3, { error: 'too_small', abort: true })
+  .max(64, { error: 'too_big', abort: true })
+  .regex(/^[A-Za-z0-9._-]+$/, { error: 'invalid_format' });
 
 export const createOperatorSchema = z.object({
   displayName: nameSchema,
-  username: z
-    .string()
-    .trim()
-    .min(1, { error: 'required', abort: true })
-    .min(3, { error: 'too_small', abort: true })
-    .max(64, { error: 'too_big', abort: true })
-    .regex(/^[A-Za-z0-9._-]+$/, { error: 'invalid_format' }),
+  username: usernameSchema,
   temporaryPassword,
 });
 export const renameOperatorSchema = z.object({ displayName: nameSchema });
