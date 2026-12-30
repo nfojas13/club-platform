@@ -7,18 +7,6 @@
  * Only ever take lines away.
  */
 export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
-  // P2-07
-  'listHostGroups',
-  'createHostGroup',
-  'updateHostGroup',
-  'deleteHostGroup',
-  'listStations',
-  'updateStation',
-  'retireStation',
-  'listLayouts',
-  'createLayout',
-  'updateLayout',
-  'deleteLayout',
   // P2-08
   'getPcSettings',
   'updatePcSettings',

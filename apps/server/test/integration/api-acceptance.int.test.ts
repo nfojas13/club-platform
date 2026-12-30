@@ -243,6 +243,18 @@ async function aSetupCode() {
   return { branch, as, key, id: made.json?.id as string, keyId: made.json?.keyId as string };
 }
 
+/** A new branch with one host group, station or layout in it, and an operator of that branch. */
+async function aPlace(kind: 'host_group' | 'station' | 'layout', key: PermissionKey) {
+  const branch = await harness.createBranch();
+  const sql = {
+    host_group: `INSERT INTO host_groups (id, branch_id, name) VALUES (uuidv7(), $1, 'Zone') RETURNING id`,
+    station: `INSERT INTO stations (id, branch_id, number, name) VALUES (uuidv7(), $1, 1, 'PC 1') RETURNING id`,
+    layout: `INSERT INTO layouts (id, branch_id, name) VALUES (uuidv7(), $1, 'Floor') RETURNING id`,
+  }[kind];
+  const id = (await one(sql, [branch])).id as string;
+  return { branch, id, as: await holdingAt(branch, key) };
+}
+
 /** A PC of a new branch, added with its setup key, as the client does it. */
 async function aPc() {
   const code = await aSetupCode();
@@ -914,6 +926,128 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       for (const item of itemsOf(reply)) expect(item.branchId).toBe(world.own);
     },
   }),
+  listHostGroups: async () => {
+    const place = await aPlace('host_group', 'hosts.view');
+    return {
+      as: place.as,
+      params: { branchId: place.branch },
+      verify: (reply) => expect(idsOf(reply)).toEqual([place.id]),
+    };
+  },
+  createHostGroup: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'hosts.manage'),
+      params: { branchId: branch },
+      headers: { 'idempotency-key': randomUUID() },
+      body: { name: 'New Name' },
+      verify: async (reply) => {
+        const row = await one('SELECT name FROM host_groups WHERE id = $1', [reply.json?.id]);
+        expect(row.name).toBe('New Name');
+      },
+    };
+  },
+  updateHostGroup: async () => {
+    const place = await aPlace('host_group', 'hosts.manage');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, hostGroupId: place.id },
+      body: { version: 1, name: 'Renamed' },
+      verify: async () => {
+        const rows = await harness.query('SELECT name FROM host_groups WHERE id = $1', [place.id]);
+        expect(rows).toEqual([{ name: 'Renamed' }]);
+      },
+    };
+  },
+  deleteHostGroup: async () => {
+    const place = await aPlace('host_group', 'hosts.manage');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, hostGroupId: place.id },
+      query: '?version=1',
+      verify: async () => {
+        const rows = await harness.query('SELECT name FROM host_groups WHERE id = $1', [place.id]);
+        expect(rows).toEqual([]);
+      },
+    };
+  },
+  listStations: async () => {
+    const place = await aPlace('station', 'hosts.view');
+    return {
+      as: place.as,
+      params: { branchId: place.branch },
+      verify: (reply) => expect(idsOf(reply)).toEqual([place.id]),
+    };
+  },
+  updateStation: async () => {
+    const place = await aPlace('station', 'hosts.manage');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, stationId: place.id },
+      body: { version: 1, name: 'Renamed' },
+      verify: async () => {
+        const rows = await harness.query('SELECT name FROM stations WHERE id = $1', [place.id]);
+        expect(rows).toEqual([{ name: 'Renamed' }]);
+      },
+    };
+  },
+  retireStation: async () => {
+    const place = await aPlace('station', 'hosts.manage');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, stationId: place.id },
+      query: '?version=1',
+      verify: async () => {
+        const rows = await harness.query('SELECT retired FROM stations WHERE id = $1', [place.id]);
+        expect(rows).toEqual([{ retired: true }]);
+      },
+    };
+  },
+  listLayouts: async () => {
+    const place = await aPlace('layout', 'hosts.view');
+    return {
+      as: place.as,
+      params: { branchId: place.branch },
+      verify: (reply) => expect(idsOf(reply)).toEqual([place.id]),
+    };
+  },
+  createLayout: async () => {
+    const branch = await harness.createBranch();
+    return {
+      as: await holdingAt(branch, 'hosts.manage'),
+      params: { branchId: branch },
+      headers: { 'idempotency-key': randomUUID() },
+      body: { name: 'New Name' },
+      verify: async (reply) => {
+        const row = await one('SELECT name FROM layouts WHERE id = $1', [reply.json?.id]);
+        expect(row.name).toBe('New Name');
+      },
+    };
+  },
+  updateLayout: async () => {
+    const place = await aPlace('layout', 'hosts.manage');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, layoutId: place.id },
+      body: { version: 1, name: 'Renamed' },
+      verify: async () => {
+        const rows = await harness.query('SELECT name FROM layouts WHERE id = $1', [place.id]);
+        expect(rows).toEqual([{ name: 'Renamed' }]);
+      },
+    };
+  },
+  deleteLayout: async () => {
+    const place = await aPlace('layout', 'hosts.manage');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, layoutId: place.id },
+      query: '?version=1',
+      verify: async () => {
+        const rows = await harness.query('SELECT name FROM layouts WHERE id = $1', [place.id]);
+        expect(rows).toEqual([]);
+      },
+    };
+  },
 };
 
 function send(op: Operation, call: Omit<Call, 'verify'>): Promise<ApiReply> {
