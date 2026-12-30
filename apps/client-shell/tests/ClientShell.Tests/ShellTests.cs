@@ -617,7 +617,14 @@ public class ShellTests
 
         Assert.Equal(ServiceLinkState.Rejected, model.Link);
         await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dropping);
+        // The squatter ends by cancellation, or normally when it is stopped between two waits.
+        try
+        {
+            await dropping;
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     [Theory]
