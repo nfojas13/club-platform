@@ -32,6 +32,12 @@ export class LiveHosts {
     if (this.#sockets.get(deviceId)?.socketId === socketId) this.#sockets.delete(deviceId);
   }
 
+  /** True when the PC is connected now with this boot id. */
+  isLive(deviceId: string, bootId: string): boolean {
+    const socket = this.#sockets.get(deviceId);
+    return socket?.bootId === bootId && performance.now() - socket.heardAt <= LIVE_SOCKET_MS;
+  }
+
   /** True when the PC is connected now with another boot id than this one. */
   isAnotherBoot(deviceId: string, bootId: string): boolean {
     const socket = this.#sockets.get(deviceId);

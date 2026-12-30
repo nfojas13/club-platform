@@ -22,6 +22,7 @@ import { CurrentOperatorService } from './current-operator.service.js';
 import { LoginService } from './login.service.js';
 import { PasswordHasher } from './password-hasher.js';
 import { SessionsModule } from '../sessions/index.js';
+import { ThrottleIdentifiers } from './throttle-identifiers.js';
 import { UnlockService } from './unlock.service.js';
 import {
   AccessTokenIssuerAdapter,
@@ -123,6 +124,7 @@ export class AuthModule implements OnModuleInit {
         ChangePasswordService,
         CurrentOperatorService,
         UnlockService,
+        ThrottleIdentifiers,
         AccessTokenPrincipalSource,
       ],
       // SessionsModule is re-exported so that operator management can end sessions (P1-17).
@@ -132,6 +134,7 @@ export class AuthModule implements OnModuleInit {
         PasswordHasher,
         AccessTokenService,
         DeviceTokenService,
+        ThrottleIdentifiers,
         AUTH_CLOCK,
         SessionsModule,
       ],

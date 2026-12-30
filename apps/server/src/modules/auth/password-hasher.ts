@@ -30,6 +30,8 @@ export class PasswordHasher {
   /** One at a time, apart from `#gate`: see `hashAdministrative`. */
   readonly #adminGate: Semaphore;
   readonly #options: { memoryCost: number; timeCost: number; parallelism: number };
+  /** One at a time, apart from `#gate`: see `verifyFromDevice`. */
+  readonly #deviceGate: Semaphore;
   #dummy: string | undefined;
 
   constructor(
@@ -39,6 +41,7 @@ export class PasswordHasher {
   ) {
     this.#gate = new Semaphore(concurrency, maxWaiting);
     this.#adminGate = new Semaphore(1, maxWaiting);
+    this.#deviceGate = new Semaphore(1, maxWaiting);
     this.#options = optionsOf(params);
   }
 
@@ -57,13 +60,15 @@ export class PasswordHasher {
 
   /** False for a wrong password and for a stored value that is not a valid Argon2 hash. */
   verify(storedHash: string, password: string): Promise<boolean> {
-    return this.#gate.run(async () => {
-      try {
-        return await verify(storedHash, normalizePassword(password));
-      } catch {
-        return false;
-      }
-    });
+    return this.#gate.run(() => matches(storedHash, password));
+  }
+
+  /**
+   * For a code typed at a PC. It waits in a lane of its own, one at a time, so that PCs cannot fill
+   * the queue that sign-in waits in. Throws QueueFullError.
+   */
+  verifyFromDevice(storedHash: string, code: string): Promise<boolean> {
+    return this.#deviceGate.run(() => matches(storedHash, code));
   }
 
   /** Hash of a password only if a slot is free right now (the upgrade of an old hash must never wait). */
@@ -118,6 +123,14 @@ export class PasswordHasher {
 
   needsRehash(storedHash: string): boolean {
     return this.upgradeTarget(storedHash) !== undefined;
+  }
+}
+
+async function matches(storedHash: string, password: string): Promise<boolean> {
+  try {
+    return await verify(storedHash, normalizePassword(password));
+  } catch {
+    return false;
   }
 }
 

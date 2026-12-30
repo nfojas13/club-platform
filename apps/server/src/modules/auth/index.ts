@@ -1,4 +1,5 @@
 export { AuthModule, type AuthModuleOptions } from './auth.module.js';
+export { ThrottleIdentifiers } from './throttle-identifiers.js';
 export { AUTH_CLOCK, type AuthClock } from './auth.tokens.js';
 export { loadArgon2Params, loadAuthConfig, type AuthConfig } from './auth.config.js';
 export { LoginService, type LoginInput, type LoginResult } from './login.service.js';

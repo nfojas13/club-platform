@@ -1,5 +1,6 @@
 import { isUsableMacAddress } from '@club/domain';
 import { z } from 'zod';
+import { MIN_MEMBER_PASSWORD_LENGTH, checkNewPassword } from '../auth/index.js';
 import { entityId, pageQuery, version } from '../operators/index.js';
 
 /* The contract's written forms (places.schema.json). The values are never echoed or logged. */
@@ -37,3 +38,55 @@ export const proofQuery = z.strictObject({
   keyId: z.string().regex(/^[0-9a-f]{16}$/),
   nonce: z.string().regex(/^[A-Za-z0-9_-]{22,43}$/),
 });
+
+export const pcSettingsBody = z.strictObject({
+  version,
+  guestSignInEnabled: z.boolean().optional(),
+  offlineTimeoutSeconds: z.number().int().min(60).max(600).optional(),
+  defaultHostGroupId: entityId.nullable().optional(),
+});
+
+/** Lengths count characters (code points), as the contract does. */
+const characters = (min: number, max: number) => (value: string) => {
+  const length = [...value].length;
+  return length >= min && length <= max;
+};
+
+export const staffCodeBody = z.strictObject({
+  version,
+  // 8 characters also after the normalization the hash applies.
+  staffCode: z
+    .string()
+    .refine(characters(8, 64))
+    .refine((value) => [...value.normalize('NFKC')].length >= 8),
+});
+
+/** Each character one up, or one down, from the one before; after 9 may come 0. */
+const sequential = (points: readonly number[], step: 1 | -1) =>
+  points.every((point, i) => {
+    const before = points[i - 1];
+    if (before === undefined || point - before === step) return true;
+    const digit = (value: number) => value >= 0x30 && value <= 0x39;
+    return digit(point) && digit(before) && point - before === -9 * step;
+  });
+
+/**
+ * A staff code that is guessed early: one the password policy refuses (a common one, at the member
+ * length of 8), one character repeated, or a run such as `abcdefgh` or `87654321`.
+ */
+export function isWeakStaffCode(staffCode: string): boolean {
+  const policy = checkNewPassword(
+    staffCode,
+    { username: '', displayName: '' },
+    MIN_MEMBER_PASSWORD_LENGTH,
+  );
+  if (policy !== undefined) return true;
+  const points = Array.from(
+    staffCode.normalize('NFKC').toLowerCase(),
+    (c) => c.codePointAt(0) ?? 0,
+  );
+  return new Set(points).size === 1 || sequential(points, 1) || sequential(points, -1);
+}
+
+/** Only the maximum is checked, so that every wrong code counts. */
+export const staffUnlockBody = z.strictObject({ staffCode: z.string().refine(characters(1, 64)) });

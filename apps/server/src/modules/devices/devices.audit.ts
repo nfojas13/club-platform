@@ -43,6 +43,21 @@ export const DEVICE_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
     },
   },
   {
+    action: 'pc_settings.updated',
+    entityType: 'pc_settings',
+    fields: {
+      guestSignInEnabled: { type: 'boolean' },
+      offlineTimeoutSeconds: { type: 'integer' },
+      defaultHostGroupId: { type: 'uuid' },
+    },
+  },
+  // Neither the code nor its hash: that it was set, by whom and when is the whole entry.
+  { action: 'pc_settings.staff_code_set', entityType: 'pc_settings', fields: {} },
+  { action: 'station.staff_unlocked', entityType: 'station', fields: {} },
+  { action: 'station.staff_unlock_failed', entityType: 'station', fields: {} },
+  // The branch limit of wrong codes was reached: once per window, on the PC that reached it.
+  { action: 'station.staff_unlock_limit_reached', entityType: 'station', fields: {} },
+  {
     action: 'setup_code.created',
     entityType: 'setup_code',
     fields: { keyId: { type: 'string', maxLength: 16 } },

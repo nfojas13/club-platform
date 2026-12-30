@@ -10,13 +10,17 @@ import {
 } from './devices.controller.js';
 import { DEVICES_CONFIG } from './devices.tokens.js';
 import { LiveHosts } from './live-hosts.js';
+import { PcSettingsController, StaffUnlockController } from './pc-settings.controller.js';
+import { PcSettingsService } from './pc-settings.service.js';
 import { PcBodyGuard } from './pc-body.guard.js';
 import { PcRateGuard } from './pc-rate.guard.js';
 import { PcShare } from './pc-share.js';
 import { SetupCodesService } from './setup-codes.service.js';
+import { StaffUnlockService } from './staff-unlock.service.js';
 
 /**
- * PCs: adding and setup codes (P2-06), tokens and managing them (P2-35). Needs what
+ * PCs: adding and setup codes (P2-06), tokens and managing them (P2-35), the branch's PC
+ * settings and staff code (P2-08). Needs what
  * `OrganizationModule` needs, and that module.
  */
 @Module({})
@@ -24,7 +28,13 @@ export class DevicesModule {
   static register(options: { readonly config: DevicesConfig }): DynamicModule {
     return {
       module: DevicesModule,
-      controllers: [DevicesController, SetupCodesController, BranchDevicesController],
+      controllers: [
+        DevicesController,
+        SetupCodesController,
+        BranchDevicesController,
+        PcSettingsController,
+        StaffUnlockController,
+      ],
       providers: [
         { provide: DEVICES_CONFIG, useValue: options.config },
         DeviceAddingService,
@@ -33,6 +43,8 @@ export class DevicesModule {
         LiveHosts,
         PcShare,
         SetupCodesService,
+        PcSettingsService,
+        StaffUnlockService,
         PcRateGuard,
         PcBodyGuard,
       ],
