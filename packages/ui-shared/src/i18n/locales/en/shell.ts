@@ -3,6 +3,7 @@ export const shell = {
   navigation: 'Main navigation',
   openMenu: 'Open menu',
   members: 'Members',
+  hosts: 'PCs and seats',
   operators: 'Operators',
   permissionSets: 'Permission sets',
   organization: 'Organization',

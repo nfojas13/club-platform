@@ -162,6 +162,7 @@ async function tabTo(user: ReturnType<typeof userEvent.setup>, target: HTMLEleme
 const SCREENS = [
   { path: '/', key: 'home' },
   { path: '/members', key: 'members' },
+  { path: '/pcs', key: 'hosts' },
   { path: '/operators', key: 'operators' },
   { path: '/permission-sets', key: 'permissionSets' },
   { path: '/organization', key: 'organization' },
@@ -192,6 +193,8 @@ describe('navigation shows only what the permissions and branch scope allow (hid
     // ADR 0017: branch-filtered lists need it in at least one branch.
     ['branches.view in one branch', inBranch(NORTH.id, 'branches.view'), ['Home', 'Branches']],
     ['customers.view in one branch', inBranch(NORTH.id, 'customers.view'), ['Home', 'Members']],
+    ['hosts.view in one branch', inBranch(NORTH.id, 'hosts.view'), ['Home', 'PCs and seats']],
+    ['hosts.manage alone', everywhere('hosts.manage'), ['Home']],
     ['customers.manage alone', everywhere('customers.manage'), ['Home']],
     [
       'a branch grant with no branch',

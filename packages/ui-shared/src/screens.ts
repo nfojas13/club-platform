@@ -2,7 +2,7 @@ import type { PermissionGrant, PermissionKey } from '@club/contracts';
 import { can, type PermissionScope } from './permissions.js';
 
 export type ScreenId =
-  'home' | 'members' | 'operators' | 'permissionSets' | 'organization' | 'branches';
+  'home' | 'members' | 'hosts' | 'operators' | 'permissionSets' | 'organization' | 'branches';
 
 interface ScreenAccess {
   readonly permission: PermissionKey;
@@ -14,6 +14,8 @@ const SCREEN_ACCESS: Record<ScreenId, ScreenAccess | null> = {
   home: null,
   // Members belong to the whole club: one branch is enough (ADR 0027).
   members: { permission: 'customers.view', scope: 'any-branch' },
+  // Seats belong to a branch: one is enough to open the screen.
+  hosts: { permission: 'hosts.view', scope: 'any-branch' },
   operators: { permission: 'operators.view', scope: 'organization' },
   permissionSets: { permission: 'operators.view', scope: 'organization' },
   organization: { permission: 'organization.view', scope: 'organization' },

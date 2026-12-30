@@ -82,6 +82,7 @@ describe('navigation', () => {
     expect(links()).toEqual([
       en.home,
       en.members,
+      en.hosts,
       en.operators,
       en.permissionSets,
       en.organization,
@@ -215,7 +216,7 @@ describe('keyboard', () => {
   it('reaches the skip link first, then every control in reading order', async () => {
     const { user } = open();
     const order: (string | null)[] = [];
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 12; i++) {
       await user.tab();
       const element = document.activeElement as HTMLElement & { labels?: NodeList };
       order.push(
@@ -232,6 +233,7 @@ describe('keyboard', () => {
       en.theme,
       en.home,
       en.members,
+      en.hosts,
       en.operators,
       en.permissionSets,
       en.organization,
