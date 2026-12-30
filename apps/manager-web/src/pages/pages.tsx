@@ -15,7 +15,8 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   }, [title, appName]);
   return (
     <>
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      {/* A name without spaces must not push the page sideways on a phone. */}
+      <h1 className="text-2xl font-semibold wrap-anywhere">{title}</h1>
       {children}
     </>
   );

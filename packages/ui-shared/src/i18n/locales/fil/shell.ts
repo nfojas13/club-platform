@@ -4,6 +4,7 @@ export const shell: typeof english = {
   appName: 'Club Manager',
   navigation: 'Pangunahing nabigasyon',
   openMenu: 'Buksan ang menu',
+  members: 'Mga miyembro',
   operators: 'Mga operator',
   permissionSets: 'Mga set ng pahintulot',
   organization: 'Organisasyon',
