@@ -50,6 +50,8 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 | Saving a temporary password in real Chrome and Edge does not overwrite the administrator's own login | P1-35 |
 | **A native Filipino speaker** has checked the text, above all the permission descriptions for money, personal data and remote access. Deferred to before real use (human, 2026-12-27). Sheet: [filipino-review.md](filipino-review.md) | P1-35, P1-37, P1-38 |
 | The load of the extra database lookups that the idle rule adds to every request | P1-38 |
+| Stopping and crashing the client service on a real PC with the lock on, and the recovery code right after boot | P2-20 |
+| The staff unlock code field in real Chrome, Edge and Firefox: the typing stays masked and no save-password prompt appears | P2-23 |
 
 ## 2. Before a later phase or feature
 
@@ -93,6 +95,17 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   in CI; consider `addGeneratedScheme: false`; targeting Android SDK 37 needs the local network permission.
 - Two-factor login for owners before remote access (Q25).
 
+### PC connection (before P2-10 is deployed)
+
+- **Do not deploy P2-10 without P2-38.** Until then one PC identity can hold many sockets.
+- The limit of 250 sockets per client address is below the 500 active PCs a branch may hold. A branch behind one
+  address (NAT) with more than 250 PCs cannot connect them all. IPv6 gives one machine many addresses, so the
+  per-address limit does not hold there.
+- The redaction of warnings from a PC misses short secrets (P2-10, criterion 4, open).
+- If the revocation check takes longer than about 2 seconds, every PC socket is closed.
+- Contract to settle: 429 on `/devices/me`, `/client/me` and `/client/logout`; the close codes and upgrade
+  refusals of the PC socket are not written in the contracts README.
+
 ### Phase 2 client shell
 
 - **Anyone at two or more PCs can lock a branch's staff unlock code** for 15 minutes at a time, by typing wrong
@@ -100,6 +113,10 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   Every PC of the branch then refuses the right code too. The recovery code is the way out (P2-20).
 - **Switching a seat from `lock_on` to `follow_image` needs only `hosts.manage`**, although it leaves the seat
   unlocked where the lock default of the PC image is off.
+- **Staff mode has no timeout:** a PC that staff unlocked stays unlocked until it is locked again.
+- Programs running in the guest's session could capture a staff or recovery code as it is typed.
+- A staff code of 20 characters is refused on the PC, so the server should refuse to set one of that shape.
+- Use of the recovery code is not audited yet (P2-12).
 - **Certificate revocation is not checked** by the PC's connection (the .NET default). A stolen server
   certificate stays accepted until it expires. Decide with the real certificates in P2-28: an online check
   needs the PCs to reach the issuer, and a club with no internet must still connect.
@@ -109,11 +126,6 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - Client shell, on real PCs: a second Windows account is refused, the service works as LocalSystem and starts
   the window in the guest's session (P2-18, never run as LocalSystem yet), another computer cannot open the
   pipe. Installer work: service recovery, read-only install folder, file log, Entra ID accounts.
-- A second copy of the client service starts windows too, although it cannot get the pipe (P2-19, P2-20).
-- A window that hangs before it has asked the service anything counts as running and is not started again
-  (P2-20). One that stops asking later is replaced after 30 s (P2-19).
-- An administrator as the guest account: with UAC it gets a limited window and a warning, without UAC none.
-  ADR 0026 says an administrator is never locked; to be settled in P2-20.
 - A program of the guest account can read the window's memory and so its nonce: the pipe must never offer more
   than the person at the PC may do ([ADR 0008](adr/0008-windows-client-service-ui-split.md)).
 - Customer passwords stay in the memory of the window process, which runs on the shared guest account and
@@ -151,7 +163,11 @@ Do not skip them; fix the timing assumption when one fails.
 - `silent-database.acceptance.int.test.ts` depends on wall-clock time (P1-37).
 - One expiry test waits a real 3 seconds (P1-37).
 - Two client shell tests failed once on a loaded machine and passed 11 runs afterwards (names not captured).
-- `expired-password-route.test.ts` needs a longer timeout: it once passed the 5 s default (P1-37).
+- Two tests that read every source file pass the 5 s default on a busy machine and need a longer timeout:
+  `expired-password-route.test.ts` (P1-37) and `access-gate.test.ts`, "at most one repository file writes
+  operator_assignments".
+- `PipeAcceptanceTests.P1_30_clients_holding_every_connection_only_block_until_the_time_limit` (client shell)
+  failed once in 4 runs under load.
 
 ### Web app
 

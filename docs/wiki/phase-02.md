@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 39% (9 of 36 steps complete). Last updated: 2026-12-30.
+Status: in progress, 47% (10 of 38 steps complete). Last updated: 2026-12-30.
 
 ## Scope
 
@@ -20,7 +20,9 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-07 | Host groups, stations and layouts API | 100% |
 | P2-08 | Branch PC settings and staff unlock code | 83% |
 | P2-09 | Members API | 100% |
-| P2-10 | PC connection, heartbeat and seat state | 0% |
+| P2-10 | PC connection, heartbeat and limits | 88% |
+| P2-38 | One live connection per PC, and boot ids | 0% |
+| P2-39 | Seat state and settings sent to the PC | 0% |
 | P2-11 | Member and guest sign-in from a PC | 0% |
 | P2-12 | Lost connections, resume, reboot and server restart | 0% |
 | P2-13 | Staff seat actions and PC commands | 0% |
@@ -30,10 +32,10 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-17 | Client state machine | 100% |
 | P2-18 | Service starts and watches the window; secured pipe | 75% |
 | P2-19 | Lock screen and sign-in screens | 88% |
-| P2-20 | Ways out of the lock | 0% |
+| P2-20 | Ways out of the lock | 90% |
 | P2-21 | Commands on the PC | 0% |
 | P2-22 | Put the client into the diskless image, update and remove it | 0% |
-| P2-23 | Web: hosts, groups and PC settings | 0% |
+| P2-23 | Web: hosts, groups and PC settings | 100% |
 | P2-24 | Web: members | 67% |
 | P2-25 | Web: live map | 0% |
 | P2-26 | Web: seat actions | 0% |

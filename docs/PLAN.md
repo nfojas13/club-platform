@@ -595,16 +595,17 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
 #### P2-10 PC connection, heartbeat and limits
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-35 | Status: not started
-- [ ] `/ws/v1/host` accepts only a valid device token; a revoked PC loses its connection within 5 s
-- [ ] A heartbeat every 10 s updates `last_seen_at`, name, IP and client version; only the server clock is stored
-- [ ] PC connections have their own limits, so 200 PCs reconnecting at once cannot shut managers out; revocation is checked with one query per round, not one per PC
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-35 | Status: in progress
+- [x] `/ws/v1/host` accepts only a valid device token; a revoked PC loses its connection within 5 s
+- [x] A heartbeat every 10 s updates `last_seen_at`, name, IP and client version; only the server clock is stored
+- [x] PC connections have their own limits, so 200 PCs reconnecting at once cannot shut managers out; revocation is checked with one query per round, not one per PC
 - [ ] Warnings from a PC go to the server log with size and rate limits and no secrets
-- [ ] Messages from a PC cannot change anything except what it reports about itself
-- [ ] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
-- [ ] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
-- [ ] Rate limiting of the device routes is settled before more device routes are added
+- [x] Messages from a PC cannot change anything except what it reports about itself
+- [x] Sockets are limited per source address as well as in total; revoking a setup key closes the sockets that use it at once
+- [x] The client address comes from the trusted proxy only, and 200 PCs reconnecting from one address are all back well within 180 s
+- [x] Rate limiting of the device routes is settled before more device routes are added
 - Note (P2-05 review): A heartbeat does not bump `devices.version`.
+- Note (2026-12-30): Criterion 4 stays open: the limits are tested, but the redaction of PC warnings misses short secrets (docs/KNOWN-PROBLEMS.md).
 
 #### P2-38 One live connection per PC, and boot ids
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-10 | Status: not started
@@ -736,17 +737,18 @@ Owner: windows-builder | Rules: 1, 10 | High-risk: yes | Size: L | Depends on: P
 - [x] The window drops everything it knows about the session as soon as the pipe is lost, and shows no user until the service sends a new state; tested by ending the service while someone is signed in
 
 #### P2-20 Ways out of the lock
-Owner: windows-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-08, P2-19 | Status: not started
-- [ ] The staff code, checked by the server, unlocks; 5 wrong tries then a wait
-- [ ] The recovery code works with no server at all, also right after boot; only its salted slow hash is in the image
-- [ ] A seat can be set to lock off, lock on, or follow the image; a trial release frees the PC after N minutes and says so on screen
+Owner: windows-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-08, P2-19 | Status: in progress
+- [x] The staff code, checked by the server, unlocks; 5 wrong tries then a wait
+- [x] The recovery code works with no server at all, also right after boot; only its salted slow hash is in the image
+- [x] A seat can be set to lock off, lock on, or follow the image; a trial release frees the PC after N minutes and says so on screen
 - [ ] Stopping the service on purpose closes the window; a crash of the service or window does not unlock
-- [ ] An administrator account is never locked, so maintenance mode of the image is not blocked
-- [ ] Each way out is a numbered step in the trial checklist; Safe Mode is not counted as one
-- [ ] A clean stop of the service also ends windows left over from an earlier run, even if no new window was ever heard
-- [ ] With the lock default off, leftover windows are not ended until the server's config has arrived or the lock is known to be on
-- [ ] A second copy of the service, which cannot get the pipe, stops starting windows
-- [ ] A window that hangs before its first request is replaced
+- [x] An administrator account is never locked, so maintenance mode of the image is not blocked
+- [x] Each way out is a numbered step in the trial checklist; Safe Mode is not counted as one
+- [x] A clean stop of the service also ends windows left over from an earlier run, even if no new window was ever heard
+- [x] With the lock default off, leftover windows are not ended until the server's config has arrived or the lock is known to be on
+- [x] A second copy of the service, which cannot get the pipe, stops starting windows
+- [x] A window that hangs before its first request is replaced
+- Note (2026-12-30): Criterion 4 is covered by tests of the logic only; it needs a real service stop and crash on the spare PC.
 
 #### P2-21 Commands on the PC
 Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13, P2-19 | Status: not started
@@ -770,10 +772,10 @@ Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2
 - [ ] Windows fast startup is off in the image: the script makes sure of it, checks it again on every run and says clearly when it is still on (ADR 0024); tested with it on
 
 #### P2-23 Web: hosts, groups and PC settings
-Owner: web-builder | Rules: 10 | High-risk: no | Size: M | Depends on: P2-07, P2-08 | Status: not started
-- [ ] Manage host groups and stations, including each seat's lock switch and trial release, and choose the group for new PCs
-- [ ] Set guest sign-in, offline timeout and staff unlock code
-- [ ] Actions the operator may not do are hidden; texts in English and Filipino
+Owner: web-builder | Rules: 10 | High-risk: no | Size: M | Depends on: P2-07, P2-08 | Status: done
+- [x] Manage host groups and stations, including each seat's lock switch and trial release, and choose the group for new PCs
+- [x] Set guest sign-in, offline timeout and staff unlock code
+- [x] Actions the operator may not do are hidden; texts in English and Filipino
 
 #### P2-24 Web: members
 Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-09 | Status: in progress
