@@ -51,8 +51,7 @@ const describe = (a: ContractAccess | AccessMark): string => {
 /** True when the route's mark is exactly the one the contract states. */
 function agrees(mark: AccessMark, access: ContractAccess): boolean {
   if (mark.kind === 'public' || access.kind === 'public') return mark.kind === access.kind;
-  // No route mark for a PC exists until P2-35, so a route for a device operation is refused.
-  if (access.kind === 'device') return false;
+  if (mark.kind === 'device' || access.kind === 'device') return mark.kind === access.kind;
   if (mark.allowedWhilePasswordChange !== access.allowedWhilePasswordChange) return false;
   if (mark.kind === 'any-operator' || access.kind === 'any-operator')
     return mark.kind === access.kind;

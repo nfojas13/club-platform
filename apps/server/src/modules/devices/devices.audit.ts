@@ -1,6 +1,6 @@
 import type { AuditActionDefinition } from '../audit/index.js';
 
-/** The allow-lists of adding PCs and of setup codes (P2-06). No key and no hash is ever listed. */
+/** The allow-lists of PCs and of setup codes (P2-06, P2-35). No key and no hash is ever listed. */
 export const DEVICE_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
   {
     action: 'device.added',
@@ -16,6 +16,30 @@ export const DEVICE_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
       stationName: { type: 'string', maxLength: 100 },
       // Which setup code added it, to tell which image to revoke.
       setupKeyId: { type: 'string', maxLength: 16 },
+    },
+  },
+  ...(['device.blocked', 'device.allowed', 'device.removed'] as const).map(
+    (action) =>
+      ({
+        action,
+        entityType: 'device',
+        fields: {
+          macAddress: { type: 'string', maxLength: 17 },
+          status: { type: 'enum', values: ['active', 'blocked', 'removed'] },
+          stationId: { type: 'uuid' },
+          endedSessionId: { type: 'uuid' },
+        },
+      }) satisfies AuditActionDefinition,
+  ),
+  {
+    action: 'device.replaced',
+    entityType: 'device',
+    fields: {
+      macAddress: { type: 'string', maxLength: 17 },
+      stationId: { type: 'uuid' },
+      retiredStationId: { type: 'uuid' },
+      replacedDeviceId: { type: 'uuid' },
+      replacedMacAddress: { type: 'string', maxLength: 17 },
     },
   },
   {
