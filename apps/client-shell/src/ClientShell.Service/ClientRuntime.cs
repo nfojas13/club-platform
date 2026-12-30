@@ -22,16 +22,21 @@ internal sealed class ClientRuntime
             new ClientStateMachine(settings.LockByDefault, TimeProvider.System),
             (sessionId, token) => PostAsync("client/logout", Agent!.LogoutRequest(sessionId), token),
             logger);
+        Recovery = new RecoveryCodeCheck(settings.RecoveryHash, TimeProvider.System);
     }
 
     /// <summary>For tests: a made-up server.</summary>
-    internal ClientRuntime(ClientAgent agent, Func<string, object?, CancellationToken, Task> post)
+    internal ClientRuntime(
+        ClientAgent agent, Func<string, object?, CancellationToken, Task> post, RecoveryCodeCheck? recovery = null)
     {
         Agent = agent;
         _post = post;
+        Recovery = recovery ?? new RecoveryCodeCheck(null, TimeProvider.System);
     }
 
     public ClientAgent Agent { get; }
+
+    public RecoveryCodeCheck Recovery { get; }
 
     public void Attach(DeviceConnection connection) => _connection = connection;
 

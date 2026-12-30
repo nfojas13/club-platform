@@ -90,6 +90,7 @@ public sealed class PipeClient(PipeClientOptions options)
                 Password = request.Password,
                 NewPassword = request.NewPassword,
                 SessionId = request.SessionId,
+                Code = request.Code,
             };
             var bytes = MessageCodec.Encode(message);
             try

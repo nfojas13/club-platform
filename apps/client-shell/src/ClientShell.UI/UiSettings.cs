@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Security.Principal;
 using ClientShell.Ipc;
 
@@ -48,6 +49,18 @@ internal sealed record UiSettings(PipeClientOptions Pipe, CultureInfo? Culture)
         {
             LockOn = pipe.Nonce is not null && Value(LockVariable) != "0",
         };
+    }
+
+    /// <summary>
+    /// Whether the account is an administrator, also one that UAC limits. The window of such an account
+    /// never covers the screen, so maintenance of the image cannot be locked out (ADR 0026).
+    /// </summary>
+    public static bool IsAdministrator(IEnumerable<Claim> claims)
+    {
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value;
+        // A limited token holds the group only to deny with it.
+        return claims.Any(claim => claim.Type is ClaimTypes.GroupSid or ClaimTypes.DenyOnlySid
+            && claim.Value == administrators);
     }
 
     // A wrong language must not keep the window from opening: it then has that of Windows.

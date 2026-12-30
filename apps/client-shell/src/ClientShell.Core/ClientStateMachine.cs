@@ -28,9 +28,14 @@ public sealed class ClientStateMachine
     private long? _lastContact;
     private bool _connected;
     private bool _staffLocked;
+    // What the server last said. Unlike _staffLocked it outlives a lost server, so that the same lock
+    // reported again after a reconnect is not taken for a new one.
+    private bool _serverStaffLock;
+    private Guid? _serverSession;
     private bool _maintenance;
     private bool _staffMode;
     private RefusalReason? _refusal;
+    private long? _lockedSince;
 
     /// <param name="lockByDefault">The image's lock default. It applies until the server says otherwise.</param>
     /// <param name="time">Only its monotonic timestamp is used.</param>
@@ -49,7 +54,16 @@ public sealed class ClientStateMachine
         // The contract's range. A wrong value must not switch the timeout off.
         : TimeSpan.FromSeconds(Math.Clamp(_config.OfflineTimeoutSeconds, 60, 600));
 
+    /// <summary>
+    /// Goes up at every new staff lock and every new session the server reports. Something asked before
+    /// such a change must not undo it when its answer arrives.
+    /// </summary>
+    public int Changes { get; private set; }
+
     public bool GuestSignInEnabled => _config?.GuestSignInEnabled ?? false;
+
+    /// <summary>Whether it is known that the lock may be relied on: the server said how this seat is set, or the image locks.</summary>
+    public bool LockKnown => _config is not null || _lockByDefault;
 
     public bool LockEnabled => _config?.LockMode switch
     {
@@ -75,7 +89,13 @@ public sealed class ClientStateMachine
     {
         ArgumentNullException.ThrowIfNull(config);
         ServerContact();
+        // A new trial release counts from now, not from when the PC was locked.
+        if (config.TrialReleaseMinutes != _config?.TrialReleaseMinutes)
+        {
+            _lockedSince = null;
+        }
         _config = config;
+        TrialRelease();
     }
 
     public void SeatState(HostSeatStateData state)
@@ -83,11 +103,17 @@ public sealed class ClientStateMachine
         ArgumentNullException.ThrowIfNull(state);
         ServerContact();
         // A new staff lock closes staff mode.
-        if (state.StaffLocked && !_staffLocked)
+        if (state.StaffLocked && !_serverStaffLock)
         {
             _staffMode = false;
+            Changes++;
         }
-        _staffLocked = state.StaffLocked;
+        _staffLocked = _serverStaffLock = state.StaffLocked;
+        if (state.Session?.SessionId is { } reported && reported != _serverSession)
+        {
+            Changes++;
+        }
+        _serverSession = state.Session?.SessionId;
         _maintenance = state.Maintenance;
         // A session signed out here stays signed out, whatever a message already on its way says.
         _session = state.Session is { } session && !_signedOut.Contains(session.SessionId) ? session : null;
@@ -97,6 +123,7 @@ public sealed class ClientStateMachine
             _elapsedWhenReceived = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
             _receivedAt = _time.GetTimestamp();
         }
+        TrialRelease();
     }
 
     public void Refuse(RefusalReason reason)
@@ -121,6 +148,7 @@ public sealed class ClientStateMachine
             }
         }
         _session = null;
+        TrialRelease();
     }
 
     /// <summary>Whether that sign-out was made, or had to wait, while the server was unreachable.</summary>
@@ -132,23 +160,51 @@ public sealed class ClientStateMachine
     public void SignOutReported(Guid sessionId) => _unreported.Remove(sessionId);
 
     /// <summary>Only after a staff or recovery code was accepted.</summary>
-    public void EnterStaffMode() => _staffMode = true;
+    public void EnterStaffMode()
+    {
+        _staffMode = true;
+        _lockedSince = null;
+    }
 
-    public void LeaveStaffMode() => _staffMode = false;
+    public void LeaveStaffMode()
+    {
+        _staffMode = false;
+        TrialRelease();
+    }
 
     public ClientSnapshot Snapshot()
     {
         Expire();
         var situation = Situation();
         var lockEnabled = LockEnabled;
-        var open = situation is ClientPhase.SignedIn or ClientPhase.OfflineGrace or ClientPhase.StaffMode;
+        var releaseIn = TrialRelease();
         return new ClientSnapshot(
             lockEnabled || situation == ClientPhase.StaffMode ? situation : ClientPhase.LockOff,
             situation,
-            lockEnabled && !open,
+            lockEnabled && !Open(situation) && releaseIn != TimeSpan.Zero,
             _session,
             _session is null ? null : _elapsedWhenReceived + _time.GetElapsedTime(_receivedAt),
-            _refusal);
+            _refusal,
+            releaseIn);
+    }
+
+    private static bool Open(ClientPhase situation) =>
+        situation is ClientPhase.SignedIn or ClientPhase.OfflineGrace or ClientPhase.StaffMode;
+
+    // The trial release (ADR 0026): a test safety that frees a PC that has been locked for N minutes.
+    // It is counted over one unbroken time of being locked, whatever screen is shown meanwhile.
+    // Returns the time left, zero when freed, or null when no release is running.
+    private TimeSpan? TrialRelease()
+    {
+        if (_config?.TrialReleaseMinutes is not { } minutes || !LockEnabled || Open(Situation()))
+        {
+            _lockedSince = null;
+            return null;
+        }
+        _lockedSince ??= _time.GetTimestamp();
+        // The contract's range.
+        var left = TimeSpan.FromMinutes(Math.Clamp(minutes, 1, 60)) - _time.GetElapsedTime(_lockedSince.Value);
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
     private ClientPhase Situation()

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using ClientShell.Core;
 using ClientShell.Ipc;
@@ -16,7 +17,7 @@ public partial class MainWindow : Window
     private ShellScreen? _shown;
     private bool _mayClose;
 
-    internal MainWindow(PipeClient client, bool startedByService, bool lockOn)
+    internal MainWindow(PipeClient client, bool startedByService, bool lockOn, bool administrator = false)
     {
         InitializeComponent();
         _model = new ShellModel(
@@ -24,7 +25,8 @@ public partial class MainWindow : Window
             (request, timeout, token) => Task.Run(() => client.RequestAsync(request, timeout, token), token),
             startedByService,
             TimeProvider.System,
-            lockOn);
+            lockOn,
+            administrator);
         _cover = new ScreenCover(this, Host);
         _model.Changed += Render;
 
@@ -42,6 +44,18 @@ public partial class MainWindow : Window
         EndSession.Content = Strings.Get("EndSession");
         MessageTitle.Text = Strings.Get("MessageTitle");
         MessageClose.Content = Strings.Get("MessageClose");
+        Staff.Content = Strings.Get("Staff");
+        CodeLabel.Text = Strings.Get("Code");
+        StaffUnlock.Content = Strings.Get("UnlockStaff");
+        RecoveryUnlock.Content = Strings.Get("UnlockRecovery");
+        CodeBack.Content = Strings.Get("Back");
+        LockAgain.Content = Strings.Get("LockAgain");
+
+        Staff.Click += (_, _) => _model.EnterCode();
+        CodeBack.Click += (_, _) => _model.CancelCode();
+        StaffUnlock.Click += async (_, _) => await UnlockAsync(recovery: false);
+        RecoveryUnlock.Click += async (_, _) => await UnlockAsync(recovery: true);
+        LockAgain.Click += async (_, _) => await _model.LockAgainAsync(_closing.Token);
 
         SignIn.Click += async (_, _) =>
         {
@@ -68,6 +82,13 @@ public partial class MainWindow : Window
             await PollUntilClosedAsync(_closing.Token);
         };
         Closed += (_, _) => _closing.Cancel();
+    }
+
+    private async Task UnlockAsync(bool recovery)
+    {
+        var code = Code.Password;
+        Code.Clear();
+        await _model.UnlockAsync(code, recovery, _closing.Token);
     }
 
     /// <summary>Windows is signing out or shutting down.</summary>
@@ -111,8 +132,16 @@ public partial class MainWindow : Window
 
         Heading.Text = Strings.Get("Screen" + screen);
         Show(Status, Status.Text = StatusText(screen));
-        SignInPanel.Visibility = Visible(screen == ShellScreen.SignIn);
-        NewPasswordPanel.Visibility = Visible(screen == ShellScreen.NewPassword);
+        SignInPanel.Visibility = Visible(screen == ShellScreen.SignIn && !_model.EnteringCode);
+        NewPasswordPanel.Visibility = Visible(screen == ShellScreen.NewPassword && !_model.EnteringCode);
+        CodePanel.Visibility = Visible(_model.EnteringCode);
+        if (!_model.EnteringCode)
+        {
+            Code.Clear();
+        }
+        Staff.Visibility = Visible(_model.ShowStaff);
+        LockAgain.Visibility = Visible(_model.ShowLockAgain);
+        Show(Trial, Trial.Text = TrialText());
         SessionPanel.Visibility = Visible(screen == ShellScreen.Session);
         Guest.Visibility = Visible(_model.ShowGuest);
         Customer.Text = _model.DisplayName ?? "";
@@ -120,11 +149,21 @@ public partial class MainWindow : Window
         MessageText.Text = _model.Message ?? "";
         MessagePanel.Visibility = Visible(_model.Message is not null);
         SignIn.IsEnabled = Guest.IsEnabled = Save.IsEnabled = EndSession.IsEnabled = !_model.Busy;
+        StaffUnlock.IsEnabled = RecoveryUnlock.IsEnabled = LockAgain.IsEnabled = !_model.Busy;
         Show(Error, Error.Text = _model.Error is { } key ? Strings.Get(key) : "");
     }
 
+    private string TrialText() => _model.TrialReleaseSeconds switch
+    {
+        null => "",
+        0 => Strings.Get("TrialReleased"),
+        { } seconds => string.Format(
+            CultureInfo.CurrentUICulture, Strings.Get("TrialReleaseIn"), $"{seconds / 60}:{seconds % 60:00}"),
+    };
+
     private string StatusText(ShellScreen screen) => screen switch
     {
+        ShellScreen.StaffMode => Strings.Get("StaffModeHint"),
         ShellScreen.NoService => Strings.Get("State" + (_model.Link ?? ServiceLinkState.Unavailable)),
         ShellScreen.Refused => string.Join(
             Environment.NewLine,

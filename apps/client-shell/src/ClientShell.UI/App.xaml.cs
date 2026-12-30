@@ -16,9 +16,11 @@ public partial class App : Application
     private void OnStartup(object sender, StartupEventArgs e)
     {
         UiSettings settings;
+        bool administrator;
         try
         {
             using var identity = WindowsIdentity.GetCurrent();
+            administrator = UiSettings.IsAdministrator(identity.Claims);
             settings = UiSettings.Read(
                 Environment.GetEnvironmentVariable, identity.User!, AllowDevelopmentOverrides);
             // Programs started from the window must not inherit them.
@@ -38,7 +40,7 @@ public partial class App : Application
             CultureInfo.DefaultThreadCurrentUICulture = culture;
         }
         var window = new MainWindow(
-            new PipeClient(settings.Pipe), settings.Pipe.Nonce is not null, settings.LockOn);
+            new PipeClient(settings.Pipe), settings.Pipe.Nonce is not null, settings.LockOn, administrator);
         SessionEnding += (_, _) => window.AllowClose();
         window.Show();
     }

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using ClientShell.Core;
 using ClientShell.Service;
 using Club.WindowsShared;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +13,16 @@ const bool AllowDevelopment = true;
 #else
 const bool AllowDevelopment = false;
 #endif
+
+// For whoever makes the image (ADR 0026): a new recovery code, shown once, and the line to store in
+// place of it. Nothing is started, stored or logged.
+if (args is ["--make-recovery-code"])
+{
+    var code = RecoveryCodeHash.NewCode();
+    Console.WriteLine($"RecoveryCode={code}");
+    Console.WriteLine($"Recovery:CodeHash={RecoveryCodeHash.Create(code)}");
+    return;
+}
 
 // Settings are read from next to the program, never from whatever folder it was started in.
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings

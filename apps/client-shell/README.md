@@ -6,8 +6,8 @@ The program on a gaming PC: a Windows service and a WPF window that talk over a 
 The service connects to the server and starts and watches the window (P2-18). The window shows the lock
 and sign-in screens (P2-19). With the lock on it covers every monitor and stays on top; it changes
 **nothing** in Windows: no service installation, shell, registry, policy, keyboard hooks, autostart or
-elevation (ADR 0026). **The staff and recovery codes are not built yet (P2-20): do not switch the lock on
-for a PC that you cannot open as an administrator.**
+elevation (ADR 0026). **Before the lock is left on for a PC, try every way out on it:**
+[PC trial checklist](../../docs/PC-TRIAL-CHECKLIST.md).
 
 | Project                   | What it holds                                                                                      |
 | ------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -55,6 +55,38 @@ dotnet run --project apps/client-shell/src/ClientShell.Service -- "--Window:Prog
 The window opens in your own session with your own rights. It says "Searching for the server" until the server answers. Close it and it is back within 5 seconds. A
 second one started by hand is refused. Stopping the service with Ctrl+C closes it.
 
+## Ways out of the lock
+
+- **Staff code.** The "Staff" button on any closed screen. The server checks it; it limits wrong tries
+  (5 per PC, then a wait). A code shorter than 8 characters, or written like a recovery code (20 letters
+  and digits), is not sent: do not choose a staff code of that shape. Enter presses neither button.
+- **Recovery code.** The same place. The service checks it against `Recovery:CodeHash`, with no server,
+  and never sends it. Five wrong tries, then 5 minutes.
+- Either one gives **staff mode**: an ordinary window until "Leave staff mode" is pressed, staff lock the
+  seat anew, or the service starts again.
+- **The seat's lock switch** and **trial release** from the server. A trial release counts one unbroken
+  time of being locked, needs the server to have answered since the service started, and is said on screen.
+- **Typing the recovery code.** Only right after a reboot, before any customer program has run: a
+  program left running on a customer PC could read what is typed. If the staff or recovery code was
+  typed at a PC that customers have used, change both (the recovery code by an image update).
+- **An administrator** is never locked: no window is started for one, and the window of an account that
+  UAC limits from administrator rights never covers.
+- **A clean stop of the service** closes the windows, also left over ones.
+
+### Making the recovery code
+
+On any PC with the built service (P2-22 will do this in the installer):
+
+```
+ClientShell.Service.exe --make-recovery-code
+```
+
+It prints a new code and the line `Recovery:CodeHash=PBKDF2-SHA256$...`, and stores nothing. Write the
+code down for the owner; it is not shown again. Put the value after `=` into `appsettings.json` of the
+image as `{ "Recovery": { "CodeHash": "..." } }`. A value that is not such a hash stops the service from
+starting. Never put a real code or hash into the repository. The file that holds the hash must not be
+readable by the guest account (a requirement of the installer, P2-22).
+
 ## The window
 
 With `Pipe:ClientSid` set to an account other than the service's own, the service (which must be
@@ -63,8 +95,12 @@ LocalSystem) starts `ClientShell.UI.exe` from its own folder:
 - only in sessions signed in as that account, with that user's rights, and never if those are
   administrator rights;
 - again when it ends, within 5 seconds, and at most once every 3 seconds;
-- again when it has been answered once and then asks nothing for 30 seconds: it is hung or suspended, so
-  it is ended first;
+- again when it has been answered once and then asks nothing for 30 seconds, or never asks within 90
+  seconds: it is hung or suspended, so it is ended first;
+- not by a second copy of the service: when the pipe belongs to LocalSystem, or to the account the
+  service runs as, it starts none. When anybody else has the pipe name, or its owner cannot be told,
+  windows are still started (none is called hung) and an error is logged, so that taking the name does not
+  unlock the PC. A window started there without the lock is replaced once the lock is on;
 - with a new random nonce each time, in the environment variable `CLUBSHELL_LAUNCH_NONCE`, and whether
   the lock is on in `CLUBSHELL_LAUNCH_LOCK`.
   `DOTNET_*`, `CORECLR_*`, `COR_*`, `COMPlus_*` and `CLUBSHELL_*` variables of the account are not passed
@@ -73,7 +109,8 @@ LocalSystem) starts `ClientShell.UI.exe` from its own folder:
 
 An account that UAC limits from administrator rights still gets a window, with a warning.
 
-A clean stop of the service closes the window. All calls into Windows for this are in
+A clean stop of the service closes the window, and every other process of `Window.Program` in the guest's
+sessions (except from a copy that never held the pipe while another service has it). All calls into Windows for this are in
 `WindowsNative.cs`.
 
 ## The setup code
@@ -109,7 +146,7 @@ The server does not serve the member sign-in routes yet (P2-11); the tests use f
 - The window never closes itself. One left over from a service that ended stays, and stays covering,
   until the new service has a window of its own in that session that passed the pipe's check; the
   service then ends every other process of `Window.Program` in that session. With no new window the old
-  one stays.
+  one stays. With the lock default off, none is ended before the server has said how the seat is set.
 - A window the service starts with the lock on covers from the start, until a state says otherwise. It
   puts itself back over all monitors and on top at every poll.
 
@@ -128,6 +165,7 @@ command line (`--Pipe:Name=...`). Only the setup code is secret: see `Server:Set
 | `Server:SetupCode`    | none                | `CLUB1:...` from the manager app. Secret. Without it there is no device connection                                                                                             |
 | `Server:FixedAddress` | none                | `host` or `host:port`, tried last. The certificate is still checked against the name in the setup code                                                                         |
 | `Lock:Default`        | `off`               | `on` or `off`. The image's lock default until the server answers (ADR 0026)                                                                                                    |
+| `Recovery:CodeHash`   | none                | Salted slow hash of the recovery code, see "Making the recovery code". Without it there is no recovery code                                                                    |
 | `Window:Program`      | none                | Debug builds only, for development: full path of a window to start in this session. A Release service does not start with it set                                               |
 
 ## Window settings (environment variables)
@@ -149,13 +187,13 @@ from a place the guest cannot change. The installer does not exist yet.
   id) sending the nonce of that launch. Without a window account, in development, any program of the UI
   account is answered, but there is nothing to ask for except a ping.
 - The commands are a fixed list, `PipeProtocol.Commands`: `ping`, `state`, `sign-in`,
-  `change-password`, `guest` and `sign-out`. None runs anything the window names or does more than the
-  person at the PC may do. All but `ping` are answered only to the window the service started. A request
+  `change-password`, `guest`, `sign-out`, `staff-unlock`, `recovery-unlock` and `lock-again`. None runs
+  anything the window names, and opening the PC takes a code. All but `ping` are answered only to the window the service started. A request
   with a field its type has no use for is dropped.
 - One exchange per connection: a command and its answer. Each message is a 4-byte length and at most
   4096 bytes (an answer: 8192) of JSON: `{"v":1,"type":"ping","id":"<uuid>","nonce":"<hex>"}`; the answer carries no nonce.
   Other commands answer `result` with an outcome and the state to show. Passwords cross the pipe in the
-  request and are kept nowhere.
+  request and are kept nowhere, and so do the codes.
   Anything else closes the connection.
 - While another program holds the pipe name, or after the pipe fails, the service keeps running and
   tries again every few seconds. Each kind of warning is logged at most once a minute.
@@ -176,7 +214,6 @@ because of a fault it leaves the window open and exits with a failure code.
 
 - Make a service crash trigger service recovery (restart).
 - Install folder and `appsettings.json` not writable by the guest.
-- A second copy of the client service still starts windows, although it cannot get the pipe (P2-20).
 - .NET must be in its standard place, or the programs published self-contained: `DOTNET_ROOT` of the
   account is not passed on.
 

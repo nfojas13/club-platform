@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using ClientShell.Ipc;
 using Club.WindowsShared;
 using Microsoft.Extensions.Hosting;
@@ -7,7 +8,8 @@ namespace ClientShell.Service;
 
 /// <summary>
 /// Runs the pipe server. While the pipe name is taken, or after the server fails, the service goes on
-/// and tries again: ending would leave the PC without its service.
+/// and tries again: ending would leave the PC without its service. It tells the window supervisor who
+/// has the pipe.
 /// </summary>
 internal sealed partial class PipeHostService(
     ServiceSettings settings,
@@ -26,6 +28,8 @@ internal sealed partial class PipeHostService(
     {
         // Made here so that unusable settings still stop the start. It claims nothing yet.
         _server = Create();
+        // Before the window supervisor starts: it starts nothing until the pipe is this process's.
+        Report(PipeClaim.Pending);
         return base.StartAsync(cancellationToken);
     }
 
@@ -44,6 +48,7 @@ internal sealed partial class PipeHostService(
             {
                 _server ??= Create();
                 _server.Start();
+                Report(PipeClaim.Held);
                 LogListening(logger, settings.Pipe.PipeName);
                 backoff.Reset();
                 await _server.Completion.WaitAsync(stoppingToken);
@@ -61,10 +66,43 @@ internal sealed partial class PipeHostService(
                 }
             }
 #pragma warning restore CA1031
+            // Closed first, so that only somebody else's pipe can be found.
             await CloseAsync();
+            Report(WhoHasThePipe());
             await Task.Delay(backoff.Next(), stoppingToken);
         }
     }
+
+    private void Report(PipeClaim claim)
+    {
+        if (windows.Supervisor is { } supervisor)
+        {
+            supervisor.Pipe = claim;
+        }
+    }
+
+    // Only a pipe of LocalSystem, or of the account this service runs as (the same when installed, the
+    // developer's in development), is another copy of the service. A guest can make neither. A lock of
+    // another kind, such as a named mutex, a guest could take.
+    private PipeClaim WhoHasThePipe()
+    {
+        var owner = PipeOwner.Read(settings.Pipe.PipeName);
+        if (owner is not null
+            && (owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.Equals(settings.Pipe.ServiceAccount)))
+        {
+            return PipeClaim.OtherService;
+        }
+        if (Warn("stranger"))
+        {
+            LogStranger(logger);
+        }
+        return PipeClaim.Stranger;
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "The pipe is not held by a service. Windows are started all the same, so that the PC stays locked.")]
+    private static partial void LogStranger(ILogger logger);
 
     private PipeServer Create() => new(
         settings.Pipe with { CallerCheck = windows.Supervisor, Handler = commands.HandleAsync },
