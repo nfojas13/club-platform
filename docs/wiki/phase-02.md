@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 47% (10 of 38 steps complete). Last updated: 2026-12-30.
+Status: in progress, 50% (10 of 38 steps complete). Last updated: 2026-12-31.
 
 ## Scope
 
@@ -21,7 +21,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-08 | Branch PC settings and staff unlock code | 83% |
 | P2-09 | Members API | 100% |
 | P2-10 | PC connection, heartbeat and limits | 88% |
-| P2-38 | One live connection per PC, and boot ids | 0% |
+| P2-38 | One live connection per PC, and boot ids | 89% |
 | P2-39 | Seat state and settings sent to the PC | 0% |
 | P2-11 | Member and guest sign-in from a PC | 0% |
 | P2-12 | Lost connections, resume, reboot and server restart | 0% |
