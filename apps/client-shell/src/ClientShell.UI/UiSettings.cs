@@ -10,6 +10,14 @@ internal sealed record UiSettings(PipeClientOptions Pipe, CultureInfo? Culture)
     /// <summary>The service puts the secret of this launch here when it starts the window.</summary>
     public const string NonceVariable = "CLUBSHELL_LAUNCH_NONCE";
 
+    /// <summary>Beside it, <c>0</c> if the lock is off at that moment and <c>1</c> if it is on.</summary>
+    public const string LockVariable = "CLUBSHELL_LAUNCH_LOCK";
+
+    /// <summary>
+    /// Whether the service started this window with the lock on. Only a <c>0</c> says it is off.
+    /// </summary>
+    public bool LockOn { get; init; }
+
     /// <param name="variable">Reads an environment variable.</param>
     /// <param name="currentAccount">What the value <c>current</c> of CLUBSHELL_SERVICE_SID stands for.</param>
     /// <param name="allowDevelopmentOverrides">
@@ -36,7 +44,10 @@ internal sealed record UiSettings(PipeClientOptions Pipe, CultureInfo? Culture)
             },
             Nonce = Value(NonceVariable),
         };
-        return new UiSettings(pipe, Language(Value("CLUBSHELL_UI_CULTURE")));
+        return new UiSettings(pipe, Language(Value("CLUBSHELL_UI_CULTURE")))
+        {
+            LockOn = pipe.Nonce is not null && Value(LockVariable) != "0",
+        };
     }
 
     // A wrong language must not keep the window from opening: it then has that of Windows.

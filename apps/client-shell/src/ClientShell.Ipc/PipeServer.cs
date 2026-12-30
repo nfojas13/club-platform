@@ -27,6 +27,15 @@ public sealed record PipeServerOptions
     /// account is answered, which is only acceptable for a ping.
     /// </summary>
     public IPipeCallerCheck? CallerCheck { get; init; }
+
+    /// <summary>
+    /// Carries out every command but the ping. Without it, or without <see cref="CallerCheck"/>, they
+    /// are all refused.
+    /// </summary>
+    public Func<PipeMessage, CancellationToken, Task<PipeReply>>? Handler { get; init; }
+
+    /// <summary>Time the handler has. Signing in asks the server.</summary>
+    public TimeSpan HandlerTimeout { get; init; } = TimeSpan.FromSeconds(15);
 }
 
 /// <summary>
@@ -132,7 +141,7 @@ public sealed class PipeServer : IAsyncDisposable
         PipeTransmissionMode.Byte,
         first ? PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance : PipeOptions.Asynchronous,
         inBufferSize: PipeProtocol.MaxMessageBytes,
-        outBufferSize: PipeProtocol.MaxMessageBytes,
+        outBufferSize: PipeProtocol.MaxAnswerBytes,
         BuildSecurity(_options.ServiceAccount, _options.ClientAccount));
 
     private async Task ListenAsync(NamedPipeServerStream pipe, CancellationToken stop)
@@ -250,7 +259,9 @@ public sealed class PipeServer : IAsyncDisposable
             _onRefused(PipeRefusal.OtherUser);
             return;
         }
-        if (!MessageCodec.TryDecode(body, out var message, out var refusal))
+        var decoded = MessageCodec.TryDecode(body, out var message, out var refusal);
+        Array.Clear(body);
+        if (!decoded || message is null)
         {
             _onRefused(refusal);
             return;
@@ -266,13 +277,49 @@ public sealed class PipeServer : IAsyncDisposable
             return;
         }
 
-        var pong = message with { Type = PipeProtocol.Pong, Nonce = null };
-        await Framing.WriteAsync(pipe, MessageCodec.Encode(pong), limit.Token).ConfigureAwait(false);
+        if (!message.IsWellFormedRequest())
+        {
+            _onRefused(PipeRefusal.Malformed);
+            return;
+        }
+
+        PipeMessage answer;
+        if (message.Type == PipeProtocol.Ping)
+        {
+            answer = message with { Type = PipeProtocol.Pong, Nonce = null };
+        }
+        else
+        {
+            // Without a caller check any program of the account would get these.
+            if (_options.CallerCheck is null || _options.Handler is not { } handler)
+            {
+                _onRefused(PipeRefusal.NotTheWindow);
+                return;
+            }
+            using var working = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            working.CancelAfter(_options.HandlerTimeout);
+            var reply = await handler(message, working.Token).ConfigureAwait(false);
+            answer = new PipeMessage
+            {
+                V = PipeProtocol.Version,
+                Type = PipeProtocol.Result,
+                Id = message.Id,
+                Outcome = reply.Outcome,
+                View = reply.View,
+            };
+            // The time for writing and for the client to close starts now.
+            limit.CancelAfter(Timeout.InfiniteTimeSpan);
+        }
+        using var writing = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        writing.CancelAfter(_options.ExchangeTimeout);
+        await Framing
+            .WriteAsync(pipe, MessageCodec.Encode(answer), writing.Token, PipeProtocol.MaxAnswerBytes)
+            .ConfigureAwait(false);
 
         // Disconnecting throws away unread data, so wait for the client to close first.
         try
         {
-            _ = await pipe.ReadAsync(new byte[1], limit.Token).ConfigureAwait(false);
+            _ = await pipe.ReadAsync(new byte[1], writing.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!stop.IsCancellationRequested)
         {

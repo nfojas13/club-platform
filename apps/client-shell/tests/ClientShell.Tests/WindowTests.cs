@@ -260,7 +260,10 @@ public class WindowTests
     [Fact]
     public void The_command_list_is_fixed()
     {
-        Assert.Equal([PipeProtocol.Ping], PipeProtocol.Commands);
+        // P2-19 added the sign-in commands. None runs anything the window names.
+        Assert.Equal(
+            ["change-password", "guest", "ping", "sign-in", "sign-out", "state"],
+            PipeProtocol.Commands.Order(StringComparer.Ordinal));
     }
 
     [Fact]

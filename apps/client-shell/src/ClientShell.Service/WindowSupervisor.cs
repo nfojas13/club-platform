@@ -20,7 +20,7 @@ internal sealed record GuestSession(
     bool LimitedAdministrator = false);
 
 /// <param name="Program">Full path.</param>
-/// <param name="Variables">Added to the environment of the account. Holds the nonce.</param>
+/// <param name="Variables">Added to the environment of the account. Holds the nonce and the lock.</param>
 /// <param name="Arguments">None for the window.</param>
 internal sealed record LaunchSpec(
     string Program,
@@ -48,11 +48,19 @@ internal interface ISessionSystem
     /// <summary>Starts a program in that session, with the rights of its user.</summary>
     /// <exception cref="InvalidOperationException">The session no longer belongs to that account.</exception>
     IWindowProcess Start(int sessionId, SecurityIdentifier account, LaunchSpec spec);
+
+    /// <summary>
+    /// The processes running that program file in that session, whoever started them. The caller
+    /// disposes them.
+    /// </summary>
+    IReadOnlyList<IWindowProcess> Running(int sessionId, string program) => [];
 }
 
 /// <summary>
 /// Keeps one window running in each session of the guest account, and nowhere else. Each start gets a
-/// new nonce, and the pipe answers only the process that was started and that sends it. Thread safe.
+/// new nonce, and the pipe answers only the process that was started and that sends it. A window left
+/// over from before is ended once the new one in its session has passed that check, never sooner: it
+/// may be all that covers the screen. Thread safe.
 /// </summary>
 internal sealed partial class WindowSupervisor(
     ISessionSystem system,
@@ -60,13 +68,20 @@ internal sealed partial class WindowSupervisor(
     string program,
     Func<PipeStream, int?> callerProcessId,
     TimeProvider time,
-    ILogger logger) : IPipeCallerCheck
+    ILogger logger,
+    Func<bool>? lockOn = null) : IPipeCallerCheck
 {
     /// <summary>
     /// The least time between two starts in one session, so that a window that cannot run is not
     /// started in a tight loop. With a tick every second it comes back within 5 s.
     /// </summary>
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// A window asks every second. One that has asked before and is silent this long is hung or
+    /// suspended: it is ended and started again.
+    /// </summary>
+    public static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(30);
 
     private readonly Dictionary<int, Launch> _launches = [];
     private readonly Dictionary<int, long> _lastStart = [];
@@ -84,6 +99,14 @@ internal sealed partial class WindowSupervisor(
             {
                 return;
             }
+            foreach (var (id, launch) in _launches.Where(l => IsSilent(l.Value)).ToList())
+            {
+                Kill(launch.Process);
+                if (Warn("silent"))
+                {
+                    LogSilent(logger, id);
+                }
+            }
             foreach (var (id, launch) in _launches.Where(l => l.Value.Process.HasExited).ToList())
             {
                 launch.Process.Dispose();
@@ -92,6 +115,11 @@ internal sealed partial class WindowSupervisor(
                 {
                     LogEnded(logger, id);
                 }
+            }
+
+            foreach (var (id, _) in _launches.Where(l => l.Value.LastHeard is not null && !l.Value.Process.HasExited))
+            {
+                EndLeftovers(id);
             }
 
             IReadOnlyList<GuestSession> sessions;
@@ -129,14 +157,7 @@ internal sealed partial class WindowSupervisor(
             _stopped = true;
             foreach (var launch in _launches.Values)
             {
-                try
-                {
-                    launch.Process.Kill();
-                }
-                catch (Win32Exception error)
-                {
-                    LogStopFailed(logger, Describe(error));
-                }
+                Kill(launch.Process);
                 launch.Process.Dispose();
             }
             _launches.Clear();
@@ -166,11 +187,59 @@ internal sealed partial class WindowSupervisor(
             {
                 return PipeRefusal.NotTheWindow;
             }
-            return nonce is not null
-                && CryptographicOperations.FixedTimeEquals(
-                    Encoding.UTF8.GetBytes(nonce), Encoding.UTF8.GetBytes(launch.Nonce))
-                    ? null
-                    : PipeRefusal.BadNonce;
+            if (nonce is null
+                || !CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(nonce), Encoding.UTF8.GetBytes(launch.Nonce)))
+            {
+                return PipeRefusal.BadNonce;
+            }
+            launch.LastHeard = time.GetTimestamp();
+            return null;
+        }
+    }
+
+    private void EndLeftovers(int sessionId)
+    {
+        try
+        {
+            foreach (var process in system.Running(sessionId, program))
+            {
+                using (process)
+                {
+                    if (!process.HasExited && _launches.Values.All(l => l.Process.Id != process.Id))
+                    {
+                        Kill(process);
+                        if (Warn("leftover"))
+                        {
+                            LogLeftover(logger, sessionId);
+                        }
+                    }
+                }
+            }
+        }
+#pragma warning disable CA1031 // Looked for again at the next tick.
+        catch (Exception error)
+        {
+            if (Warn("leftovers"))
+            {
+                LogLeftoversFailed(logger, Describe(error));
+            }
+        }
+#pragma warning restore CA1031
+    }
+
+    private bool IsSilent(Launch launch) =>
+        !launch.Process.HasExited && launch.LastHeard is { } last && time.GetElapsedTime(last) >= SilenceLimit;
+
+    private void Kill(IWindowProcess process)
+    {
+        try
+        {
+            process.Kill();
+        }
+        catch (Win32Exception error)
+        {
+            LogStopFailed(logger, Describe(error));
         }
     }
 
@@ -214,7 +283,12 @@ internal sealed partial class WindowSupervisor(
         _lastStart[session.Id] = time.GetTimestamp();
 
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var variables = new Dictionary<string, string> { [ChildEnvironment.NonceVariable] = nonce };
+        var variables = new Dictionary<string, string>
+        {
+            [ChildEnvironment.NonceVariable] = nonce,
+            // Not known here means on: the window covers until the first state.
+            [ChildEnvironment.LockVariable] = lockOn?.Invoke() == false ? "0" : "1",
+        };
         try
         {
             var process = system.Start(session.Id, account, new LaunchSpec(program, variables));
@@ -238,8 +312,22 @@ internal sealed partial class WindowSupervisor(
 
     private sealed record Launch(IWindowProcess Process, string Nonce)
     {
+        /// <summary>When the window last passed the check. Null until it first does.</summary>
+        public long? LastHeard { get; set; }
+
         public override string ToString() => nameof(Launch);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The window in session {Session} stopped asking and is ended.")]
+    private static partial void LogSilent(ILogger logger, int session);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Ended a window left over in session {Session}.")]
+    private static partial void LogLeftover(ILogger logger, int session);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Left over windows could not be looked for: {Failure}.")]
+    private static partial void LogLeftoversFailed(ILogger logger, string failure);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Started the window in session {Session}.")]
     private static partial void LogStarted(ILogger logger, int session);

@@ -12,10 +12,12 @@ internal sealed partial class WindowSupervisionService : BackgroundService
     /// <param name="settings">Which window to start.</param>
     /// <param name="logger">Where to log.</param>
     /// <param name="stop">Tells a requested stop from a fault. Without it every stop counts as requested.</param>
+    /// <param name="runtime">Says whether the lock is on. Without it the setting of this PC does.</param>
     public WindowSupervisionService(
         ServiceSettings settings,
         ILogger<WindowSupervisionService> logger,
-        StopRequest? stop = null)
+        StopRequest? stop = null,
+        ClientRuntime? runtime = null)
     {
         _logger = logger;
         _stop = stop;
@@ -32,7 +34,8 @@ internal sealed partial class WindowSupervisionService : BackgroundService
         }
 #endif
         Supervisor = new WindowSupervisor(
-            system, account, window.Program, WindowsNative.ClientProcessId, TimeProvider.System, logger);
+            system, account, window.Program, WindowsNative.ClientProcessId, TimeProvider.System, logger,
+            () => runtime?.Agent.LockEnabled ?? settings.LockByDefault);
     }
 
     internal WindowSupervisionService(WindowSupervisor supervisor, ILogger logger, StopRequest stop)

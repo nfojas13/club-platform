@@ -51,6 +51,9 @@ builder.Services.AddSingleton(_ =>
     return ServiceSettings.Read(builder.Configuration, identity.User!, AllowDevelopment);
 });
 builder.Services.AddSingleton<WindowSupervisionService>();
+// One for the life of the process: see the class.
+builder.Services.AddSingleton<ClientRuntime>();
+builder.Services.AddSingleton<PipeCommandHandler>();
 builder.Services.AddHostedService<PipeHostService>();
 // After the pipe: on a stop the windows are closed while it still answers.
 builder.Services.AddHostedService(services => services.GetRequiredService<WindowSupervisionService>());

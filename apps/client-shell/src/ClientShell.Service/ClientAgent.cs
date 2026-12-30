@@ -1,4 +1,5 @@
 using ClientShell.Core;
+using ClientShell.Ipc;
 using Club.Contracts;
 using Club.WindowsShared;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,8 @@ internal sealed partial class ClientAgent(
     private readonly Lock _gate = new();
     private bool _connected;
     private ClientPhase? _phase;
+    private string? _mac;
+    private StaffMessage? _message;
 
     public ClientSnapshot Snapshot()
     {
@@ -32,11 +35,77 @@ internal sealed partial class ClientAgent(
         }
     }
 
+    /// <summary>Whether this PC is locked when nobody is signed in.</summary>
+    public bool LockEnabled
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return machine.LockEnabled;
+            }
+        }
+    }
+
     public void SignOut()
     {
         lock (_gate)
         {
             machine.SignOut();
+        }
+    }
+
+    /// <summary>Ends that session, if it is the running one and the person at the PC can reach it.</summary>
+    /// <returns>Whether the sign-out was taken.</returns>
+    public bool SignOut(Guid sessionId)
+    {
+        lock (_gate)
+        {
+            var snapshot = machine.Snapshot();
+            if (snapshot.Situation is not (ClientPhase.SignedIn or ClientPhase.OfflineGrace)
+                || snapshot.Session?.SessionId != sessionId)
+            {
+                return false;
+            }
+            machine.SignOut();
+            return true;
+        }
+    }
+
+    /// <summary>The address the server knows this PC by.</summary>
+    public void NoteMacAddress(string? address)
+    {
+        lock (_gate)
+        {
+            _mac = address ?? _mac;
+        }
+    }
+
+    /// <summary>What the window may show.</summary>
+    public PipeView View()
+    {
+        lock (_gate)
+        {
+            var snapshot = machine.Snapshot();
+            // A message is for whoever was at the PC when it came, and for nobody after.
+            if (_message is { } held && held.SessionId != snapshot.Session?.SessionId)
+            {
+                _message = null;
+            }
+            return new PipeView
+            {
+                Situation = snapshot.Situation,
+                ScreenLocked = snapshot.ScreenLocked,
+                LockEnabled = machine.LockEnabled,
+                GuestSignIn = machine.GuestSignInEnabled,
+                SessionId = snapshot.Session?.SessionId,
+                DisplayName = snapshot.Session?.DisplayName,
+                ElapsedSeconds = (long?)snapshot.SessionElapsed?.TotalSeconds,
+                Refusal = snapshot.Refusal,
+                MacAddress = _mac,
+                MessageId = _message?.Id,
+                Message = _message?.Text,
+            };
         }
     }
 
@@ -55,10 +124,42 @@ internal sealed partial class ClientAgent(
 
     public void Configured(HostConfigData config) => Apply(() => machine.Configure(config));
 
-    public void SeatChanged(HostSeatStateData state) => Apply(() => machine.SeatState(state));
+    public void SeatChanged(HostSeatStateData state) => Apply(() =>
+    {
+        machine.SeatState(state);
+        if (_message is { } held && held.SessionId != machine.Snapshot().Session?.SessionId)
+        {
+            _message = null;
+        }
+    });
 
-    // Message, restart and shut down are carried out from P2-21.
-    public void CommandReceived(HostCommandData command) => LogCommandIgnored(logger, command.Command);
+    // A message is shown. Restart, shut down and reporting the result of a command come with P2-21.
+    public void CommandReceived(HostCommandData command)
+    {
+        if (command is { Command: HostCommandType.Message, Message: { Length: > 0 } text })
+        {
+            lock (_gate)
+            {
+                _message = new StaffMessage(
+                    command.CommandId,
+                    Shortened(text),
+                    machine.Snapshot().Session?.SessionId);
+            }
+            return;
+        }
+        LogCommandIgnored(logger, command.Command);
+    }
+
+    // The contract counts characters (code points), and one is never cut in half.
+    private static string Shortened(string text)
+    {
+        var end = 0;
+        foreach (var rune in text.EnumerateRunes().Take(MaxMessageText))
+        {
+            end += rune.Utf16SequenceLength;
+        }
+        return text[..end];
+    }
 
     public void Disconnected() => Apply(() =>
     {
@@ -171,6 +272,10 @@ internal sealed partial class ClientAgent(
             change();
         }
     }
+
+    private const int MaxMessageText = 300;
+
+    private sealed record StaffMessage(Guid Id, string Text, Guid? SessionId);
 
     private sealed record Retry(Backoff Backoff, long Since, TimeSpan Wait);
 

@@ -2,6 +2,7 @@
 // imports, so adding one is a change that shows up in review.
 using System.Collections;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Claims;
@@ -54,6 +55,9 @@ internal sealed class WindowsSessions : ISessionSystem
         return WindowsNative.Start(token, spec, WindowsNative.EnvironmentOf(token));
     }
 
+    public IReadOnlyList<IWindowProcess> Running(int sessionId, string program) =>
+        RunningPrograms.Find(sessionId, program);
+
     private static GuestSession? Identify(int id, KernelHandle token)
     {
         using var identity = new WindowsIdentity(token.DangerousGetHandle());
@@ -69,6 +73,47 @@ internal sealed class WindowsSessions : ISessionSystem
             user,
             new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator),
             identity.Claims.Any(c => c.Type == ClaimTypes.DenyOnlySid && c.Value == administrators));
+    }
+}
+
+/// <summary>Finds the processes of one program file in one session.</summary>
+internal static class RunningPrograms
+{
+    public static IReadOnlyList<IWindowProcess> Find(int sessionId, string program)
+    {
+        var path = Path.GetFullPath(program);
+        var found = new List<IWindowProcess>();
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
+        {
+            try
+            {
+                // Held from here on: Windows gives the id to no other process before it is ended.
+                _ = process.SafeHandle;
+                if (process.SessionId == sessionId
+                    && string.Equals(process.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add(new Found(process));
+                    continue;
+                }
+            }
+            catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+            {
+                // It ended meanwhile, or is not this caller's to look at.
+            }
+            process.Dispose();
+        }
+        return found;
+    }
+
+    private sealed class Found(Process process) : IWindowProcess
+    {
+        public int Id => process.Id;
+
+        public bool HasExited => process.HasExited;
+
+        public void Kill() => process.Kill();
+
+        public void Dispose() => process.Dispose();
     }
 }
 
