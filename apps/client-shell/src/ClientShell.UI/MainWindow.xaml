@@ -8,6 +8,7 @@
         <StackPanel Margin="24" MaxWidth="420" TextElement.FontSize="16">
           <TextBlock x:Name="Heading" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock x:Name="Status" Margin="0,12,0,0" TextWrapping="Wrap" />
+          <TextBlock x:Name="Trial" Margin="0,12,0,0" FontWeight="SemiBold" TextWrapping="Wrap" />
 
           <Border x:Name="MessagePanel" Margin="0,16,0,0" Padding="12" BorderThickness="2" BorderBrush="SteelBlue">
             <StackPanel>
@@ -37,6 +38,17 @@
             <Button x:Name="Back" Margin="0,8,0,0" Padding="8" />
           </StackPanel>
 
+          <StackPanel x:Name="CodePanel" Margin="0,16,0,0">
+            <TextBlock x:Name="CodeLabel" />
+            <PasswordBox x:Name="Code" MaxLength="64" Padding="4" />
+            <!-- No default button: Enter must not send what was typed to the server, for it may be the recovery code. -->
+            <Button x:Name="StaffUnlock" Margin="0,16,0,0" Padding="8" />
+            <Button x:Name="RecoveryUnlock" Margin="0,8,0,0" Padding="8" />
+            <Button x:Name="CodeBack" Margin="0,8,0,0" Padding="8" />
+          </StackPanel>
+
+          <Button x:Name="LockAgain" Margin="0,16,0,0" Padding="8" />
+
           <StackPanel x:Name="SessionPanel" Margin="0,16,0,0">
             <TextBlock x:Name="Customer" FontSize="22" TextWrapping="Wrap" />
             <TextBlock x:Name="TimeLabel" Margin="0,12,0,0" />
@@ -45,6 +57,7 @@
           </StackPanel>
 
           <TextBlock x:Name="Error" Margin="0,12,0,0" Foreground="Firebrick" TextWrapping="Wrap" />
+          <Button x:Name="Staff" Margin="0,24,0,0" Padding="12,4" HorizontalAlignment="Right" />
         </StackPanel>
       </ScrollViewer>
     </Grid>

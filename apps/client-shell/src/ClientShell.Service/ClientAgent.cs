@@ -47,11 +47,77 @@ internal sealed partial class ClientAgent(
         }
     }
 
+    /// <summary>Whether it is known how the lock stands: see <see cref="ClientStateMachine.LockKnown"/>.</summary>
+    public bool LockKnown
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return machine.LockKnown;
+            }
+        }
+    }
+
     public void SignOut()
     {
         lock (_gate)
         {
             machine.SignOut();
+        }
+    }
+
+    /// <summary>Taken before a code is checked, and handed to <see cref="Unlock"/>.</summary>
+    public int Changes
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return machine.Changes;
+            }
+        }
+    }
+
+    /// <summary>Opens the PC for staff. Only after a staff or recovery code was accepted.</summary>
+    /// <param name="withRecoveryCode">Which code it was, for the log.</param>
+    /// <param name="changes"><see cref="Changes"/> from before the code was checked.</param>
+    /// <returns>False when a staff lock or a session came in between: that wins.</returns>
+    public bool Unlock(bool withRecoveryCode, int changes)
+    {
+        lock (_gate)
+        {
+            if (machine.Changes != changes
+                || machine.Snapshot().Situation is ClientPhase.SignedIn or ClientPhase.OfflineGrace)
+            {
+                return false;
+            }
+            machine.EnterStaffMode();
+        }
+        // A warning goes to the server too, when it can: the use of the recovery code is worth knowing.
+        if (withRecoveryCode)
+        {
+            LogRecoveryUsed(logger);
+        }
+        else
+        {
+            LogStaffUnlocked(logger);
+        }
+        return true;
+    }
+
+    /// <summary>Ends staff mode.</summary>
+    /// <returns>Whether the PC was in it.</returns>
+    public bool LockAgain()
+    {
+        lock (_gate)
+        {
+            if (machine.Snapshot().Situation != ClientPhase.StaffMode)
+            {
+                return false;
+            }
+            machine.LeaveStaffMode();
+            return true;
         }
     }
 
@@ -105,6 +171,7 @@ internal sealed partial class ClientAgent(
                 MacAddress = _mac,
                 MessageId = _message?.Id,
                 Message = _message?.Text,
+                TrialReleaseSeconds = snapshot.TrialReleaseIn is { } left ? (long)Math.Ceiling(left.TotalSeconds) : null,
             };
         }
     }
@@ -278,6 +345,12 @@ internal sealed partial class ClientAgent(
     private sealed record StaffMessage(Guid Id, string Text, Guid? SessionId);
 
     private sealed record Retry(Backoff Backoff, long Since, TimeSpan Wait);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The PC was opened with the staff code.")]
+    private static partial void LogStaffUnlocked(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The PC was opened with the recovery code.")]
+    private static partial void LogRecoveryUsed(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Connected to the server.")]
     private static partial void LogConnected(ILogger logger);

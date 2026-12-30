@@ -35,7 +35,8 @@ internal sealed partial class WindowSupervisionService : BackgroundService
 #endif
         Supervisor = new WindowSupervisor(
             system, account, window.Program, WindowsNative.ClientProcessId, TimeProvider.System, logger,
-            () => runtime?.Agent.LockEnabled ?? settings.LockByDefault);
+            () => runtime?.Agent.LockEnabled ?? settings.LockByDefault,
+            () => runtime?.Agent.LockKnown ?? settings.LockByDefault);
     }
 
     internal WindowSupervisionService(WindowSupervisor supervisor, ILogger logger, StopRequest stop)

@@ -56,12 +56,36 @@ internal interface ISessionSystem
     IReadOnlyList<IWindowProcess> Running(int sessionId, string program) => [];
 }
 
+/// <summary>Who has the pipe the windows talk to.</summary>
+internal enum PipeClaim
+{
+    /// <summary>This process: all is as it should be.</summary>
+    Held,
+
+    /// <summary>Not known yet: nothing is started until it is.</summary>
+    Pending,
+
+    /// <summary>Another copy of the service: the screen is left to it.</summary>
+    OtherService,
+
+    /// <summary>
+    /// Anybody else, or nobody can tell. Windows are still started, so that taking the name does not
+    /// unlock the PC. They cannot be heard, so none is called hung.
+    /// </summary>
+    Stranger,
+}
+
 /// <summary>
 /// Keeps one window running in each session of the guest account, and nowhere else. Each start gets a
 /// new nonce, and the pipe answers only the process that was started and that sends it. A window left
 /// over from before is ended once the new one in its session has passed that check, never sooner: it
-/// may be all that covers the screen. Thread safe.
+/// may be all that covers the screen. A clean stop ends them all. A second copy of the service starts
+/// none: see <see cref="PipeClaim"/>. Thread safe.
 /// </summary>
+/// <param name="mayEndLeftovers">
+/// False while it is not known whether the PC is to be locked: a window left over may then be the only
+/// thing locking it.
+/// </param>
 internal sealed partial class WindowSupervisor(
     ISessionSystem system,
     SecurityIdentifier account,
@@ -69,7 +93,8 @@ internal sealed partial class WindowSupervisor(
     Func<PipeStream, int?> callerProcessId,
     TimeProvider time,
     ILogger logger,
-    Func<bool>? lockOn = null) : IPipeCallerCheck
+    Func<bool>? lockOn = null,
+    Func<bool>? mayEndLeftovers = null) : IPipeCallerCheck
 {
     /// <summary>
     /// The least time between two starts in one session, so that a window that cannot run is not
@@ -83,11 +108,42 @@ internal sealed partial class WindowSupervisor(
     /// </summary>
     public static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// A new window has this long to ask for the first time. Longer than <see cref="SilenceLimit"/>: the
+    /// first start of a program on a diskless PC can be slow.
+    /// </summary>
+    public static readonly TimeSpan FirstRequestLimit = TimeSpan.FromSeconds(90);
+
     private readonly Dictionary<int, Launch> _launches = [];
     private readonly Dictionary<int, long> _lastStart = [];
     private readonly Throttle _warnings = new(time, TimeSpan.FromMinutes(1));
     private readonly Lock _gate = new();
     private bool _stopped;
+    private PipeClaim _pipe = PipeClaim.Held;
+
+    private bool _everHeld;
+
+    public PipeClaim Pipe
+    {
+        set
+        {
+            lock (_gate)
+            {
+                _everHeld |= value == PipeClaim.Held;
+                if (value == PipeClaim.Held && _pipe != PipeClaim.Held)
+                {
+                    // Silence while nobody was listening says nothing about a window.
+                    var now = time.GetTimestamp();
+                    foreach (var launch in _launches.Values)
+                    {
+                        launch.StartedAt = now;
+                        launch.LastHeard = launch.LastHeard is null ? null : now;
+                    }
+                }
+                _pipe = value;
+            }
+        }
+    }
 
     /// <summary>Drops windows that ended and starts the ones that are missing. Called every second.</summary>
     public void Tick()
@@ -99,12 +155,25 @@ internal sealed partial class WindowSupervisor(
             {
                 return;
             }
-            foreach (var (id, launch) in _launches.Where(l => IsSilent(l.Value)).ToList())
+            foreach (var (id, launch) in _launches.Where(l => _pipe == PipeClaim.Held && IsSilent(l.Value)).ToList())
             {
                 Kill(launch.Process);
                 if (Warn("silent"))
                 {
                     LogSilent(logger, id);
+                }
+            }
+            // A window started without the lock learns of it from its state, which a stranger's pipe
+            // never gives it: it is started again with the lock on.
+            if (_pipe == PipeClaim.Stranger && lockOn?.Invoke() != false)
+            {
+                foreach (var (id, launch) in _launches.Where(l => !l.Value.LockOn).ToList())
+                {
+                    Kill(launch.Process);
+                    if (Warn("unlocked"))
+                    {
+                        LogUnlocked(logger, id);
+                    }
                 }
             }
             foreach (var (id, launch) in _launches.Where(l => l.Value.Process.HasExited).ToList())
@@ -117,31 +186,21 @@ internal sealed partial class WindowSupervisor(
                 }
             }
 
-            foreach (var (id, _) in _launches.Where(l => l.Value.LastHeard is not null && !l.Value.Process.HasExited))
+            if (mayEndLeftovers?.Invoke() != false)
             {
-                EndLeftovers(id);
+                foreach (var (id, _) in _launches.Where(l => l.Value.LastHeard is not null && !l.Value.Process.HasExited))
+                {
+                    EndLeftovers(id);
+                }
             }
 
-            IReadOnlyList<GuestSession> sessions;
-            try
+            if (_pipe is PipeClaim.Pending or PipeClaim.OtherService)
             {
-                sessions = system.Sessions();
-            }
-#pragma warning disable CA1031 // Windows is asked again at the next tick.
-            catch (Exception error)
-            {
-                if (Warn("sessions"))
-                {
-                    LogSessionsFailed(logger, Describe(error));
-                }
                 return;
             }
-#pragma warning restore CA1031
-
-            foreach (var session in sessions)
+            foreach (var session in AccountSessions())
             {
-                // Session 0 holds services; nothing is ever shown there.
-                if (session.Id != 0 && session.User.Equals(account) && !_launches.ContainsKey(session.Id))
+                if (!_launches.ContainsKey(session.Id))
                 {
                     Start(session);
                 }
@@ -149,7 +208,30 @@ internal sealed partial class WindowSupervisor(
         }
     }
 
-    /// <summary>Closes the windows and starts no more. A crash does not come here, so it unlocks nothing.</summary>
+    private IReadOnlyList<GuestSession> AccountSessions()
+    {
+        try
+        {
+            // Session 0 holds services; nothing is ever shown there.
+            return [.. system.Sessions().Where(s => s.Id != 0 && s.User.Equals(account))];
+        }
+#pragma warning disable CA1031 // Windows is asked again at the next tick.
+        catch (Exception error)
+        {
+            if (Warn("sessions"))
+            {
+                LogSessionsFailed(logger, Describe(error));
+            }
+            return [];
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// Closes the windows and starts no more. This is the stop on purpose. A crash does not come here,
+    /// so it unlocks nothing. Windows left over from an earlier run are closed too, unless this process
+    /// never had the pipe and another service has it: they are then that one's.
+    /// </summary>
     public void Stop()
     {
         lock (_gate)
@@ -161,6 +243,13 @@ internal sealed partial class WindowSupervisor(
                 launch.Process.Dispose();
             }
             _launches.Clear();
+            if (_everHeld || _pipe != PipeClaim.OtherService)
+            {
+                foreach (var session in AccountSessions())
+                {
+                    EndLeftovers(session.Id);
+                }
+            }
         }
     }
 
@@ -229,7 +318,10 @@ internal sealed partial class WindowSupervisor(
     }
 
     private bool IsSilent(Launch launch) =>
-        !launch.Process.HasExited && launch.LastHeard is { } last && time.GetElapsedTime(last) >= SilenceLimit;
+        !launch.Process.HasExited
+        && (launch.LastHeard is { } last
+            ? time.GetElapsedTime(last) >= SilenceLimit
+            : time.GetElapsedTime(launch.StartedAt) >= FirstRequestLimit);
 
     private void Kill(IWindowProcess process)
     {
@@ -283,16 +375,17 @@ internal sealed partial class WindowSupervisor(
         _lastStart[session.Id] = time.GetTimestamp();
 
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        // Not known here means on: the window covers until the first state.
+        var locked = lockOn?.Invoke() != false;
         var variables = new Dictionary<string, string>
         {
             [ChildEnvironment.NonceVariable] = nonce,
-            // Not known here means on: the window covers until the first state.
-            [ChildEnvironment.LockVariable] = lockOn?.Invoke() == false ? "0" : "1",
+            [ChildEnvironment.LockVariable] = locked ? "1" : "0",
         };
         try
         {
             var process = system.Start(session.Id, account, new LaunchSpec(program, variables));
-            _launches[session.Id] = new Launch(process, nonce);
+            _launches[session.Id] = new Launch(process, nonce) { StartedAt = time.GetTimestamp(), LockOn = locked };
             LogStarted(logger, session.Id);
             if (session.LimitedAdministrator && Warn("limited"))
             {
@@ -312,6 +405,11 @@ internal sealed partial class WindowSupervisor(
 
     private sealed record Launch(IWindowProcess Process, string Nonce)
     {
+        public long StartedAt { get; set; }
+
+        /// <summary>What the window was told about the lock when it was started.</summary>
+        public bool LockOn { get; init; }
+
         /// <summary>When the window last passed the check. Null until it first does.</summary>
         public long? LastHeard { get; set; }
 
@@ -322,6 +420,11 @@ internal sealed partial class WindowSupervisor(
         Level = LogLevel.Warning,
         Message = "The window in session {Session} stopped asking and is ended.")]
     private static partial void LogSilent(ILogger logger, int session);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The window in session {Session} was started without the lock and is started again with it.")]
+    private static partial void LogUnlocked(ILogger logger, int session);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Ended a window left over in session {Session}.")]
     private static partial void LogLeftover(ILogger logger, int session);

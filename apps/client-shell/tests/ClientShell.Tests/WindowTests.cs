@@ -98,7 +98,14 @@ public class WindowTests
         _system.Signed = [new GuestSession(1, Guest, false)];
         var supervisor = Supervisor();
         supervisor.Tick();
-        Run(supervisor, ranSeconds);
+        // A running window asks every second: a silent one counts as hung (P2-20).
+        _caller = _system.Started[0].Process.Id;
+        using var pipe = new NamedPipeServerStream(NewName());
+        for (var second = 0; second < ranSeconds; second++)
+        {
+            Run(supervisor, 1);
+            Assert.Null(supervisor.Check(pipe, _system.Started[0].Spec.Variables[ChildEnvironment.NonceVariable]));
+        }
 
         var first = Assert.Single(_system.Started);
         first.Process.HasExited = true;
@@ -260,9 +267,12 @@ public class WindowTests
     [Fact]
     public void The_command_list_is_fixed()
     {
-        // P2-19 added the sign-in commands. None runs anything the window names.
+        // P2-19 added the sign-in commands, P2-20 the ways out. None runs anything the window names.
         Assert.Equal(
-            ["change-password", "guest", "ping", "sign-in", "sign-out", "state"],
+            [
+                "change-password", "guest", "lock-again", "ping", "recovery-unlock", "sign-in", "sign-out",
+                "staff-unlock", "state",
+            ],
             PipeProtocol.Commands.Order(StringComparer.Ordinal));
     }
 

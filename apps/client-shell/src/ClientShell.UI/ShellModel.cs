@@ -31,6 +31,7 @@ internal enum ShellScreen
 /// What the service said when it started the window. A window it started with the lock on covers from
 /// the start, until a state says otherwise.
 /// </param>
+/// <param name="neverCover">For an administrator's account, which is never locked.</param>
 /// <remarks>
 /// Nothing here ever closes the window. A service that turns it away, or a silent or strange pipe,
 /// proves nothing: a window left over is ended by the service, once its own new one works.
@@ -39,7 +40,8 @@ internal sealed class ShellModel(
     Func<PipeRequest, TimeSpan, CancellationToken, Task<(ServiceLinkState State, PipeMessage? Answer)>> send,
     bool startedByService,
     TimeProvider time,
-    bool lockOn = false)
+    bool lockOn = false,
+    bool neverCover = false)
 {
     public const int MinPasswordLength = 8;
 
@@ -54,7 +56,8 @@ internal sealed class ShellModel(
     private string? _username;
     private Guid? _dismissed;
     private bool _sending;
-    private bool _lockEnabled = startedByService && lockOn;
+    private bool _lockEnabled = startedByService && lockOn && !neverCover;
+    private bool _enteringCode;
     private Guid? _signingOut;
     private long? _signedInAt;
     private int _failures;
@@ -68,7 +71,7 @@ internal sealed class ShellModel(
     public ServiceLinkState? Link { get; private set; }
 
     /// <summary>Whether the screen is to be covered.</summary>
-    public bool Cover { get; private set; } = startedByService && lockOn;
+    public bool Cover { get; private set; } = startedByService && lockOn && !neverCover;
 
     /// <summary>A text key for what went wrong with the last thing asked.</summary>
     public string? Error { get; private set; }
@@ -89,7 +92,23 @@ internal sealed class ShellModel(
         || (Screen is ShellScreen.SignIn or ShellScreen.NewPassword
             && _signedInAt is { } at && time.GetElapsedTime(at) < SessionWait);
 
-    public bool ShowGuest => Screen == ShellScreen.SignIn && _view!.GuestSignIn;
+    public bool ShowGuest => Screen == ShellScreen.SignIn && !EnteringCode && _view!.GuestSignIn;
+
+    // Where the PC is closed to the person in front of it, lock on or off.
+    private bool CanEnterCode => Screen is ShellScreen.Searching or ShellScreen.Refused or ShellScreen.SignIn
+        or ShellScreen.NewPassword or ShellScreen.StaffLocked or ShellScreen.Maintenance;
+
+    /// <summary>Whether the way in for staff is offered.</summary>
+    public bool ShowStaff => CanEnterCode && !_enteringCode;
+
+    /// <summary>Whether a staff or recovery code is being typed, in place of the sign-in.</summary>
+    public bool EnteringCode => CanEnterCode && _enteringCode;
+
+    /// <summary>Also with the lock off: nobody can sign in until staff mode is left.</summary>
+    public bool ShowLockAgain => Screen == ShellScreen.StaffMode;
+
+    /// <summary>The seconds until a trial release frees this PC, 0 once it has, or null.</summary>
+    public long? TrialReleaseSeconds => _view?.TrialReleaseSeconds;
 
     public bool ServerLost => _view?.Situation == ClientPhase.OfflineGrace;
 
@@ -127,7 +146,7 @@ internal sealed class ShellModel(
 
     public Task SignInAsync(string username, string password, CancellationToken cancellationToken = default)
     {
-        if (Screen != ShellScreen.SignIn || Busy)
+        if (Screen != ShellScreen.SignIn || EnteringCode || Busy)
         {
             return Task.CompletedTask;
         }
@@ -142,7 +161,7 @@ internal sealed class ShellModel(
     public Task ChangePasswordAsync(
         string current, string next, string again, CancellationToken cancellationToken = default)
     {
-        if (Screen != ShellScreen.NewPassword || Busy)
+        if (Screen != ShellScreen.NewPassword || EnteringCode || Busy)
         {
             return Task.CompletedTask;
         }
@@ -186,6 +205,44 @@ internal sealed class ShellModel(
         Screen != ShellScreen.Session || _sending || _view!.SessionId is not { } session
             ? Task.CompletedTask
             : SendAsync(new PipeRequest(PipeProtocol.SignOut) { SessionId = session }, cancellationToken);
+
+    public void EnterCode()
+    {
+        if (ShowStaff)
+        {
+            _enteringCode = true;
+            Error = null;
+            Changed?.Invoke();
+        }
+    }
+
+    public void CancelCode()
+    {
+        _enteringCode = false;
+        Error = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Asks the service to open the PC. It decides, or the server does.</summary>
+    /// <param name="code">Passed on and kept nowhere.</param>
+    /// <param name="recovery">Whether it is the recovery code rather than the staff code.</param>
+    public Task UnlockAsync(string code, bool recovery, CancellationToken cancellationToken = default)
+    {
+        if (!EnteringCode || _sending)
+        {
+            return Task.CompletedTask;
+        }
+        code = code.Trim();
+        return code.Length == 0
+            ? Fail("ErrorMissing")
+            : SendAsync(
+                new PipeRequest(recovery ? PipeProtocol.RecoveryUnlock : PipeProtocol.StaffUnlock) { Code = code },
+                cancellationToken);
+    }
+
+    public Task LockAgainAsync(CancellationToken cancellationToken = default) => !ShowLockAgain || _sending
+        ? Task.CompletedTask
+        : SendAsync(new PipeRequest(PipeProtocol.LockAgain), cancellationToken);
 
     public void DismissMessage()
     {
@@ -247,7 +304,8 @@ internal sealed class ShellModel(
             Take(state, view);
             if (outcome == PipeOutcome.Ok)
             {
-                if (!signOut)
+                // A sign-in waits for the session to show. Nothing else does.
+                if (request.Type is PipeProtocol.SignIn or PipeProtocol.ChangePassword or PipeProtocol.Guest)
                 {
                     _signedInAt = time.GetTimestamp();
                 }
@@ -283,9 +341,14 @@ internal sealed class ShellModel(
         var before = _view;
         Link = state;
         _view = view;
-        _lockEnabled = view.LockEnabled;
+        // Once a trial release has freed the PC, a lost service does not cover it again.
+        _lockEnabled = !neverCover && view.LockEnabled && view.TrialReleaseSeconds != 0;
         _failures = 0;
-        Cover = view.ScreenLocked;
+        Cover = !neverCover && view.ScreenLocked;
+        if (!CanEnterCode)
+        {
+            _enteringCode = false;
+        }
         if (view.Situation != ClientPhase.Locked)
         {
             // The next person at the sign-in screen starts from nothing.
@@ -309,6 +372,7 @@ internal sealed class ShellModel(
         _view = null;
         _username = null;
         _signedInAt = null;
+        _enteringCode = false;
         // That a sign-out was not taken stays said until a state shows how things are.
         if (Error != "ErrorSignOut")
         {

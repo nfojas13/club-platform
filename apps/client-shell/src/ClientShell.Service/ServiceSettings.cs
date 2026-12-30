@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using ClientShell.Core;
 using ClientShell.Ipc;
 using Club.WindowsShared;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +23,7 @@ internal sealed record WindowSettings(string Program, bool Development);
 /// <param name="FixedAddress">Where to try if the network and the name give nothing.</param>
 /// <param name="LockByDefault">The image's lock default (ADR 0026).</param>
 /// <param name="Window">Null when no window is started: it is run by hand and only pings.</param>
+/// <param name="RecoveryHash">From the image: the salted slow hash of the recovery code (ADR 0026).</param>
 internal sealed record ServiceSettings(
     PipeServerOptions Pipe,
     Uri? ServerUrl,
@@ -29,7 +31,8 @@ internal sealed record ServiceSettings(
     SetupCode? SetupCode = null,
     string? FixedAddress = null,
     bool LockByDefault = false,
-    WindowSettings? Window = null)
+    WindowSettings? Window = null,
+    RecoveryCodeHash? RecoveryHash = null)
 {
     public const string WindowProgram = "ClientShell.UI.exe";
 
@@ -105,8 +108,10 @@ internal sealed record ServiceSettings(
             window = new WindowSettings(Path.Combine(AppContext.BaseDirectory, WindowProgram), Development: false);
         }
 
+        var recovery = Value(configuration, "Recovery:CodeHash") is { } hash ? RecoveryCodeHash.Parse(hash) : null;
+
         return new ServiceSettings(
-            pipe, serverUrl, TimeSpan.FromSeconds(seconds), setupCode, fixedAddress, lockByDefault, window);
+            pipe, serverUrl, TimeSpan.FromSeconds(seconds), setupCode, fixedAddress, lockByDefault, window, recovery);
     }
 
     private static string? Value(IConfiguration configuration, string key) =>

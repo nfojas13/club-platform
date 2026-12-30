@@ -45,10 +45,12 @@ public enum RefusalReason
 /// <param name="Session">The running session, or null.</param>
 /// <param name="SessionElapsed">Time used, counted from server times with the monotonic clock.</param>
 /// <param name="Refusal">Set while the server refuses this PC.</param>
+/// <param name="TrialReleaseIn">Set while a locked PC has a trial release: the time left, zero once it is freed.</param>
 public sealed record ClientSnapshot(
     ClientPhase Phase,
     ClientPhase Situation,
     bool ScreenLocked,
     SeatSession? Session,
     TimeSpan? SessionElapsed,
-    RefusalReason? Refusal);
+    RefusalReason? Refusal,
+    TimeSpan? TrialReleaseIn = null);

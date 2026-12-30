@@ -658,7 +658,8 @@ public class LockScreenAcceptanceTests
 
         Assert.Equal(["Username"], document.Descendants(wpf + "TextBox").Select(e => e.Attribute(x + "Name")?.Value));
         Assert.Equal(
-            ["Password", "Current", "Next", "Again"],
+            // "Code" is the staff or recovery code of P2-20.
+            ["Password", "Current", "Next", "Again", "Code"],
             document.Descendants(wpf + "PasswordBox").Select(e => e.Attribute(x + "Name")?.Value));
     }
 

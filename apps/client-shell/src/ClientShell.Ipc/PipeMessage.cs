@@ -36,16 +36,26 @@ public static class PipeProtocol
     /// <summary>Ends the session it names, and only the running one.</summary>
     public const string SignOut = "sign-out";
 
+    /// <summary>Opens the PC with the staff code, which the server checks.</summary>
+    public const string StaffUnlock = "staff-unlock";
+
+    /// <summary>Opens the PC with the recovery code, which the service checks with no server.</summary>
+    public const string RecoveryUnlock = "recovery-unlock";
+
+    /// <summary>Ends staff mode.</summary>
+    public const string LockAgain = "lock-again";
+
     /// <summary>The answer to everything but a ping.</summary>
     public const string Result = "result";
 
     /// <summary>
     /// Everything the UI may ask of the service (ADR 0008). Anything else is refused. None of these
-    /// runs something the UI names, and none does more than the person at the PC may do. All but the
-    /// ping need the caller check: only the window the service started gets them.
+    /// runs something the UI names, and none does more than the person at the PC may do: opening the PC
+    /// takes a code. All but the ping need the caller check: only the window the service started gets them.
     /// </summary>
     public static readonly FrozenSet<string> Commands = FrozenSet.Create(
-        StringComparer.Ordinal, Ping, State, SignIn, ChangePassword, Guest, SignOut);
+        StringComparer.Ordinal,
+        Ping, State, SignIn, ChangePassword, Guest, SignOut, StaffUnlock, RecoveryUnlock, LockAgain);
 }
 
 /// <summary>How a command went.</summary>
@@ -69,6 +79,9 @@ public enum PipeOutcome
     Offline,
     AskStaff,
     Failed,
+    WrongCode,
+    NoStaffCode,
+    NoRecoveryCode,
 }
 
 /// <summary>Everything the window may show. It decides none of it.</summary>
@@ -99,6 +112,9 @@ public sealed record PipeView
 
     /// <summary>A message from staff.</summary>
     public string? Message { get; init; }
+
+    /// <summary>Set while a locked PC has a trial release: the seconds left, 0 once it is freed.</summary>
+    public long? TrialReleaseSeconds { get; init; }
 }
 
 /// <summary>What a command answers.</summary>
@@ -115,7 +131,9 @@ public sealed record PipeRequest(string Type)
 
     public Guid? SessionId { get; init; }
 
-    // The default text of a record would show the passwords.
+    public string? Code { get; init; }
+
+    // The default text of a record would show the passwords and codes.
     public override string ToString() => Type;
 }
 
@@ -139,6 +157,9 @@ public sealed record PipeMessage
 
     public Guid? SessionId { get; init; }
 
+    /// <summary>A staff or recovery code. As a password: never stored or logged.</summary>
+    public string? Code { get; init; }
+
     public PipeOutcome? Outcome { get; init; }
 
     public PipeView? View { get; init; }
@@ -146,14 +167,16 @@ public sealed record PipeMessage
     /// <returns>Whether it carries what its type needs and nothing else.</returns>
     internal bool IsWellFormedRequest()
     {
-        var (name, password, newPassword, session) = Type switch
+        var (name, password, newPassword, session, code) = Type switch
         {
-            PipeProtocol.SignIn => (true, true, false, false),
-            PipeProtocol.ChangePassword => (true, true, true, false),
-            PipeProtocol.SignOut => (false, false, false, true),
-            _ => (false, false, false, false),
+            PipeProtocol.SignIn => (true, true, false, false, false),
+            PipeProtocol.ChangePassword => (true, true, true, false, false),
+            PipeProtocol.SignOut => (false, false, false, true, false),
+            PipeProtocol.StaffUnlock or PipeProtocol.RecoveryUnlock => (false, false, false, false, true),
+            _ => (false, false, false, false, false),
         };
         return (Username is not null) == name
+            && (Code is not null) == code
             && (Password is not null) == password
             && (NewPassword is not null) == newPassword
             && (SessionId is not null) == session
@@ -161,7 +184,7 @@ public sealed record PipeMessage
             && View is null;
     }
 
-    // The default text of a record would put the nonce and passwords into whatever logs a message.
+    // The default text of a record would put the nonce, passwords and codes into whatever logs a message.
     public override string ToString() => $"{Type} {Id}";
 }
 

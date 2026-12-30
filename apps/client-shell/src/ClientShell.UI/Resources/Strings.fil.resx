@@ -42,6 +42,17 @@
   <data name="EndSession" xml:space="preserve"><value>Tapusin ang session</value></data>
   <data name="MessageTitle" xml:space="preserve"><value>Mensahe mula sa staff</value></data>
   <data name="MessageClose" xml:space="preserve"><value>OK</value></data>
+  <data name="Staff" xml:space="preserve"><value>Staff</value></data>
+  <data name="Code" xml:space="preserve"><value>Staff code o recovery code</value></data>
+  <data name="UnlockStaff" xml:space="preserve"><value>I-unlock gamit ang staff code</value></data>
+  <data name="UnlockRecovery" xml:space="preserve"><value>I-unlock gamit ang recovery code</value></data>
+  <data name="LockAgain" xml:space="preserve"><value>Umalis sa staff mode</value></data>
+  <data name="StaffModeHint" xml:space="preserve"><value>Bukas ang PC na ito. Umalis sa staff mode kapag tapos ka na.</value></data>
+  <data name="TrialReleaseIn" xml:space="preserve"><value>Setting para sa pagsubok: kusang mag-a-unlock ang PC na ito sa loob ng {0}.</value></data>
+  <data name="TrialReleased" xml:space="preserve"><value>Setting para sa pagsubok: kusang nag-unlock ang PC na ito. Hindi ito naka-lock ngayon.</value></data>
+  <data name="ErrorWrongCode" xml:space="preserve"><value>Maling code.</value></data>
+  <data name="ErrorNoStaffCode" xml:space="preserve"><value>Walang nakatakdang staff code. Gamitin ang recovery code o magtakda ng staff code sa manager app.</value></data>
+  <data name="ErrorNoRecoveryCode" xml:space="preserve"><value>Walang recovery code ang PC na ito.</value></data>
   <data name="ErrorMissing" xml:space="preserve"><value>Punan ang lahat ng patlang.</value></data>
   <data name="ErrorPasswordMismatch" xml:space="preserve"><value>Magkaiba ang dalawang bagong password.</value></data>
   <data name="ErrorPasswordTooWeak" xml:space="preserve"><value>Pumili ng mas matibay na password na hindi bababa sa 8 character.</value></data>

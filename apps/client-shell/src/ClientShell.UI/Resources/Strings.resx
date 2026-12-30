@@ -42,6 +42,17 @@
   <data name="EndSession" xml:space="preserve"><value>End session</value></data>
   <data name="MessageTitle" xml:space="preserve"><value>Message from the staff</value></data>
   <data name="MessageClose" xml:space="preserve"><value>OK</value></data>
+  <data name="Staff" xml:space="preserve"><value>Staff</value></data>
+  <data name="Code" xml:space="preserve"><value>Staff code or recovery code</value></data>
+  <data name="UnlockStaff" xml:space="preserve"><value>Unlock with staff code</value></data>
+  <data name="UnlockRecovery" xml:space="preserve"><value>Unlock with recovery code</value></data>
+  <data name="LockAgain" xml:space="preserve"><value>Leave staff mode</value></data>
+  <data name="StaffModeHint" xml:space="preserve"><value>This PC is open. Leave staff mode when you are done.</value></data>
+  <data name="TrialReleaseIn" xml:space="preserve"><value>Test setting: this PC unlocks itself in {0}.</value></data>
+  <data name="TrialReleased" xml:space="preserve"><value>Test setting: this PC has unlocked itself. It is not locked now.</value></data>
+  <data name="ErrorWrongCode" xml:space="preserve"><value>Wrong code.</value></data>
+  <data name="ErrorNoStaffCode" xml:space="preserve"><value>No staff code is set. Use the recovery code or set a staff code in the manager app.</value></data>
+  <data name="ErrorNoRecoveryCode" xml:space="preserve"><value>This PC has no recovery code.</value></data>
   <data name="ErrorMissing" xml:space="preserve"><value>Fill in every field.</value></data>
   <data name="ErrorPasswordMismatch" xml:space="preserve"><value>The two new passwords are not the same.</value></data>
   <data name="ErrorPasswordTooWeak" xml:space="preserve"><value>Choose a stronger password of at least 8 characters.</value></data>
