@@ -562,23 +562,23 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: L | Depends on: 
 - Note (P2-05 review): `GET /audit-log` must return `deviceId`: it is stored, and the list leaves it out today.
 
 #### P2-07 Host groups, stations and layouts API
-Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-04 | Status: not started
-- [ ] Host groups can be created, changed and listed; stations renamed, renumbered, regrouped and listed, with `version`; station number unique per branch
-- [ ] A station with history is retired, not deleted; a group in use cannot be deleted
-- [ ] Layouts save positions for stations of the same branch only; a station may be on several layouts
-- [ ] Permission-denied and other-branch cases are tested; changes are audited
-- [ ] `lockMode` `lock_off` and setting `trialReleaseMinutes` also need `devices.manage`
+Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-04 | Status: done
+- [x] Host groups can be created, changed and listed; stations renamed, renumbered, regrouped and listed, with `version`; station number unique per branch
+- [x] A station with history is retired, not deleted; a group in use cannot be deleted
+- [x] Layouts save positions for stations of the same branch only; a station may be on several layouts
+- [x] Permission-denied and other-branch cases are tested; changes are audited
+- [x] `lockMode` `lock_off` and setting `trialReleaseMinutes` also need `devices.manage`
 - Note (P2-05 review): Retiring a seat clears its host group and removes its layout items.
 - Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
 #### P2-08 Branch PC settings and staff unlock code
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04, P2-35 | Status: not started
-- [ ] Guest sign-in on or off, offline timeout (60 to 600 s, default 180), and the staff unlock code per branch
-- [ ] The code is write-only, at least 8 characters, stored only as a salted slow hash, never sent to a PC and never in logs or the audit
-- [ ] The server checks a code typed at a known PC, rate limited per PC and audited
+Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04, P2-35 | Status: in progress
+- [x] Guest sign-in on or off, offline timeout (60 to 600 s, default 180), and the staff unlock code per branch
+- [x] The code is write-only, at least 8 characters, stored only as a salted slow hash, never sent to a PC and never in logs or the audit
+- [x] The server checks a code typed at a known PC, rate limited per PC and audited
 - [ ] Changing needs `devices.manage`; PCs get the new settings when connected, or at their next boot
-- [ ] Staff code tries are limited per PC and per branch, as in the contract
-- [ ] `redact.ts` covers `staffCode` (and the fields of P2-06), with a test that the code never reaches a log
+- [x] Staff code tries are limited per PC and per branch, as in the contract
+- [x] `redact.ts` covers `staffCode` (and the fields of P2-06), with a test that the code never reaches a log
 
 #### P2-09 Members API
 Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-05 | Status: done
@@ -701,7 +701,7 @@ Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02
 - [x] Sends its warnings and errors to the server, from a small buffer in memory
 - [x] No redirect is followed; certificate and server proof are checked again on every new connection; the setup key, tokens and passwords go only to the endpoint that passed
 - [x] After a fast reboot, `duplicate_device` is retried with back-off and recovers without staff action
-- [ ] Every start of the client service makes a new random boot id, kept in memory only; all connections and tokens of that run use the same one (ADR 0024, human 2026-12-29)
+- [x] Every start of the client service makes a new random boot id, kept in memory only; all connections and tokens of that run use the same one (ADR 0024, human 2026-12-29)
 
 #### P2-17 Client state machine
 Owner: windows-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-02 | Status: done
@@ -719,15 +719,15 @@ Owner: windows-builder | Rules: 10 | High-risk: yes | Size: L | Depends on: P2-0
 - [x] Development still works without LocalSystem, only in Debug builds
 
 #### P2-19 Lock screen and sign-in screens
-Owner: windows-builder | Rules: 1, 10 | High-risk: yes | Size: L | Depends on: P2-16, P2-17, P2-18 | Status: not started
+Owner: windows-builder | Rules: 1, 10 | High-risk: yes | Size: L | Depends on: P2-16, P2-17, P2-18 | Status: in progress
 - [ ] Full screen on every monitor, on top, without changing the shell, registry policy or keyboard
-- [ ] "Searching for the server" and "this PC is blocked or removed, ask staff" are shown as such, the latter with the MAC address
-- [ ] Member sign-in, forced password change, guest button (hidden when turned off), end session, staff message
-- [ ] After sign-in the window shows the name and time used from server times
-- [ ] After a crash or restart of the client service no window, also not one left open, shows the old session; the user signs in again (ADR 0024)
-- [ ] The window never stores a password; all text is in English and Filipino
-- [ ] When the lock is off for this PC the screens run in an ordinary window
-- [ ] The window drops everything it knows about the session as soon as the pipe is lost, and shows no user until the service sends a new state; tested by ending the service while someone is signed in
+- [x] "Searching for the server" and "this PC is blocked or removed, ask staff" are shown as such, the latter with the MAC address
+- [x] Member sign-in, forced password change, guest button (hidden when turned off), end session, staff message
+- [x] After sign-in the window shows the name and time used from server times
+- [x] After a crash or restart of the client service no window, also not one left open, shows the old session; the user signs in again (ADR 0024)
+- [x] The window never stores a password; all text is in English and Filipino
+- [x] When the lock is off for this PC the screens run in an ordinary window
+- [x] The window drops everything it knows about the session as soon as the pipe is lost, and shows no user until the service sends a new state; tested by ending the service while someone is signed in
 
 #### P2-20 Ways out of the lock
 Owner: windows-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-08, P2-19 | Status: not started
@@ -770,10 +770,10 @@ Owner: web-builder | Rules: 10 | High-risk: no | Size: M | Depends on: P2-07, P2
 - [ ] Actions the operator may not do are hidden; texts in English and Filipino
 
 #### P2-24 Web: members
-Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-09 | Status: not started
-- [ ] List and search, create with the consent tick, reset password, disable and enable
+Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-09 | Status: in progress
+- [x] List and search, create with the consent tick, reset password, disable and enable
 - [ ] Temporary password fields do not replace the operator's saved browser login
-- [ ] Actions the operator may not do are hidden; texts in English and Filipino
+- [x] Actions the operator may not do are hidden; texts in English and Filipino
 
 #### P2-25 Web: live map
 Owner: web-builder | Rules: 1, 10 | High-risk: no | Size: L | Depends on: P2-14 | Status: not started
@@ -840,18 +840,18 @@ Owner: lead-architect | Rules: none | High-risk: no | Depends on: P2-15, P2-21, 
 - [ ] The trial checklist also has: end the client service while signed in, and again after an offline sign-out; shut down and switch on while signed in. Nobody is signed in afterwards
 
 #### P2-35 PC tokens, block, remove and replace
-Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-06 | Status: not started
-- [ ] A token is issued only for a live setup key and the MAC address of an active device; it lasts 10 minutes at most and is kept nowhere by the server
-- [ ] Every device request checks the device row, so a blocked or removed PC is refused on its next request
-- [ ] Block keeps the seat on the map, marked; remove takes it off the map; both end the session and survive reboots
-- [ ] Allow again unblocks a blocked PC; a removed one is added afresh at its next start, in the branch of its key
-- [ ] Replace moves a newly added PC's address onto an existing station, removes the old address and retires the extra station
-- [ ] All need `devices.manage` in the station's branch and are audited
-- [ ] A token needs a setup key of the device's branch (else `device_unknown`), and is bound to the key and the boot id; a revoked key stops it at once
-- [ ] While a socket is live with another boot id, token requests answer `duplicate_device` and the seat is flagged
-- [ ] A route mark for the device audience; the access matrix shows that a device token is refused on operator routes, as operator tokens are on device routes
-- [ ] A socket counts as live only within the 30 s limit of P2-10, so a dead one does not keep answering `duplicate_device`
-- [ ] A token request never ends, resumes or refreshes a session, and does not change `last_seen_at`; tested with an active and a pending session and a new boot id
+Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: P2-06 | Status: done
+- [x] A token is issued only for a live setup key and the MAC address of an active device; it lasts 10 minutes at most and is kept nowhere by the server
+- [x] Every device request checks the device row, so a blocked or removed PC is refused on its next request
+- [x] Block keeps the seat on the map, marked; remove takes it off the map; both end the session and survive reboots
+- [x] Allow again unblocks a blocked PC; a removed one is added afresh at its next start, in the branch of its key
+- [x] Replace moves a newly added PC's address onto an existing station, removes the old address and retires the extra station
+- [x] All need `devices.manage` in the station's branch and are audited
+- [x] A token needs a setup key of the device's branch (else `device_unknown`), and is bound to the key and the boot id; a revoked key stops it at once
+- [x] While a socket is live with another boot id, token requests answer `duplicate_device` and the seat is flagged
+- [x] A route mark for the device audience; the access matrix shows that a device token is refused on operator routes, as operator tokens are on device routes
+- [x] A socket counts as live only within the 30 s limit of P2-10, so a dead one does not keep answering `duplicate_device`
+- [x] A token request never ends, resumes or refreshes a session, and does not change `last_seen_at`; tested with an active and a pending session and a new boot id
 - Note (P2-05 review): Removing a PC deletes its `hosts` row in the same transaction, with the device row locked; blocking takes the same lock (a blocked PC keeps its seat).
 
 #### P2-36 Web: managing added PCs
