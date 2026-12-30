@@ -122,6 +122,31 @@ const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>
   permissionSetId: ({ harness }) => harness.createPermissionSet([]),
   sessionId: () => Promise.resolve(randomUUID()),
   customerId: createMember,
+  hostGroupId: async ({ harness }, branch) => {
+    const [row] = await harness.query(
+      `INSERT INTO host_groups (id, branch_id, name)
+       VALUES (uuidv7(), $1, 'g' || substr(md5(random()::text), 1, 12)) RETURNING id`,
+      [branch],
+    );
+    return row?.id as string;
+  },
+  stationId: async ({ harness }, branch) => {
+    const [row] = await harness.query(
+      `INSERT INTO stations (id, branch_id, number, name)
+       SELECT uuidv7(), $1, coalesce(max(number), 0) + 1, 'Seat' FROM stations WHERE branch_id = $1
+       RETURNING id`,
+      [branch],
+    );
+    return row?.id as string;
+  },
+  layoutId: async ({ harness }, branch) => {
+    const [row] = await harness.query(
+      `INSERT INTO layouts (id, branch_id, name)
+       VALUES (uuidv7(), $1, 'l' || substr(md5(random()::text), 1, 12)) RETURNING id`,
+      [branch],
+    );
+    return row?.id as string;
+  },
   // Revoked, so that the fixtures never fill the two live places of a branch.
   setupCodeId: async ({ harness }, branch) => {
     const hash = randomBytes(32).toString('hex');
@@ -135,7 +160,7 @@ const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>
   },
 };
 /** Path parameters whose record belongs to a branch. */
-const BRANCH_PARAMS = new Set(['branchId', 'setupCodeId']);
+const BRANCH_PARAMS = new Set(['branchId', 'setupCodeId', 'hostGroupId', 'stationId', 'layoutId']);
 
 const paramsOf = (path: string): string[] =>
   [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string);
