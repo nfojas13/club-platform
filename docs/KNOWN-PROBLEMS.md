@@ -141,7 +141,8 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   service's windows. The real service starts them again within seconds; it takes an administrator to trigger
   (P2-20 audit, low; `WindowSupervisor.Stop`).
 - `WhoHasThePipe` in `PipeHostService` is outside the `try`: an error that `PipeOwner.Read` does not catch
-  would stop the service and close its windows. No way to cause one is known (P2-20 audit, low).
+  would stop the service. Its windows stay up, but nothing starts one again until the service runs again. No way
+  to cause such an error is known (P2-20 audit, low).
 - Run the client shell's status check against the real server in CI or the simulator (P1-30).
 
 ### Before a pilot or an upgrade of a real installation

@@ -10,7 +10,7 @@ public static class PipeOwner
     private const int Tries = 10;
 
     // Back to back, ten tries are over in a few milliseconds, and a server that drops the caller can win
-    // every one of them while this thread keeps it off the processor.
+    // every one of them. The pause spreads them out.
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(20);
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(200);
