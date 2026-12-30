@@ -654,6 +654,27 @@ public class LockExitTests
         Assert.Null(PipeOwner.Read(NewName()));
     }
 
+    // The only instance is taken for longer than one try waits, as on a loaded machine.
+    [Fact]
+    public async Task The_owner_of_a_pipe_is_read_though_it_stays_busy_for_more_than_one_try()
+    {
+        var name = NewName();
+        await using var server = new NamedPipeServerStream(
+            name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var holder = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        var accepted = server.WaitForConnectionAsync(Token);
+        await holder.ConnectAsync(Token);
+        await accepted;
+
+        var read = Task.Run(() => PipeOwner.Read(name), Token);
+        await Task.Delay(600, Token);
+        holder.Dispose();
+        server.Disconnect();
+        _ = server.WaitForConnectionAsync(Token);
+
+        Assert.NotNull(await read);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
