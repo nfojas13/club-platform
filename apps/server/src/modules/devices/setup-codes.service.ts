@@ -23,6 +23,7 @@ import {
 import type { DevicesConfig } from './devices.config.js';
 import { DEVICE_AUDIT_ACTIONS } from './devices.audit.js';
 import { DEVICES_CONFIG } from './devices.tokens.js';
+import { HostSockets } from './host-sockets.service.js';
 import { newSetupKey, setupCodeText } from './setup-key.js';
 
 const MANAGE = 'devices.manage';
@@ -51,6 +52,7 @@ export class SetupCodesService implements OnModuleInit {
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
     @Inject(DEVICES_CONFIG) private readonly config: DevicesConfig,
+    @Inject(HostSockets) private readonly hostSockets: HostSockets,
   ) {}
 
   onModuleInit(): void {
@@ -169,6 +171,8 @@ export class SetupCodesService implements OnModuleInit {
         return { status: 200, body: { ...view(after) } };
       },
     );
+    // Committed (or a repeat of one that was): the PCs on this key leave now.
+    this.hostSockets.closeSetupKey(id);
     return outcome.body as unknown as SetupCode;
   }
 }

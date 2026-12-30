@@ -243,11 +243,25 @@ describe('no route handler outside the controllers', () => {
         'const instance = this.adapter.httpAdapter.getInstance<{',
         // The gateway borrows Express's request prototype for `req.ip`; no route is added.
         'this.adapter.httpAdapter.getInstance<{ readonly request: object }>(),',
-        // The manager socket (ADR 0019): the guard does not reach an upgrade, so the gateway does
-        // its own checks.
-        "(this.adapter.httpAdapter.getHttpServer() as Server).on('upgrade', gateway.upgrade);",
+        // The one upgrade listener: the manager socket (ADR 0019) and, by path, the host socket
+        // (P2-10, ADR 0027). The guard does not reach an upgrade, so each gateway does its own
+        // checks.
+        "(this.adapter.httpAdapter.getHttpServer() as Server).on('upgrade', dispatch);",
       ].sort(),
     );
+  });
+});
+
+describe('sockets of other modules', () => {
+  // An upgrade is not reached by the permission guard: a new socket has to be added here, and
+  // checked like the gateways.
+  it('only the host socket is added to the upgrade routes', () => {
+    const added = sourceFiles().flatMap(({ rel, lines }) => {
+      const text = lines.join('\n');
+      if (!/\bUpgradeRoutes\b/.test(text)) return [];
+      return [...text.matchAll(/\.add\(\s*([^,)]*)/g)].map((m) => `${rel}: ${m[1]}`);
+    });
+    expect(added).toEqual(['modules/devices/host-sockets.service.ts: HOST_SOCKET_PATH']);
   });
 });
 

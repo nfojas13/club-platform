@@ -55,6 +55,14 @@ export class DeviceTokenService {
 
   /** The claims of a valid, unexpired token, or undefined. Never throws. */
   verify(token: string, now: Date): DeviceTokenClaims | undefined {
+    return this.verifyWithExpiry(token, now)?.claims;
+  }
+
+  /** As `verify`, with when the token ends: a socket is trusted until then and no longer. */
+  verifyWithExpiry(
+    token: string,
+    now: Date,
+  ): { claims: DeviceTokenClaims; expiresAtMs: number } | undefined {
     const parts = token.split('.');
     if (parts.length !== 3 || token.length > 4096) return undefined;
     const [header, payload, signature] = parts as [string, string, string];
@@ -81,7 +89,10 @@ export class DeviceTokenService {
       ) {
         return undefined;
       }
-      return { deviceId: sub, branchId: bid, setupKeyId: sk, bootId: boot };
+      return {
+        claims: { deviceId: sub, branchId: bid, setupKeyId: sk, bootId: boot },
+        expiresAtMs: exp * 1000,
+      };
     } catch {
       return undefined;
     }
