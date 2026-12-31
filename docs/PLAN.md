@@ -653,7 +653,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - Note (P2-38 review and audit): The device row lock alone is not enough. Under it, check `isLive(deviceId, bootId)` and store that boot id; a session with another one is ended at the next token renewal on the same socket. Test that a new session survives a renewal.
 
 #### P2-12 Lost connections, resume, reboot and server restart
-Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-39, P2-11 | Status: in progress
+Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-39, P2-11 | Status: done
 - [x] No heartbeat for 30 s makes the session pending; a return in time with the same boot id (the client service kept running) resumes it
 - [x] A PC that connects with a new boot id ends the old session (`pc_rebooted`), also one that is not pending yet; nothing is resumed after a reboot or after a crash or restart of the client service
 - [x] It ends after the offline timeout, counted from the later of the last heartbeat and the time the API became available again; nothing ends while the API is down
@@ -664,24 +664,23 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [x] A recovery report without a session id ends nothing
 - [x] A pending session ended by a disable or a password reset is never resumed: the PC that returns gets the seat state without a session
 - [x] Pending returns to active only when the boot ids are equal, by a conditional update that also checks that the session is still pending; if it changes no row, nothing is resumed
-- [ ] Tests: a resume racing with the timeout job, a disable and a staff sign-out ends with one outcome and one event; an offline sign-out followed by a service restart is not resumed; a replaced or refused socket resumes nothing
-- Note (P2-12): The open box waits for P2-13: the race of a resume with a staff sign-out needs staff sign-out.
+- [x] Tests: a resume racing with the timeout job, a disable and a staff sign-out ends with one outcome and one event; an offline sign-out followed by a service restart is not resumed; a replaced or refused socket resumes nothing
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-39 audit): Admission reads the seat row before it ends sessions. When it also ends same-boot sessions (over 15 minutes away), read the seat again after ending, or the ended session is sent and the PC unlocks until the next round. A pending session is sent as signed in, so end the ones that must not resume before anything is sent.
 
 #### P2-13 Staff seat actions and PC commands
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-39, P2-11 | Status: not started
-- [ ] Staff can sign a member or guest in to an idle, connected PC and sign out any session, also a pending one (`sessions.manage`)
-- [ ] Lock and unlock change the seat state, so they survive a reconnect; unlock never opens a PC without a session
-- [ ] Message, restart and shut down expire after 30 s and are never delivered later; restart and shut down end the session first
-- [ ] Maintenance is refused while someone is signed in
-- [ ] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
-- [ ] A double submit acts once; every action is audited with who and which PC; `hosts.control` is enforced per branch
-- [ ] A staff sign-in locks the `devices` row first, then the customer row; under the device lock it checks that the PC's socket is live and stores that socket's boot id in `sessions.boot_id`
-- [ ] Test: a staff sign-in racing with an authenticate of a new boot id, in both orders, leaves no open session with the old id
-- [ ] A staff sign-in, and any move of a session to another station by staff, locks the station row `FOR SHARE` after the `devices` row and before the customer row and any session row. Then, in a new statement (`READ COMMITTED`) and before the insert, it checks again that the station is not retired, still has the same PC, and that the PC is active
-- [ ] Test: a staff sign-in running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
-- [ ] Retiring a station with an open session is refused, also when it was started by staff; tested against a staff sign-in at the same moment
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-39, P2-11 | Status: done
+- [x] Staff can sign a member or guest in to an idle, connected PC and sign out any session, also a pending one (`sessions.manage`)
+- [x] Lock and unlock change the seat state, so they survive a reconnect; unlock never opens a PC without a session
+- [x] Message, restart and shut down expire after 30 s and are never delivered later; restart and shut down end the session first
+- [x] Maintenance is refused while someone is signed in
+- [x] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
+- [x] A double submit acts once; every action is audited with who and which PC; `hosts.control` is enforced per branch
+- [x] A staff sign-in locks the `devices` row first, then the customer row; under the device lock it checks that the PC's socket is live and stores that socket's boot id in `sessions.boot_id`
+- [x] Test: a staff sign-in racing with an authenticate of a new boot id, in both orders, leaves no open session with the old id
+- [x] A staff sign-in, and any move of a session to another station by staff, locks the station row `FOR SHARE` after the `devices` row and before the customer row and any session row. Then, in a new statement (`READ COMMITTED`) and before the insert, it checks again that the station is not retired, still has the same PC, and that the PC is active
+- [x] Test: a staff sign-in running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
+- [x] Retiring a station with an open session is refused, also when it was started by staff; tested against a staff sign-in at the same moment
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
 - Note (P2-11): A staff sign-in takes its locks through `db/play-session-start.ts` (`lockSeat`, `lockCustomer`), in the same order as a sign-in from a PC. `lockSeat` expects a PC and its setup key, so it needs adapting for staff.
