@@ -14,11 +14,20 @@ export const LIVE_SOCKET_MS = 30_000;
  */
 @Injectable()
 export class LiveHosts {
-  readonly #sockets = new Map<string, { bootId: string; socketId: string; heardAt: number }>();
+  readonly #sockets = new Map<
+    string,
+    { bootId: string; socketId: string; setupKeyId: string; heardAt: number }
+  >();
 
-  /** An accepted socket, which counts as heard from now. */
-  connected(deviceId: string, bootId: string, socketId: string): void {
-    this.#sockets.set(deviceId, { bootId, socketId, heardAt: performance.now() });
+  /** An accepted socket, which counts as heard from now, with the setup key of its token. */
+  connected(deviceId: string, bootId: string, socketId: string, setupKeyId = ''): void {
+    this.#sockets.set(deviceId, { bootId, socketId, setupKeyId, heardAt: performance.now() });
+  }
+
+  /** A new token on the same socket, which may be of another setup key. */
+  renewed(deviceId: string, socketId: string, setupKeyId: string): void {
+    const socket = this.#sockets.get(deviceId);
+    if (socket?.socketId === socketId) socket.setupKeyId = setupKeyId;
   }
 
   /** A ping answer or a heartbeat on the PC's socket. */
@@ -36,6 +45,14 @@ export class LiveHosts {
     return this.#answering(deviceId) !== undefined;
   }
 
+  /** The socket the PC is connected with now, if any. */
+  current(deviceId: string): { bootId: string; socketId: string; setupKeyId: string } | undefined {
+    const socket = this.#answering(deviceId);
+    return (
+      socket && { bootId: socket.bootId, socketId: socket.socketId, setupKeyId: socket.setupKeyId }
+    );
+  }
+
   /** True when the PC is connected now with this boot id. */
   isLive(deviceId: string, bootId: string): boolean {
     return this.#answering(deviceId)?.bootId === bootId;
@@ -47,7 +64,7 @@ export class LiveHosts {
     return socket !== undefined && socket.bootId !== bootId;
   }
 
-  #answering(deviceId: string): { bootId: string } | undefined {
+  #answering(deviceId: string) {
     const socket = this.#sockets.get(deviceId);
     return socket !== undefined && performance.now() - socket.heardAt <= LIVE_SOCKET_MS
       ? socket

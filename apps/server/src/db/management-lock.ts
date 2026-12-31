@@ -33,6 +33,12 @@ import type { Transaction } from './database.js';
  * A session start (P2-11) takes none of 0 to 4 and 5a. It takes its branch row FOR SHARE (step 5,
  * so an archive waits for it or it reads the archive), then the device row FOR NO KEY UPDATE, the
  * station row FOR SHARE, the customer row and the session rows.
+ * Staff seat actions (P2-13) take 0 and 2 (`loadActor`), never 1.
+ * A sign-in, sign-out, message, restart and shutdown then take the order of a session start: branch
+ * row FOR SHARE, device row, station row FOR SHARE, customer and session rows. Lock, unlock and
+ * maintenance take NO device lock: the branch row FOR SHARE, then the station row FOR NO KEY UPDATE,
+ * which a session start waits for (FOR SHARE) and the key share of a session event passes. They must
+ * not take a device row after it, and they lock no session row.
  * A permission-set edit (P1-18) takes, instead of 3 to 5: the operator rows of everyone who holds
  * the set, ordered by id (`loadTargetGrantsIn`), and only then the set row FOR UPDATE. Before that
  * upgrade it can already hold the set FOR SHARE (through the caller or an earlier holder) while it

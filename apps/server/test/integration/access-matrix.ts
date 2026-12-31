@@ -159,6 +159,22 @@ const FIXTURES: Record<string, (world: World, branch: string) => Promise<string>
     );
     return row?.id as string;
   },
+  playSessionId: async ({ harness }, branch) => {
+    const [row] = await harness.query(
+      `WITH st AS (
+         INSERT INTO stations (id, branch_id, number, name)
+         SELECT uuidv7(), $1, coalesce(max(number), 0) + 1, 'Seat' FROM stations
+         WHERE branch_id = $1 RETURNING id
+       ), c AS (
+         INSERT INTO customers (id, home_branch_id, kind, display_name)
+         VALUES (uuidv7(), $1, 'guest', 'Guest') RETURNING id
+       )
+       INSERT INTO sessions (id, branch_id, station_id, customer_id, started_by, boot_id)
+       SELECT uuidv7(), $1, st.id, c.id, 'pc', uuidv7() FROM st, c RETURNING id`,
+      [branch],
+    );
+    return row?.id as string;
+  },
   layoutId: async ({ harness }, branch) => {
     const [row] = await harness.query(
       `INSERT INTO layouts (id, branch_id, name)
@@ -195,6 +211,7 @@ const BRANCH_PARAMS = new Set([
   'hostGroupId',
   'stationId',
   'layoutId',
+  'playSessionId',
 ]);
 
 const paramsOf = (path: string): string[] =>

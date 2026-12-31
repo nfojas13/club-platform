@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { HOST_SOCKET_CLOSE, HOST_SOCKET_LIMITS, HOST_SOCKET_PATH } from '@club/contracts';
+import {
+  HOST_SOCKET_CLOSE,
+  HOST_SOCKET_LIMITS,
+  HOST_SOCKET_PATH,
+  type HostCommandData,
+} from '@club/contracts';
 import { compareClientVersions } from '@club/domain';
 import type { Logger } from 'pino';
 import { WebSocketServer, type RawData, type ServerOptions, type WebSocket } from 'ws';
@@ -76,6 +81,12 @@ export interface HostGatewayDeps {
   /** The PC says its recovery code was used: audited, and it can only end a session. */
   readonly recoveryUsed: (identity: Identity, sessionId?: string) => Promise<void>;
   readonly report: (reports: readonly HostReport[]) => Promise<void>;
+  /** What a PC says became of a command: it can only be of its own seat (P2-13). */
+  readonly commandResult?: (
+    identity: Identity,
+    commandId: string,
+    outcome: Extract<HostMessage, { type: 'command_result' }>['outcome'],
+  ) => Promise<void>;
   /** The forms of a client address: the one limits count by, and the one stored. */
   readonly address: (ip: string | undefined) => { key: string; ip: string | null };
   readonly upgradeBurst: number;
@@ -257,6 +268,23 @@ export class HostGateway {
     this.#server.handleUpgrade(request, socket, head, (ws) => this.#accept(ws, address));
   }
 
+  /**
+   * Hands a one-off command to exactly this socket of the PC, now or never: nothing is kept for a
+   * later one, which may be of another run of the client service. False when it was not sent.
+   */
+  sendCommand(deviceId: string, socketId: string, data: HostCommandData): boolean {
+    const connection = this.#current.get(deviceId);
+    if (
+      connection?.id !== socketId ||
+      connection.identity === undefined ||
+      connection.socket.readyState !== connection.socket.OPEN
+    ) {
+      return false;
+    }
+    this.#send(connection, serverEvent('host.command', data, connection.identity.branchId));
+    return !connection.closing;
+  }
+
   /** Closes the sockets of a revoked setup key at once; the sweep is what covers a race. */
   closeSetupKey(setupKeyId: string): void {
     for (const connection of this.#connections) {
@@ -362,13 +390,18 @@ export class HostGateway {
         if (!this.deps.mayRead(identity.deviceId)) return this.#refuse(connection, RATE_LIMITED);
         await this.deps.recoveryUsed(identity, message.sessionId);
         return;
-      // Commands are P2-13: accepted, nothing changes.
       case 'command_result':
-        // Debug: a PC could otherwise fill the log with these.
-        this.deps.logger.debug(
-          { event: 'host_message_ignored', type: message.type, deviceId: identity.deviceId },
-          'message of a PC not handled yet',
-        );
+        // Dropped, not refused: a PC that got many messages answers each of them.
+        if (!this.deps.mayRead(identity.deviceId)) return;
+        // A record only: a failure to write it (a full share of the PCs) keeps the socket.
+        try {
+          await this.deps.commandResult?.(identity, message.commandId, message.outcome);
+        } catch (err) {
+          this.deps.logger.warn(
+            { err, event: 'host_command_result_not_stored', deviceId: identity.deviceId },
+            'command result was not stored',
+          );
+        }
     }
   }
 
@@ -488,11 +521,14 @@ export class HostGateway {
    * claims and the other sees it, so `LiveHosts` is never told of an older socket after a newer
    * one.
    */
-  #claim(connection: Connection, { deviceId, bootId }: Identity): Claim {
+  #claim(connection: Connection, { deviceId, bootId, setupKeyId }: Identity): Claim {
     if (connection.closing || connection.socket.readyState !== connection.socket.OPEN)
       return 'gone';
     const current = this.#current.get(deviceId);
-    if (current === connection) return 'claimed';
+    if (current === connection) {
+      this.deps.live.renewed(deviceId, connection.id, setupKeyId);
+      return 'claimed';
+    }
     if (current !== undefined) {
       if (current.socket.readyState === current.socket.OPEN && this.deps.live.answers(deviceId)) {
         return 'duplicate';
@@ -503,7 +539,7 @@ export class HostGateway {
     }
     this.#current.set(deviceId, connection);
     connection.claimedDeviceId = deviceId;
-    this.deps.live.connected(deviceId, bootId, connection.id);
+    this.deps.live.connected(deviceId, bootId, connection.id, setupKeyId);
     return 'claimed';
   }
 

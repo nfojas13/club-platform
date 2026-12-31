@@ -5,12 +5,13 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
-import { HOST_SOCKET_PATH } from '@club/contracts';
+import { HOST_SOCKET_PATH, type HostCommandData } from '@club/contracts';
 import { isIP } from 'node:net';
 import type { Logger } from 'pino';
 import { LOGGER } from '../../common/tokens.js';
 import { hostRepository } from '../../db/host-repository.js';
 import { Database } from '../../db/index.js';
+import { stationActionsRepository } from '../../db/station-actions-repository.js';
 import { AuditService } from '../audit/index.js';
 import { AUTH_CLOCK, DeviceTokenService, normalizeIp, type AuthClock } from '../auth/index.js';
 import { UpgradeRoutes } from '../realtime/index.js';
@@ -69,6 +70,12 @@ export class HostSockets implements OnModuleInit, OnModuleDestroy {
       },
       live: this.live,
       recoveryUsed: (identity, sessionId) => this.recovery.report(identity, sessionId),
+      commandResult: ({ deviceId }, commandId, outcome) =>
+        this.share.run(() =>
+          this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
+            stationActionsRepository.recordResult(tx, commandId, outcome, deviceId),
+          ),
+        ),
       report: (reports) =>
         this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
           hostRepository.report(tx, reports),
@@ -91,6 +98,11 @@ export class HostSockets implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     await this.#gateway?.stop();
+  }
+
+  /** See `HostGateway.sendCommand`. Call it only after the command is committed. */
+  sendCommand(deviceId: string, socketId: string, data: HostCommandData): boolean {
+    return this.#gateway?.sendCommand(deviceId, socketId, data) ?? false;
   }
 
   /** After a setup key is revoked (committed). */
