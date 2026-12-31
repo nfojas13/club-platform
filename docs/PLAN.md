@@ -572,11 +572,11 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P
 - Note (P2-05 review): The API refuses leading, trailing and double spaces in names; the database alone would answer 500.
 
 #### P2-08 Branch PC settings and staff unlock code
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04, P2-35 | Status: in progress
+Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-04, P2-35 | Status: done
 - [x] Guest sign-in on or off, offline timeout (60 to 600 s, default 180), and the staff unlock code per branch
 - [x] The code is write-only, at least 8 characters, stored only as a salted slow hash, never sent to a PC and never in logs or the audit
 - [x] The server checks a code typed at a known PC, rate limited per PC and audited
-- [ ] Changing needs `devices.manage`; PCs get the new settings when connected, or at their next boot
+- [x] Changing needs `devices.manage`; PCs get the new settings when connected, or at their next boot
 - [x] Staff code tries are limited per PC and per branch, as in the contract
 - [x] `redact.ts` covers `staffCode` (and the fields of P2-06), with a test that the code never reaches a log
 
@@ -608,25 +608,25 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends o
 - Note (2026-12-30): Criterion 4 stays open: the limits are tested, but the redaction of PC warnings misses short secrets (docs/KNOWN-PROBLEMS.md).
 
 #### P2-38 One live connection per PC, and boot ids
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-10 | Status: in progress
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-10 | Status: done
 - [x] A second connection for one identity is refused while the first still answers, replaces it otherwise, and the seat is flagged "duplicate"
 - [x] The socket and heartbeat boot id must equal the token's; the first authenticate with a new boot id ends the old session (`pc_rebooted`), audited
 - [x] Socket authenticate locks the `devices` row, the same row every session start locks, and compares the boot id with `sessions.boot_id` under that lock. If they differ, the old session ends in that same transaction, before any seat state is sent
-- [ ] Seat state never includes a session with another boot id than the socket's
+- [x] Seat state never includes a session with another boot id than the socket's
 - [x] A socket counts as live only while a ping answer or heartbeat came within the last 30 s, so a half-open one cannot keep a restarted PC out for longer
 - [x] A refused or replaced socket never changes the session or `last_seen_at`, also with messages already on their way
 - [x] Tests: a new boot id while the session is active and while it is pending; a crash between authenticate and seat state; a late heartbeat and close of a replaced socket; a half-open socket past 30 s
 - [x] `LiveHosts` connected, heard and disconnected require a unique socket id (not optional), so a late call of an old socket never touches the entry of a newer one
 - [x] `connected()` is never called for an older socket after a newer one of the same PC; tested with two sockets that authenticate at the same moment
-- Note (2026-12-31): Criterion 4 stays open until P2-39 sends seat state to the PC.
+- Note (2026-12-31): Criterion 4 was closed by P2-39.
 
 #### P2-39 Seat state and settings sent to the PC
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-38 | Status: not started
-- [ ] On connect and on every change the PC receives the whole seat state, the seat's lock switch and branch settings
-- [ ] When staff end a session by disabling the member or resetting the password (P2-09), a connected PC gets the new seat state within 1 s of the commit, and so locks
-- [ ] Blocking, removing or replacing a PC (both PCs of a replace) and revoking its setup key close its sockets; `duplicate_device` is decided from real sockets
-- [ ] `host.config` (the PC settings) is sent after authentication and on every change; this is also the open part of P2-08
-- [ ] A change of `lockMode` or of a trial release is pushed to the connected PC
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends on: P2-38 | Status: done
+- [x] On connect and on every change the PC receives the whole seat state, the seat's lock switch and branch settings
+- [x] When staff end a session by disabling the member or resetting the password (P2-09), a connected PC gets the new seat state within 1 s of the commit, and so locks
+- [x] Blocking, removing or replacing a PC (both PCs of a replace) and revoking its setup key close its sockets; `duplicate_device` is decided from real sockets
+- [x] `host.config` (the PC settings) is sent after authentication and on every change; this is also the open part of P2-08
+- [x] A change of `lockMode` or of a trial release is pushed to the connected PC
 
 #### P2-11 Member and guest sign-in from a PC
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-39, P2-35 | Status: not started
