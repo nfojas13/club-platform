@@ -82,8 +82,6 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   hashes made with older settings are not renewed at sign-in (P2-11).
 - A constant stream of sign-ins could delay archiving a branch, and with it that branch's PC hellos and token
   requests, until the lock times out: the branch share lock is not queued (P2-11 audit, low).
-- A session on a PC that is switched off blocks archiving its branch. Until staff sign-out exists (P2-13), block the
-  PC or disable the member (P2-11 review).
 
 ### Operator password hashing (before the server is used by more than a few administrators)
 
@@ -156,11 +154,26 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   (P2-12 audit).
 - A step of the database clock is only partly covered: a forward step of up to 15 s goes unnoticed, and the silence
   of a PC is still compared with timestamps written before the step (P2-12 audit).
-- A staff sign-in (P2-13) must write `devices.last_seen_at` as a sign-in from a PC does, or a silence could count
-  from before the session.
 - **Certificate revocation is not checked** by the PC's connection (the .NET default). A stolen server
   certificate stays accepted until it expires. Decide with the real certificates in P2-28: an online check
   needs the PCs to reach the issuer, and a club with no internet must still connect.
+
+### Staff seat actions and PC commands (P2-13)
+
+- `hosts.control` alone can end a session, by restart or shut down, without `sessions.manage`. Decide before
+  Phase 3.
+- A command whose socket is gone after the commit is recorded as `expired` but still answered `sent`: the
+  contract's `CommandStatus` has no other value (open, for lead-architect).
+- A crash between the commit and the send leaves a command `sent`, and no screen shows command status yet.
+- A frame queued on a stalled socket can arrive somewhat after its 30 s.
+- `command_result` has no time limit, and one over the per-PC rate limit is dropped.
+- A message's text is kept for good. Line breaks and zero-width characters are accepted.
+- Staff can sign someone in on a staff-locked seat (decide with Phase 3 charging).
+- Staff can sign in a member who still has a temporary password.
+- An archived branch answers `station_unavailable` for a staff sign-in and `branch_already_archived` for
+  commands.
+- `host_commands` has no device column: after a replace, the seat's new PC could report on the old PC's command,
+  whose id it never received.
 
 ### Before the client shell or Companion is installed on a real PC
 

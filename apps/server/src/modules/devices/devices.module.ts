@@ -23,10 +23,15 @@ import { PcShare } from './pc-share.js';
 import { RecoveryReports } from './recovery-reports.service.js';
 import { SetupCodesService } from './setup-codes.service.js';
 import { StaffUnlockService } from './staff-unlock.service.js';
+import {
+  StationActionsController,
+  StationSessionsController,
+} from './station-actions.controller.js';
+import { StationActionsService } from './station-actions.service.js';
 
 /**
  * PCs: adding and setup codes (P2-06), tokens and managing them (P2-35), the branch's PC
- * settings and staff code (P2-08), sign-in at a PC (P2-11), and the host socket (P2-10), which `RealtimeModule` puts on the
+ * settings and staff code (P2-08), sign-in at a PC (P2-11), what staff do to a seat (P2-13), and the host socket (P2-10), which `RealtimeModule` puts on the
  * server. Needs what `OrganizationModule` needs, and that module.
  */
 @Module({})
@@ -41,6 +46,8 @@ export class DevicesModule {
         PcSettingsController,
         StaffUnlockController,
         ClientSessionController,
+        StationActionsController,
+        StationSessionsController,
       ],
       providers: [
         { provide: DEVICES_CONFIG, useValue: options.config },
@@ -57,6 +64,7 @@ export class DevicesModule {
         PcSettingsService,
         StaffUnlockService,
         ClientSessionService,
+        StationActionsService,
         PcRateGuard,
         PcBodyGuard,
       ],

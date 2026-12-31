@@ -34,6 +34,7 @@ import type { DevicesConfig } from './devices.config.js';
 import { DEVICES_CONFIG } from './devices.tokens.js';
 import { LiveHosts } from './live-hosts.js';
 import { PcShare } from './pc-share.js';
+import { findRoom } from './seat-room.js';
 
 const conflict = (code: string, detail: string): ProblemException =>
   new ProblemException(409, code, detail);
@@ -404,8 +405,9 @@ export class ClientSessionService implements OnModuleInit {
       if (change === undefined && member.mustChangePassword) return refused(changeRequired());
       if (change !== undefined && 'refused' in change) return refused(change.refused);
       if (!seat.usable) return refused(unavailable());
-      const room = await this.findRoom(tx, seat.stationId, verified.customerId);
-      if (room instanceof ProblemException) return refused(room);
+      const room = await findRoom(tx, seat.stationId, verified.customerId);
+      if (typeof room === 'string')
+        return refused(room === 'station_in_use' ? inUse() : memberInUse());
       if (change !== undefined) {
         await attempts.setOwnPassword(tx, verified.customerId, change.newHash);
         await this.audit.record(tx, auditContextForDevice(device.deviceId), {
@@ -430,24 +432,6 @@ export class ClientSessionService implements OnModuleInit {
   }
 
   // ------------------------------------------------------------------ sessions
-
-  /**
-   * Why the member cannot sit here (someone else has the seat, or the member is active elsewhere),
-   * or the pending sessions of the member that the new one replaces, also one at this seat. The
-   * sessions are locked and nothing is written.
-   */
-  private async findRoom(
-    tx: Transaction,
-    stationId: string,
-    customerId: string,
-  ): Promise<ProblemException | OpenSession[]> {
-    const open = await repo.lockOpenSessions(tx, stationId, customerId);
-    const own = open.filter((s) => s.customerId === customerId);
-    if (open.some((s) => s.stationId === stationId && s.customerId !== customerId)) return inUse();
-    const busy = own.find((s) => s.status !== 'pending');
-    if (busy !== undefined) return busy.stationId === stationId ? inUse() : memberInUse();
-    return own;
-  }
 
   /** Ends (`signed_in_elsewhere`) what `findRoom` found. */
   private async endReplaced(
@@ -476,7 +460,7 @@ export class ClientSessionService implements OnModuleInit {
     customer: { id: string; kind: 'member' | 'guest'; displayName: string },
   ): Promise<ClientSession> {
     const id = uuidv7(Date.now());
-    const times = await repo.insertPcSession(tx, {
+    const times = await repo.insertSession(tx, {
       id,
       eventId: uuidv7(Date.now()),
       branchId: device.branchId,

@@ -7,11 +7,6 @@
  * Only ever take lines away.
  */
 export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
-  // P2-13
-  'startSession',
-  'endSession',
-  'sendStationCommand',
-  'setStationServiceState',
   // P2-14
   'getLiveMap',
 ]);

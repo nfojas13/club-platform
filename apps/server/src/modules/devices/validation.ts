@@ -113,3 +113,46 @@ export const clientLogoutBody = z.strictObject({
   sessionId: entityId,
   signedOutOffline: z.boolean().optional(),
 });
+
+export const startSessionBody = z
+  .strictObject({ kind: z.enum(['member', 'guest']), customerId: entityId.optional() })
+  .superRefine(({ kind, customerId }, ctx) => {
+    // Required for a member, refused for a guest.
+    if (kind === 'member' && customerId === undefined) {
+      ctx.addIssue({ code: 'invalid_type', expected: 'string', path: ['customerId'] });
+    }
+    if (kind === 'guest' && customerId !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['customerId'] });
+    }
+  });
+
+export const endSessionBody = z.strictObject({ version });
+
+/** Line breaks are allowed; control and bidirectional characters and lone surrogates are not. */
+const MESSAGE_FORBIDDEN = new RegExp(
+  String.raw`[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\p{Surrogate}]`,
+  'u',
+);
+
+export const stationCommandBody = z
+  .strictObject({
+    type: z.enum(['lock', 'unlock', 'message', 'restart', 'shutdown', 'wake']),
+    message: z
+      .string()
+      .refine(characters(1, 300))
+      .refine((value) => !MESSAGE_FORBIDDEN.test(value))
+      .optional(),
+  })
+  .superRefine(({ type, message }, ctx) => {
+    if (type === 'message' && message === undefined) {
+      ctx.addIssue({ code: 'invalid_type', expected: 'string', path: ['message'] });
+    }
+    if (type !== 'message' && message !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['message'] });
+    }
+  });
+
+export const serviceStateBody = z.strictObject({
+  version,
+  serviceState: z.enum(['in_service', 'maintenance']),
+});

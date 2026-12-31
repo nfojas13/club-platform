@@ -93,7 +93,7 @@ function translate(err: unknown): unknown {
   return err;
 }
 
-const stationView = (row: StationRow): StationView => {
+export const stationView = (row: StationRow): StationView => {
   const { hostGroupId, trialReleaseMinutes, deviceId, ...rest } = row;
   return {
     ...rest,

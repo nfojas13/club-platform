@@ -23,6 +23,7 @@ export interface StartSeat {
 }
 
 export interface LockedCustomer {
+  readonly kind: 'member' | 'guest';
   readonly status: 'active' | 'disabled';
   readonly passwordHash: string | null;
   readonly mustChangePassword: boolean;
@@ -109,7 +110,7 @@ export const sessionStartRepository = {
   ): Promise<LockedCustomer | undefined> {
     await queueForCustomer(tx, customerId, mode);
     const res = await tx.db.execute<LockedCustomer & Record<string, unknown>>(
-      sql`SELECT status AS "status", password_hash AS "passwordHash",
+      sql`SELECT kind AS "kind", status AS "status", password_hash AS "passwordHash",
             must_change_password AS "mustChangePassword", display_name AS "displayName"
           FROM customers WHERE id = ${customerId}::uuid
           ${mode === 'share' ? sql`FOR SHARE` : sql`FOR UPDATE`}`,
@@ -173,11 +174,11 @@ export const sessionStartRepository = {
   },
 
   /**
-   * A session started at the PC, with its `started` event. Times are the database's. The start
-   * needs the PC's live socket, so it also writes `last_seen_at`: a silence (P2-12) never reaches
-   * back before the session. Call it with the PC's row locked.
+   * A session started at the PC, or by staff (`operatorId`), with its `started` event. Times are
+   * the database's. The start needs the PC's live socket, so it also writes `last_seen_at`: a
+   * silence (P2-12) never reaches back before the session. Call it with the PC's row locked.
    */
-  async insertPcSession(
+  async insertSession(
     tx: Transaction,
     row: {
       id: string;
@@ -186,12 +187,15 @@ export const sessionStartRepository = {
       stationId: string;
       customerId: string;
       bootId: string;
+      operatorId?: string;
     },
   ): Promise<{ startedAt: string; serverTime: string }> {
     const res = await tx.db.execute<{ startedAt: string; serverTime: string }>(
-      sql`INSERT INTO sessions (id, branch_id, station_id, customer_id, started_by, boot_id)
+      sql`INSERT INTO sessions (id, branch_id, station_id, customer_id, started_by,
+            started_by_operator_id, boot_id)
           VALUES (${row.id}::uuid, ${row.branchId}::uuid, ${row.stationId}::uuid,
-                  ${row.customerId}::uuid, 'pc', ${row.bootId}::uuid)
+                  ${row.customerId}::uuid, ${row.operatorId === undefined ? 'pc' : 'operator'},
+                  ${row.operatorId ?? null}::uuid, ${row.bootId}::uuid)
           RETURNING ${utc('started_at')} AS "startedAt",
                     ${utc('statement_timestamp()')} AS "serverTime"`,
     );

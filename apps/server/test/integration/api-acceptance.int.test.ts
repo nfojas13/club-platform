@@ -1201,6 +1201,80 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       },
     };
   },
+  startSession: async () => {
+    const device = await aLivePc();
+    const as = await holdingAt(device.branch, 'sessions.manage');
+    // Staff sign-in checks the setup key of the PC's socket, which the gateway reports.
+    const key = await one('SELECT id FROM setup_keys WHERE branch_id = $1', [device.branch]);
+    harness.app.get(LiveHosts).renewed(device.id, 'stand-in', key.id as string);
+    return {
+      as,
+      params: { branchId: device.branch, stationId: device.stationId },
+      body: { kind: 'guest' },
+      verify: async (reply) => {
+        const row = await one(
+          `SELECT station_id, status, started_by, started_by_operator_id FROM sessions
+           WHERE id = $1`,
+          [reply.json?.id],
+        );
+        expect(row).toEqual({
+          station_id: device.stationId,
+          status: 'active',
+          started_by: 'operator',
+          started_by_operator_id: as.id,
+        });
+      },
+    };
+  },
+  endSession: async () => {
+    const place = await aPlace('station', 'sessions.manage');
+    const guest = await one(
+      `INSERT INTO customers (id, home_branch_id, kind, display_name)
+       VALUES (uuidv7(), $1, 'guest', 'Guest') RETURNING id`,
+      [place.branch],
+    );
+    const session = await one(
+      `INSERT INTO sessions (id, branch_id, station_id, customer_id, started_by, boot_id)
+       VALUES (uuidv7(), $1, $2, $3, 'pc', uuidv7()) RETURNING id`,
+      [place.branch, place.id, guest.id],
+    );
+    return {
+      as: place.as,
+      params: { branchId: place.branch, playSessionId: session.id as string },
+      body: { version: 1 },
+      verify: async () => {
+        const row = await one('SELECT status, end_reason FROM sessions WHERE id = $1', [
+          session.id,
+        ]);
+        expect(row).toEqual({ status: 'ended', end_reason: 'ended_by_operator' });
+      },
+    };
+  },
+  sendStationCommand: async () => {
+    const place = await aPlace('station', 'hosts.control');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, stationId: place.id },
+      body: { type: 'lock' },
+      verify: async (reply) => {
+        expect(reply.json).toMatchObject({ type: 'lock', status: 'applied' });
+        const row = await one('SELECT staff_locked FROM stations WHERE id = $1', [place.id]);
+        expect(row.staff_locked).toBe(true);
+      },
+    };
+  },
+  setStationServiceState: async () => {
+    const place = await aPlace('station', 'hosts.control');
+    return {
+      as: place.as,
+      params: { branchId: place.branch, stationId: place.id },
+      body: { version: 1, serviceState: 'maintenance' },
+      verify: async () => {
+        const row = await one('SELECT service_state FROM stations WHERE id = $1', [place.id]);
+        expect(row.service_state).toBe('maintenance');
+      },
+    };
+  },
 };
 
 function send(op: Operation, call: Omit<Call, 'verify'>): Promise<ApiReply> {
