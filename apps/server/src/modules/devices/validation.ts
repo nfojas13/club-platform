@@ -90,3 +90,26 @@ export function isWeakStaffCode(staffCode: string): boolean {
 
 /** Only the maximum is checked, so that every wrong code counts. */
 export const staffUnlockBody = z.strictObject({ staffCode: z.string().refine(characters(1, 64)) });
+
+/** As the contract's `Username`. */
+const username = z
+  .string()
+  .min(3)
+  .max(64)
+  .regex(/^[A-Za-z0-9._-]+$/);
+/** Only the maximum is checked, so that every wrong password counts. */
+const typedPassword = z.string().min(1).max(128);
+
+export const clientLoginBody = z.strictObject({ username, password: typedPassword });
+
+export const clientChangePasswordBody = z.strictObject({
+  username,
+  currentPassword: typedPassword,
+  // The policy answers with its own codes; this only bounds the input.
+  newPassword: z.string().min(1).max(512),
+});
+
+export const clientLogoutBody = z.strictObject({
+  sessionId: entityId,
+  signedOutOffline: z.boolean().optional(),
+});

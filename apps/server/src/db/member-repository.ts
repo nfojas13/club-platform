@@ -2,6 +2,7 @@ import { endSessionsWhere } from './play-session-end.js';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Transaction } from './database.js';
 import { escapeLike } from './operator-admin-repository.js';
+import { queueForCustomer } from './play-session-start.js';
 
 /**
  * The SQL of the members API (P2-09). No method reads a password hash. Who may do what is decided
@@ -44,9 +45,11 @@ export const memberRepository = {
   /**
    * The row, locked FOR UPDATE until the transaction ends. It conflicts with the key share lock of a
    * new session, so a sign-in cannot slip in between a disable and its commit. A sign-in must still
-   * lock the row FOR SHARE and read `status` before it inserts.
+   * lock the row FOR SHARE and read `status` before it inserts. It waits in the member's queue
+   * first, so that a stream of sign-ins cannot keep it waiting.
    */
   async lock(tx: Transaction, id: string): Promise<CustomerRow | undefined> {
+    await queueForCustomer(tx, id, 'update');
     const res = await tx.db.execute<CustomerRow>(
       sql`SELECT ${COLUMNS} FROM customers c WHERE c.id = ${id}::uuid FOR UPDATE`,
     );

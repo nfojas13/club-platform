@@ -274,6 +274,37 @@ async function aPc() {
   };
 }
 
+/** A PC with its token, taken for connected with the boot id of that token. */
+async function aLivePc() {
+  const device = await aPc();
+  const bootId = randomUUID();
+  const reply = await harness.request('POST', '/devices/token', {
+    body: { ...device.pc, bootId },
+  });
+  harness.app.get(LiveHosts).connected(device.id, bootId, 'stand-in');
+  return {
+    ...device,
+    as: { id: device.id, username: '', token: reply.json?.accessToken as string },
+  };
+}
+
+/** A member with a temporary password, created by staff. Returns the username. */
+async function aPcMember(pc: { branch: string }): Promise<string> {
+  const username = `pc.${randomUUID().slice(0, 8)}`;
+  const reply = await harness.request('POST', '/customers', {
+    token: (await holdingAt(pc.branch, 'customers.manage')).token,
+    body: {
+      username,
+      displayName: username,
+      temporaryPassword: TEMPORARY,
+      consent: true,
+      homeBranchId: pc.branch,
+    },
+  });
+  expect(reply.status, reply.text).toBe(201);
+  return username;
+}
+
 const deviceRow = (id: string) => one('SELECT * FROM devices WHERE id = $1', [id]);
 
 /** Block, allow again or remove a PC that starts in `from`. */
@@ -486,6 +517,68 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       as: { id: device.id, username: '', token: reply.json?.accessToken as string },
       body: { staffCode: TEMPORARY },
       verify: (done) => expect(done.status).toBe(204),
+    };
+  },
+
+  // P2-11: sign-in at a PC. The PC's own token and a stand-in for its live socket.
+  clientGuestLogin: async () => {
+    const pc = await aLivePc();
+    return { as: pc.as, verify: (reply) => expect(reply.json?.customerKind).toBe('guest') };
+  },
+
+  clientLogin: async () => {
+    const pc = await aLivePc();
+    const member = await aPcMember(pc);
+    const changed = await harness.request('POST', '/client/change-password', {
+      token: pc.as.token,
+      body: { username: member, currentPassword: TEMPORARY, newPassword: NEW_PASSWORD },
+    });
+    expect(changed.status, changed.text).toBe(200);
+    const out = await harness.request('POST', '/client/logout', {
+      token: pc.as.token,
+      body: { sessionId: changed.json?.sessionId },
+    });
+    expect(out.status).toBe(204);
+    return {
+      as: pc.as,
+      body: { username: member, password: NEW_PASSWORD },
+      verify: (reply) => expect(reply.json?.customerKind).toBe('member'),
+    };
+  },
+
+  clientChangePassword: async () => {
+    const pc = await aLivePc();
+    const member = await aPcMember(pc);
+    return {
+      as: pc.as,
+      body: { username: member, currentPassword: TEMPORARY, newPassword: NEW_PASSWORD },
+      verify: async () =>
+        expect(
+          await one('SELECT must_change_password FROM customers WHERE username = $1', [member]),
+        ).toEqual({ must_change_password: false }),
+    };
+  },
+
+  getClientSession: async () => {
+    const pc = await aLivePc();
+    const started = await harness.request('POST', '/client/guest', { token: pc.as.token });
+    return {
+      as: pc.as,
+      verify: (reply) =>
+        expect(reply.json?.session).toMatchObject({ sessionId: started.json?.sessionId }),
+    };
+  },
+
+  clientLogout: async () => {
+    const pc = await aLivePc();
+    const started = await harness.request('POST', '/client/guest', { token: pc.as.token });
+    return {
+      as: pc.as,
+      body: { sessionId: started.json?.sessionId },
+      verify: async () =>
+        expect(
+          await one('SELECT end_reason FROM sessions WHERE id = $1', [started.json?.sessionId]),
+        ).toEqual({ end_reason: 'signed_out' }),
     };
   },
 

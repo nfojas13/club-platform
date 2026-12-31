@@ -7,12 +7,6 @@
  * Only ever take lines away.
  */
 export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
-  // P2-11
-  'clientLogin',
-  'clientChangePassword',
-  'clientGuestLogin',
-  'getClientSession',
-  'clientLogout',
   // P2-13
   'startSession',
   'endSession',

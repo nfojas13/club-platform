@@ -136,6 +136,7 @@ export class AuthModule implements OnModuleInit {
         DeviceTokenService,
         ThrottleIdentifiers,
         AUTH_CLOCK,
+        AUTH_SLEEP,
         SessionsModule,
       ],
     };

@@ -26,15 +26,10 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### Seen at the Phase 1 demo
 
-- The API check in demo step 3: sign-in from Windows PowerShell was refused (`invalid_credentials`) although the
-  same password worked in the browser. P2-03 **found one possible cause**: Windows PowerShell 5.1 sends a text
-  body as Latin-1. The script now sends UTF-8 bytes and stops after a failed sign-in, and the server answers a
-  body that is not UTF-8 with 400.
-  - **What was tried:** only the bytes PowerShell 5.1 sends, captured by a throwaway local listener, with made-up
-    passwords and the body as a string. ASCII (with `" \ < > & '`) arrived intact; `ñ` arrived as the byte `F1`,
-    which is not UTF-8; `₱` arrived as `?`. The new script block was run against a stand-in server.
-  - **Not tried:** a sign-in against a real server, or with a password set in the browser. P2-03 criterion 1
-    stays open. An ASCII password arrives intact, so this cause does not explain a refusal of one.
+- Windows PowerShell 5.1 sends a text body as Latin-1, so a password with letters outside ASCII is refused when a
+  script posts it as text: `ñ` answers 400 (the body is not valid UTF-8), and `₱` arrives as `?` and answers 401
+  `invalid_credentials`. Send UTF-8 bytes. Browsers and the apps are not affected. Reproduced 2026-12-31 against a
+  real server with passwords set in the browser (P2-03); an ASCII password signs in either way.
 
 ### Not yet tried
 
@@ -72,9 +67,23 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 - **The common-password list is short** (a built-in list, not the 10,000 the contract asks for; the human must
   choose the data file). Members may use 8 characters, so this must be filled in **before P2-11 goes live**.
-- **Sign-ins could delay a password reset.** A session start locks the customer row `FOR SHARE`
-  ([ADR 0027](adr/0027-phase-2-contract.md)); a reset or a disable waits for `FOR UPDATE`, and a steady stream of
-  share locks can keep it waiting. P2-11 must test this, or use the advisory lock pattern instead.
+- **Others can keep a member out.** Above 20 failures of a name, one attempt per 30 s goes to whoever comes
+  first, so someone failing from about 3 PCs can take every turn; a staff password reset does not clear the wait
+  (P2-11 audit, low; it follows the contract).
+- **Password guessing across many names is barely limited:** only the 2 s delay per address sees it, so one PC can
+  try about 1,700 name and password pairs an hour (P2-11 audit, low; it follows the contract).
+- **One hashing queue for all branches.** About 33 PC identities failing sign-in in a loop can make every member
+  sign-in answer 429 or time out. Operator sign-in is not affected (P2-11 audit, low).
+- **Guest sign-in and sign-out can be looped** from one PC, adding records without bound (P2-11 audit, low).
+- A guest is stored as `Guest <seat number>` in English; a PC should show its own text for a guest (P2-11 review).
+- `/client/change-password` also changes a password that is not temporary, so whoever learns a password can change
+  it at a PC; staff reset it (ADR 0027 allows this; P2-11 audit).
+- The contract lists no 429 for `/client/me` and `/client/logout`, though both can answer it. Member password
+  hashes made with older settings are not renewed at sign-in (P2-11).
+- A constant stream of sign-ins could delay archiving a branch, and with it that branch's PC hellos and token
+  requests, until the lock times out: the branch share lock is not queued (P2-11 audit, low).
+- A session on a PC that is switched off blocks archiving its branch. Until staff sign-out exists (P2-13), block the
+  PC or disable the member (P2-11 review).
 
 ### Operator password hashing (before the server is used by more than a few administrators)
 

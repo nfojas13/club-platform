@@ -1,4 +1,6 @@
 import { Module, type DynamicModule } from '@nestjs/common';
+import { ClientSessionController } from './client-session.controller.js';
+import { ClientSessionService } from './client-session.service.js';
 import { DeviceAddingService } from './device-adding.service.js';
 import { DeviceRate } from './device-rate.js';
 import { DeviceAuthService } from './device-auth.service.js';
@@ -22,7 +24,7 @@ import { StaffUnlockService } from './staff-unlock.service.js';
 
 /**
  * PCs: adding and setup codes (P2-06), tokens and managing them (P2-35), the branch's PC
- * settings and staff code (P2-08), and the host socket (P2-10), which `RealtimeModule` puts on the
+ * settings and staff code (P2-08), sign-in at a PC (P2-11), and the host socket (P2-10), which `RealtimeModule` puts on the
  * server. Needs what `OrganizationModule` needs, and that module.
  */
 @Module({})
@@ -36,6 +38,7 @@ export class DevicesModule {
         BranchDevicesController,
         PcSettingsController,
         StaffUnlockController,
+        ClientSessionController,
       ],
       providers: [
         { provide: DEVICES_CONFIG, useValue: options.config },
@@ -49,6 +52,7 @@ export class DevicesModule {
         SetupCodesService,
         PcSettingsService,
         StaffUnlockService,
+        ClientSessionService,
         PcRateGuard,
         PcBodyGuard,
       ],

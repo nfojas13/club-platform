@@ -262,6 +262,10 @@ export class PlacesService implements OnModuleInit {
       if (station.deviceId !== null) {
         throw problem(409, 'station_has_pc', 'The station has a PC. Remove the PC instead.');
       }
+      // The station row is locked, and every session start locks it too.
+      if (await deviceRepository.hasOpenSession(tx, [id])) {
+        throw problem(409, 'station_in_use', 'The seat has a session. End it first.');
+      }
       const layoutsChanged = await repo.retireStation(tx, id);
       await this.record(tx, actor, 'station.retired', 'station', id, branchId, {
         number: { old: station.number },

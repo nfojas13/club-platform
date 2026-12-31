@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { absent, integer, optional, parseEnv } from '../../common/config/config.js';
+import type { MemberThrottleConfig } from '../auth/index.js';
 
 /** A lower-case DNS name, with a port unless it is 443 (the setup code's form, ADR 0027). */
 const SERVER_NAME = /^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$/;
@@ -51,6 +52,41 @@ const envSchema = z.object({
     integer(1, 86_400, 'must be a whole number from 1 to 86400'),
     '900',
   ),
+  // Wrong member passwords at PCs (P2-11): per (name, PC) refused; per name over all PCs slowed to
+  // one attempt per spacing; per client address delayed. All three count one window.
+  MEMBER_LOGIN_WINDOW_SECONDS: optional(
+    integer(60, 86_400, 'must be a whole number from 60 to 86400'),
+    '900',
+  ),
+  MEMBER_LOGIN_PC_MAX_FAILURES: optional(
+    integer(1, 100, 'must be a whole number from 1 to 100'),
+    '5',
+  ),
+  MEMBER_LOGIN_PC_BASE_WAIT_SECONDS: optional(
+    integer(1, 3600, 'must be a whole number from 1 to 3600'),
+    '30',
+  ),
+  MEMBER_LOGIN_PC_MAX_WAIT_SECONDS: optional(
+    integer(1, 86_400, 'must be a whole number from 1 to 86400'),
+    '900',
+  ),
+  MEMBER_LOGIN_NAME_MAX_FAILURES: optional(
+    integer(1, 100_000, 'must be a whole number from 1 to 100000'),
+    '20',
+  ),
+  MEMBER_LOGIN_NAME_SPACING_SECONDS: optional(
+    integer(1, 3600, 'must be a whole number from 1 to 3600'),
+    '30',
+  ),
+  MEMBER_LOGIN_IP_MAX_FAILURES: optional(
+    integer(1, 1_000_000, 'must be a whole number from 1 to 1000000'),
+    '50',
+  ),
+  // Below the 5 s a PC gives a call.
+  MEMBER_LOGIN_IP_DELAY_MS: optional(
+    integer(0, 4_000, 'must be a whole number from 0 to 4000'),
+    '2000',
+  ),
   // Proof questions and hellos, each, per client address: a burst, then a steady rate. A whole club
   // can reach the server through one address, so the burst is well above 200 PCs.
   PC_REQUEST_BURST: optional(integer(1, 100_000, 'must be a whole number from 1 to 100000'), '600'),
@@ -93,6 +129,8 @@ export interface DevicesConfig {
     readonly branchMaxFailures: number;
     readonly branchWindowSeconds: number;
   };
+  /** Limits of member passwords (P2-11). */
+  readonly memberLogin: MemberThrottleConfig;
   readonly requestBurst: number;
   readonly requestsPerSecond: number;
   readonly hostUpgradeBurst: number;
@@ -133,6 +171,16 @@ export function loadDevicesConfig(
       pcWindowSeconds: v.STAFF_CODE_PC_WINDOW_SECONDS,
       branchMaxFailures: v.STAFF_CODE_BRANCH_MAX_FAILURES,
       branchWindowSeconds: v.STAFF_CODE_BRANCH_WINDOW_SECONDS,
+    },
+    memberLogin: {
+      windowSeconds: v.MEMBER_LOGIN_WINDOW_SECONDS,
+      pairMaxFailures: v.MEMBER_LOGIN_PC_MAX_FAILURES,
+      pairBaseWaitSeconds: v.MEMBER_LOGIN_PC_BASE_WAIT_SECONDS,
+      pairMaxWaitSeconds: v.MEMBER_LOGIN_PC_MAX_WAIT_SECONDS,
+      nameMaxFailures: v.MEMBER_LOGIN_NAME_MAX_FAILURES,
+      nameSpacingSeconds: v.MEMBER_LOGIN_NAME_SPACING_SECONDS,
+      ipMaxFailures: v.MEMBER_LOGIN_IP_MAX_FAILURES,
+      delayMs: v.MEMBER_LOGIN_IP_DELAY_MS,
     },
     requestBurst: v.PC_REQUEST_BURST,
     requestsPerSecond: v.PC_REQUESTS_PER_SECOND,

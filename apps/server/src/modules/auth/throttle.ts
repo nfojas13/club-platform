@@ -42,7 +42,10 @@ export type ThrottleDecision =
 export const FLOOD_RETRY_SECONDS = 60;
 
 /** Seconds of wait after `failures` failures in the pair band; 0 below the limit. */
-export function pairWaitSeconds(failures: number, config: ThrottleConfig): number {
+export function pairWaitSeconds(
+  failures: number,
+  config: Pick<ThrottleConfig, 'pairMaxFailures' | 'pairBaseWaitSeconds' | 'pairMaxWaitSeconds'>,
+): number {
   if (failures < config.pairMaxFailures) return 0;
   const doublings = Math.min(failures - config.pairMaxFailures, 30);
   return Math.min(config.pairMaxWaitSeconds, config.pairBaseWaitSeconds * 2 ** doublings);
@@ -82,4 +85,63 @@ export function decideThrottle(
   const userBand = options.skipUserBand !== true && stats.userFailures >= config.userMaxFailures;
   const delayed = userBand || stats.ipFailures >= config.ipMaxFailures;
   return { kind: 'allow', delayMs: delayed ? config.delayMs : 0 };
+}
+
+/** Limits of member passwords typed at PCs (P2-11, contract of `/client/login`). */
+export interface MemberThrottleConfig {
+  /** All three layers count the failures of this long. */
+  readonly windowSeconds: number;
+  readonly pairMaxFailures: number;
+  readonly pairBaseWaitSeconds: number;
+  readonly pairMaxWaitSeconds: number;
+  /** Above this many failures of one name over all PCs, one attempt per `nameSpacingSeconds`. */
+  readonly nameMaxFailures: number;
+  readonly nameSpacingSeconds: number;
+  /** Above this many failures of one address, each attempt is delayed. */
+  readonly ipMaxFailures: number;
+  readonly delayMs: number;
+}
+
+export interface MemberThrottleStats {
+  readonly pairFailures: number;
+  readonly pairLastFailureAt: Date | null;
+  readonly nameFailures: number;
+  readonly nameLastFailureAt: Date | null;
+  readonly ipFailures: number;
+}
+
+export type MemberThrottleDecision =
+  | {
+      readonly kind: 'refuse';
+      readonly retryAfterSeconds: number;
+      /** The layer with the longer wait. */
+      readonly scope: 'pc' | 'name';
+    }
+  | { readonly kind: 'allow'; readonly delayMs: number };
+
+/**
+ * The (name, PC) pair is refused for a wait that doubles; the name over all PCs is slowed to one
+ * attempt per spacing and the address is delayed. The last two never lock.
+ */
+export function decideMemberThrottle(
+  stats: MemberThrottleStats,
+  config: MemberThrottleConfig,
+  now: Date,
+): MemberThrottleDecision {
+  const until = (last: Date | null, seconds: number): number =>
+    last === null || seconds === 0 ? 0 : last.getTime() + seconds * 1000 - now.getTime();
+  const pairMs = until(stats.pairLastFailureAt, pairWaitSeconds(stats.pairFailures, config));
+  const nameMs =
+    stats.nameFailures > config.nameMaxFailures
+      ? until(stats.nameLastFailureAt, config.nameSpacingSeconds)
+      : 0;
+  const remainingMs = Math.max(pairMs, nameMs);
+  if (remainingMs > 0) {
+    return {
+      kind: 'refuse',
+      retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)),
+      scope: nameMs > pairMs ? 'name' : 'pc',
+    };
+  }
+  return { kind: 'allow', delayMs: stats.ipFailures > config.ipMaxFailures ? config.delayMs : 0 };
 }

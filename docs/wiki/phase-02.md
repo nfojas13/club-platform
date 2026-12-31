@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 53% (13 of 38 steps complete). Last updated: 2026-12-31.
+Status: in progress, 53% (14 of 38 steps complete). Last updated: 2026-12-31.
 
 ## Scope
 
@@ -13,7 +13,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | --- | --- | --- |
 | P2-01 | Contract: places, PCs, discovery and PC settings | 100% |
 | P2-02 | Contract: members, sessions, PC protocol and live map | 100% |
-| P2-03 | Explain the sign-in refusal from PowerShell | 80% |
+| P2-03 | Explain the sign-in refusal from PowerShell | 100% |
 | P2-04 | Migration: places and PCs | 100% |
 | P2-05 | Migration: members and sessions | 100% |
 | P2-06 | Adding PCs automatically, and setup codes | 100% |

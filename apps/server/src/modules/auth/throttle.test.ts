@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { decideThrottle, pairWaitSeconds, type ThrottleConfig } from './throttle.js';
+import {
+  decideMemberThrottle,
+  decideThrottle,
+  pairWaitSeconds,
+  type ThrottleConfig,
+} from './throttle.js';
 
 const config: ThrottleConfig = {
   pairMaxFailures: 5,
@@ -119,5 +124,57 @@ describe('decideThrottle with the per-username band skipped (the future exemptio
       kind: 'allow',
       delayMs: 0,
     });
+  });
+});
+
+describe('member passwords at a PC', () => {
+  const limits = {
+    windowSeconds: 900,
+    pairMaxFailures: 5,
+    pairBaseWaitSeconds: 30,
+    pairMaxWaitSeconds: 900,
+    nameMaxFailures: 20,
+    nameSpacingSeconds: 30,
+    ipMaxFailures: 50,
+    delayMs: 2000,
+  };
+  const decide = (over: Partial<Parameters<typeof decideMemberThrottle>[0]>) =>
+    decideMemberThrottle(
+      {
+        pairFailures: 0,
+        pairLastFailureAt: null,
+        nameFailures: 0,
+        nameLastFailureAt: null,
+        ipFailures: 0,
+        ...over,
+      },
+      limits,
+      now,
+    );
+  const allow = (delayMs = 0) => ({ kind: 'allow', delayMs });
+
+  it('refuses a name and PC from the fifth failure until the wait ends', () => {
+    expect(decide({ pairFailures: 4, pairLastFailureAt: secondsAgo(1) })).toEqual(allow());
+    expect(decide({ pairFailures: 5, pairLastFailureAt: secondsAgo(10) })).toEqual({
+      kind: 'refuse',
+      retryAfterSeconds: 20,
+      scope: 'pc',
+    });
+    expect(decide({ pairFailures: 5, pairLastFailureAt: secondsAgo(30) })).toEqual(allow());
+  });
+
+  it('spaces out one name above twenty failures and never locks it', () => {
+    expect(decide({ nameFailures: 20, nameLastFailureAt: secondsAgo(1) })).toEqual(allow());
+    expect(decide({ nameFailures: 21, nameLastFailureAt: secondsAgo(1) })).toEqual({
+      kind: 'refuse',
+      retryAfterSeconds: 29,
+      scope: 'name',
+    });
+    expect(decide({ nameFailures: 5000, nameLastFailureAt: secondsAgo(30) })).toEqual(allow());
+  });
+
+  it('delays an address above fifty failures and never refuses it', () => {
+    expect(decide({ ipFailures: 50 })).toEqual(allow());
+    expect(decide({ ipFailures: 100_000 })).toEqual(allow(2000));
   });
 });
