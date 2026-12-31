@@ -145,7 +145,9 @@ describe('the host socket', () => {
     );
     const before = await device(pc.id);
     socket.send(heartbeat(pc, { computerName: 'PC-SEVEN', clientVersion: '1.2.3' }));
-    await vi.waitFor(() => expect(socket.messages[1]?.type).toBe('connection.heartbeat'));
+    await vi.waitFor(() =>
+      expect(socket.messages.map((m) => m.type)).toContain('connection.heartbeat'),
+    );
     await vi.waitFor(async () => expect((await device(pc.id))?.computer_name).toBe('PC-SEVEN'), {
       timeout: 3_000,
     });

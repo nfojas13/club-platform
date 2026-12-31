@@ -5,12 +5,13 @@ import { HOST_SOCKET_CLOSE, HOST_SOCKET_LIMITS, HOST_SOCKET_PATH } from '@club/c
 import { compareClientVersions } from '@club/domain';
 import type { Logger } from 'pino';
 import { WebSocketServer, type RawData, type ServerOptions, type WebSocket } from 'ws';
-import type { HostCheckRow, HostReport } from '../../db/host-repository.js';
+import type { HostCheckRow, HostReport, HostSeat } from '../../db/host-repository.js';
 import type { Database, Transaction } from '../../db/index.js';
 import type { DeviceTokenClaims } from '../auth/index.js';
 import { refuseUpgrade, serverEvent, AddressBuckets, TokenBucket } from '../realtime/index.js';
 import { PcLog } from './host-log.js';
 import { hostMessage, type HostMessage } from './host-messages.js';
+import { seatMessages } from './host-seat.js';
 import type { LiveHosts } from './live-hosts.js';
 import type { PcShare } from './pc-share.js';
 
@@ -108,6 +109,12 @@ interface Connection {
   readonly bucket: TokenBucket;
   identity?: Identity;
   verifiedAt: number;
+  /** When the last accepted read of the seat had returned (`performance.now`). */
+  seatReturnedAt: number;
+  /** The seat this socket was accepted on, and what it was last told of it. */
+  stationId?: string;
+  sentConfig?: string;
+  sentState?: string;
   freshTimer?: NodeJS.Timeout;
   queue: Promise<void>;
   closing: boolean;
@@ -289,6 +296,7 @@ export class HostGateway {
       ip,
       bucket: new TokenBucket(this.#limits.messageBurst, this.#limits.messagesPerSecond),
       verifiedAt: -Infinity,
+      seatReturnedAt: -Infinity,
       queue: Promise.resolve(),
       closing: false,
       authTimer: setTimeout(() => this.#refuse(connection, TIMEOUT), this.#limits.authTimeoutMs),
@@ -415,6 +423,52 @@ export class HostGateway {
         serverTime: this.deps.clock().toISOString(),
       }),
     );
+    // The row was read in the transaction that has committed by now.
+    this.#tellSeat(connection, identity, row?.seat, startedAt, true);
+  }
+
+  /**
+   * Sends the settings and the state of the seat (ADR 0024): both after every authenticate, later
+   * each one when it differs from what was last sent. A PC that is on another seat by now (a
+   * replace) is closed, and learns its seat when it connects again.
+   *
+   * What one socket is sent never goes back in time. `startedAt` is taken before the query, so it
+   * says only that the data is not older than that. A read is therefore accepted only if it started
+   * after the last accepted one had returned: its data is then at least as new. A read that
+   * overlapped it may be older or newer, and is dropped; the next round reads again. A dropped
+   * read of an authenticate (`always`) also forgets what was sent, so that the round sends both.
+   */
+  #tellSeat(
+    connection: Connection,
+    identity: Identity,
+    seat: HostSeat | null | undefined,
+    startedAt: number,
+    always = false,
+  ): void {
+    if (connection.closing || seat === null || seat === undefined) return;
+    if (startedAt < connection.seatReturnedAt) {
+      if (always) {
+        delete connection.sentConfig;
+        delete connection.sentState;
+      }
+      return;
+    }
+    if (connection.stationId !== undefined && connection.stationId !== seat.stationId) {
+      return this.#refuse(connection, UNAVAILABLE);
+    }
+    connection.stationId = seat.stationId;
+    // Called as soon as the read returns, so this is not before that.
+    connection.seatReturnedAt = performance.now();
+    const { config, state, stateKey } = seatMessages(seat, identity.bootId);
+    const configKey = JSON.stringify(config);
+    if (always || configKey !== connection.sentConfig) {
+      connection.sentConfig = configKey;
+      this.#send(connection, serverEvent('host.config', config, identity.branchId));
+    }
+    if (always || stateKey !== connection.sentState) {
+      connection.sentState = stateKey;
+      this.#send(connection, serverEvent('host.seat_state', state, identity.branchId));
+    }
   }
 
   /**
@@ -466,7 +520,9 @@ export class HostGateway {
   }
 
   /**
-   * One query for every socket: a block, a removal or a revoke is seen at the next one. It is
+   * One query for every socket: a block, a removal or a revoke is seen at the next one, and so is
+   * any change of a seat or its settings, whoever made it (P2-39): the PC is told within `sweepMs`
+   * and the query's time of the commit, and never of what was not committed. It is
    * waited for until it settles, so that a slow database is not asked again and again. Meanwhile
    * the sockets' own `staleMs` timers run.
    */
@@ -494,9 +550,14 @@ export class HostGateway {
       for (const { connection, identity } of checked) {
         // Skipped when the socket has another token by now: the next sweep asks for that one.
         if (connection.closing || connection.identity !== identity) continue;
-        const refused = refusalOf(byPair.get(pairKey(identity)), identity);
-        if (refused === undefined) this.#verified(connection, startedAt);
-        else this.#refuse(connection, refused);
+        const row = byPair.get(pairKey(identity));
+        const refused = refusalOf(row, identity);
+        if (refused !== undefined) {
+          this.#refuse(connection, refused);
+          continue;
+        }
+        this.#verified(connection, startedAt);
+        this.#tellSeat(connection, identity, row?.seat, startedAt);
       }
     } catch (err) {
       // Nothing is closed for one failed check: `staleMs` closes what stays unchecked.

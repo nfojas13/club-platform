@@ -132,6 +132,144 @@ describe('the host socket', () => {
     expect(on.checks.slice(1)).toEqual(on.checks.slice(1).map(() => 10));
   });
 
+  const seated = (deviceId: string, staffLocked: boolean) =>
+    row(deviceId, {
+      seat: {
+        serverTime: '2026-12-31T00:00:00Z',
+        stationId: 'station',
+        stationNumber: 1,
+        stationName: 'PC-01',
+        lockMode: 'follow_image',
+        guestSignInEnabled: true,
+        offlineTimeoutSeconds: 180,
+        staffLocked,
+        maintenance: false,
+      },
+    });
+  const ofType = (pc: { messages: { type: string }[] }, type: string) =>
+    pc.messages.filter((m) => m.type === type);
+  const lockedIn = (pc: { messages: { type: string; data: Record<string, unknown> }[] }) =>
+    pc.messages.filter((m) => m.type === 'host.seat_state').map((m) => m.data.staffLocked);
+  /** A held check must not make the socket stale meanwhile. */
+  const patient = { sweepMs: 50, staleMs: 5_000, loadMs: 1_000, reportMs: 30 };
+
+  it('rule-01 keeps the newer state when a later authenticate read answers with an old one', async () => {
+    let hold = false;
+    let answerRound: (() => void) | undefined;
+    let answerLate: (() => void) | undefined;
+    let authenticates = 0;
+    let staffLocked = false;
+    const on = await start({
+      timings: patient,
+      // The held round starts first (it waits for a connection) and reads after the commit.
+      check: (pairs) => {
+        const read = () => pairs.map((pair) => seated(pair.deviceId, staffLocked));
+        if (!hold) return Promise.resolve(read());
+        hold = false;
+        return new Promise((resolve) => (answerRound = () => resolve(read())));
+      },
+      // The second authenticate starts later, reads before the commit and answers last.
+      checkOne: (pair) => {
+        const read = { row: seated(pair.deviceId, staffLocked), startedAt: performance.now() };
+        if (++authenticates === 1) return Promise.resolve(read);
+        return new Promise((resolve) => (answerLate = () => resolve(read)));
+      },
+    });
+    const pc = await connect(on.port);
+    hold = true;
+    await vi.waitFor(() => expect(answerRound).toBeDefined());
+    pc.send(authenticate(pc.deviceId));
+    await vi.waitFor(() => expect(answerLate).toBeDefined());
+    staffLocked = true;
+    answerRound?.();
+    await vi.waitFor(() => expect(lockedIn(pc)).toEqual([false, true]));
+    answerLate?.();
+    await vi.waitFor(() => expect(ofType(pc, 'host.authenticated')).toHaveLength(2));
+    await wait(200);
+    expect(lockedIn(pc).slice(1)).not.toContain(false);
+    expect(lockedIn(pc).at(-1)).toBe(true);
+  });
+
+  it('rule-01 sends config and state after an authenticate whose read was dropped', async () => {
+    let authenticates = 0;
+    let answerLate: (() => void) | undefined;
+    let rounds = 0;
+    const on = await start({
+      check: (pairs) => {
+        rounds += 1;
+        return Promise.resolve(pairs.map((pair) => seated(pair.deviceId, false)));
+      },
+      checkOne: (pair) => {
+        const read = { row: seated(pair.deviceId, false), startedAt: performance.now() };
+        if (++authenticates === 1) return Promise.resolve(read);
+        return new Promise((resolve) => (answerLate = () => resolve(read)));
+      },
+    });
+    const pc = await connect(on.port);
+    pc.send(authenticate(pc.deviceId));
+    await vi.waitFor(() => expect(answerLate).toBeDefined());
+    // A round that started after it returns first, so the authenticate read overlaps it.
+    const before = rounds;
+    await vi.waitFor(() => expect(rounds).toBeGreaterThan(before + 1));
+    expect(ofType(pc, 'host.config')).toHaveLength(1);
+    answerLate?.();
+    await vi.waitFor(() => expect(ofType(pc, 'host.authenticated')).toHaveLength(2));
+    await vi.waitFor(() => expect(ofType(pc, 'host.seat_state')).toHaveLength(2));
+    expect(ofType(pc, 'host.config')).toHaveLength(2);
+    await wait(200);
+    expect(ofType(pc, 'host.seat_state')).toHaveLength(2);
+  });
+
+  it('rule-01 delivers a change the next round after a round that failed', async () => {
+    let staffLocked = false;
+    let fail = false;
+    let failures = 0;
+    const on = await start({
+      check: (pairs) => {
+        if (fail) {
+          fail = false;
+          failures += 1;
+          return Promise.reject(new Error('no database'));
+        }
+        return Promise.resolve(pairs.map((pair) => seated(pair.deviceId, staffLocked)));
+      },
+      checkOne: (pair) => answer(seated(pair.deviceId, false)),
+    });
+    const pc = await connect(on.port);
+    staffLocked = true;
+    fail = true;
+    await vi.waitFor(() => expect(lockedIn(pc)).toEqual([false, true]));
+    expect(failures).toBe(1);
+  });
+
+  it('rule-01 never puts an older seat state over a newer one', async () => {
+    let staffLocked = false;
+    let answerLate: (() => void) | undefined;
+    let authenticates = 0;
+    const on = await start({
+      check: (pairs) => Promise.resolve(pairs.map((pair) => seated(pair.deviceId, staffLocked))),
+      // The second authenticate reads now, and answers when told to.
+      checkOne: (pair) => {
+        const late = { row: seated(pair.deviceId, staffLocked), startedAt: performance.now() };
+        if (++authenticates === 1) return Promise.resolve(late);
+        return new Promise((resolve) => (answerLate = () => resolve(late)));
+      },
+    });
+    const pc = await connect(on.port);
+    const states = () => pc.messages.filter((m) => m.type === 'host.seat_state');
+    pc.send(authenticate(pc.deviceId));
+    await vi.waitFor(() => expect(answerLate).toBeDefined());
+    staffLocked = true;
+    await vi.waitFor(() => expect(states()).toHaveLength(2));
+    answerLate?.();
+    await vi.waitFor(() =>
+      expect(pc.messages.filter((m) => m.type === 'host.authenticated')).toHaveLength(2),
+    );
+    await vi.waitFor(() => expect(states()).toHaveLength(3));
+    // The dropped read makes the next round send the newer state once more; the old one never.
+    expect(states().map((m) => m.data.staffLocked)).toEqual([false, true, true]);
+  });
+
   it('closes a socket that can no longer be checked', async () => {
     const on = await start({ check: () => new Promise<never>(() => undefined) });
     const pc = await connect(on.port);
