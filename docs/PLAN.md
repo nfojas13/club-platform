@@ -653,18 +653,19 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - Note (P2-38 review and audit): The device row lock alone is not enough. Under it, check `isLive(deviceId, bootId)` and store that boot id; a session with another one is ended at the next token renewal on the same socket. Test that a new session survives a renewal.
 
 #### P2-12 Lost connections, resume, reboot and server restart
-Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-39, P2-11 | Status: not started
-- [ ] No heartbeat for 30 s makes the session pending; a return in time with the same boot id (the client service kept running) resumes it
-- [ ] A PC that connects with a new boot id ends the old session (`pc_rebooted`), also one that is not pending yet; nothing is resumed after a reboot or after a crash or restart of the client service
-- [ ] It ends after the offline timeout, counted from the later of the last heartbeat and the time the API became available again; nothing ends while the API is down
-- [ ] A PC returning after more than 15 minutes does not resume (Q36)
-- [ ] A PC that reports it signed out, or that the recovery code was used, is audited; such a report can only end a session
-- [ ] Running the job twice, or killing it, never ends a session twice or loses an event
-- [ ] Tests move a test clock; none of them sleeps for minutes
-- [ ] A recovery report without a session id ends nothing
-- [ ] A pending session ended by a disable or a password reset is never resumed: the PC that returns gets the seat state without a session
-- [ ] Pending returns to active only when the boot ids are equal, by a conditional update that also checks that the session is still pending; if it changes no row, nothing is resumed
+Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P2-39, P2-11 | Status: in progress
+- [x] No heartbeat for 30 s makes the session pending; a return in time with the same boot id (the client service kept running) resumes it
+- [x] A PC that connects with a new boot id ends the old session (`pc_rebooted`), also one that is not pending yet; nothing is resumed after a reboot or after a crash or restart of the client service
+- [x] It ends after the offline timeout, counted from the later of the last heartbeat and the time the API became available again; nothing ends while the API is down
+- [x] A PC returning after more than 15 minutes does not resume (Q36)
+- [x] A PC that reports it signed out, or that the recovery code was used, is audited; such a report can only end a session
+- [x] Running the job twice, or killing it, never ends a session twice or loses an event
+- [x] Tests move a test clock; none of them sleeps for minutes
+- [x] A recovery report without a session id ends nothing
+- [x] A pending session ended by a disable or a password reset is never resumed: the PC that returns gets the seat state without a session
+- [x] Pending returns to active only when the boot ids are equal, by a conditional update that also checks that the session is still pending; if it changes no row, nothing is resumed
 - [ ] Tests: a resume racing with the timeout job, a disable and a staff sign-out ends with one outcome and one event; an offline sign-out followed by a service restart is not resumed; a replaced or refused socket resumes nothing
+- Note (P2-12): The open box waits for P2-13: the race of a resume with a staff sign-out needs staff sign-out.
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-39 audit): Admission reads the seat row before it ends sessions. When it also ends same-boot sessions (over 15 minutes away), read the seat again after ending, or the ended session is sent and the PC unlocks until the next round. A pending session is sent as signed in, so end the ones that must not resume before anything is sent.
 
