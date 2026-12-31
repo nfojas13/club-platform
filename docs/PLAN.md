@@ -665,6 +665,7 @@ Owner: backend-builder | Rules: 1, 11 | High-risk: yes | Size: M | Depends on: P
 - [ ] Pending returns to active only when the boot ids are equal, by a conditional update that also checks that the session is still pending; if it changes no row, nothing is resumed
 - [ ] Tests: a resume racing with the timeout job, a disable and a staff sign-out ends with one outcome and one event; an offline sign-out followed by a service restart is not resumed; a replaced or refused socket resumes nothing
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
+- Note (P2-39 audit): Admission reads the seat row before it ends sessions. When it also ends same-boot sessions (over 15 minutes away), read the seat again after ending, or the ended session is sent and the PC unlocks until the next round. A pending session is sent as signed in, so end the ones that must not resume before anything is sent.
 
 #### P2-13 Staff seat actions and PC commands
 Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-39, P2-11 | Status: not started
@@ -824,6 +825,7 @@ Owner: test-engineer | Rules: 1 | High-risk: no | Size: M | Depends on: P2-39, P
 - [ ] `tools/simulator` adds N fake PCs with different MAC addresses, heartbeats, signs in and out, reboots and answers commands
 - [ ] 200 new PCs booting at once, then 10 minutes, then an API restart: no refused manager and map updates under 1 s; numbers are recorded
 - [ ] CI runs the Windows shared connection against the real server
+- Note (P2-39 review): Measure the 500 ms check round, which now reads seat state and settings, with 500 PCs. Past 4.8 s every socket is closed. Also measure the 1 s limit for a changed seat.
 
 #### P2-31 API and connection acceptance tests
 Owner: test-engineer | Rules: 1, 10, 11 | High-risk: no | Size: L | Depends on: P2-12, P2-13, P2-14, P2-15 | Status: not started

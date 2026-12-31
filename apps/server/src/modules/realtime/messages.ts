@@ -40,11 +40,13 @@ export const branchUpdatedMessage = z
 export function serverEvent<T extends KnownEvent['type']>(
   type: T,
   data: Extract<KnownEvent, { type: T }>['data'],
+  branchId?: string,
 ): string {
   return JSON.stringify({
     id: newUuidV7(),
     type,
     v: 1,
+    ...(branchId === undefined ? {} : { branchId }),
     occurredAt: new Date().toISOString(),
     data,
   });

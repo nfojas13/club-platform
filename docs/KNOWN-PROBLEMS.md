@@ -97,6 +97,10 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 ### PC connection (before P2-10 is deployed)
 
+- Seat state and settings are read by the check round every 500 ms. The query has not been timed with many PCs, and a
+  change can take longer than 1 s when it is slow or falls inside a token renewal (P2-39; measure in P2-30).
+- `serverTime` in `host.authenticated` comes from the application clock and in `host.seat_state` from the database
+  clock. A PC counts session time from the seat state only (P2-39 review).
 - The limit of 250 sockets per client address is below the 500 active PCs a branch may hold. A branch behind one
   address (NAT) with more than 250 PCs cannot connect them all. IPv6 gives one machine many addresses, so the
   per-address limit does not hold there.

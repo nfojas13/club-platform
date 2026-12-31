@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { Transaction } from './database.js';
+import { DEFAULT_PC_SETTINGS } from './pc-settings-repository.js';
 import { endSessionsWhere } from './play-session-end.js';
 
 /** The SQL of the host socket (P2-10). Many PCs per statement: never one query per PC. */
@@ -11,7 +12,35 @@ export type HostCheckRow = {
   readonly status: 'active' | 'blocked' | 'removed';
   readonly keyLive: boolean;
   readonly seated: boolean;
+  /** The seat as it is now (P2-39); absent for a PC without one. */
+  readonly seat?: HostSeat | null;
 };
+
+/** What a PC is told about its seat. Times are the database's. */
+export interface HostSeat {
+  readonly serverTime: string;
+  readonly stationId: string;
+  readonly stationNumber: number;
+  readonly stationName: string;
+  readonly lockMode: 'follow_image' | 'lock_on' | 'lock_off';
+  readonly trialReleaseMinutes?: number;
+  readonly guestSignInEnabled: boolean;
+  readonly offlineTimeoutSeconds: number;
+  readonly staffLocked: boolean;
+  readonly maintenance: boolean;
+  /** The open session of the seat, whatever boot id started it: check it before it is sent. */
+  readonly session?: {
+    readonly sessionId: string;
+    readonly bootId: string;
+    readonly customerKind: 'member' | 'guest';
+    readonly displayName: string;
+    readonly startedAt: string;
+  };
+}
+
+/** A time as the contract writes it: UTC, ending in Z. */
+const utc = (time: SQL): SQL =>
+  sql`to_char(${time} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 export interface HostReport {
   readonly deviceId: string;
@@ -34,11 +63,28 @@ export const hostRepository = {
               JOIN branches b ON b.id = k.branch_id AND b.status = 'active'
               WHERE k.id = x."setupKeyId" AND k.branch_id = d.branch_id
                 AND k.revoked_at IS NULL) AS "keyLive",
-            (h.device_id IS NOT NULL) AS "seated"
+            (h.device_id IS NOT NULL) AS "seated",
+            CASE WHEN h.device_id IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object(
+              'serverTime', ${utc(sql`statement_timestamp()`)},
+              'stationId', st.id, 'stationNumber', st.number, 'stationName', st.name,
+              'lockMode', st.lock_mode, 'trialReleaseMinutes', st.trial_release_minutes,
+              'guestSignInEnabled', coalesce(p.guest_sign_in_enabled,
+                ${DEFAULT_PC_SETTINGS.guestSignInEnabled}::boolean),
+              'offlineTimeoutSeconds', coalesce(p.offline_timeout_seconds,
+                ${DEFAULT_PC_SETTINGS.offlineTimeoutSeconds}::int),
+              'staffLocked', st.staff_locked, 'maintenance', st.service_state <> 'in_service',
+              'session', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object(
+                'sessionId', s.id, 'bootId', s.boot_id, 'customerKind', c.kind,
+                'displayName', c.display_name, 'startedAt', ${utc(sql`s.started_at`)}) END
+            )) END AS "seat"
           FROM jsonb_to_recordset(${JSON.stringify(pairs)}::jsonb)
             AS x("deviceId" uuid, "setupKeyId" uuid)
           JOIN devices d ON d.id = x."deviceId"
-          LEFT JOIN hosts h ON h.device_id = d.id`,
+          LEFT JOIN hosts h ON h.device_id = d.id
+          LEFT JOIN stations st ON st.id = h.station_id
+          LEFT JOIN branch_pc_settings p ON p.branch_id = d.branch_id
+          LEFT JOIN sessions s ON s.station_id = st.id AND s.status <> 'ended'
+          LEFT JOIN customers c ON c.id = s.customer_id`,
     );
     return res.rows;
   },
