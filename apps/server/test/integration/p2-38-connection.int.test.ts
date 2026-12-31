@@ -296,18 +296,19 @@ describe('boot ids', () => {
     },
   );
 
-  it.each(['active', 'pending'] as const)(
-    'rule-01 the same boot id keeps the %s session',
-    async (status) => {
-      const pc = await newPc();
-      const boot = await pc.boot();
-      const session = await seat(pc.stationId, boot.bootId, status);
-      await connect(boot);
-      const state = await stateOf(session);
-      expect(state.session).toMatchObject({ status, version: 1 });
-      expect([state.events, state.audit]).toEqual([[], []]);
-    },
-  );
+  // Since P2-12 a pending session of the same boot id resumes; an active one is left as it is.
+  it.each([
+    ['active', 1, []],
+    ['pending', 2, [{ type: 'resumed', end_reason: null }]],
+  ] as const)('rule-01 the same boot id keeps the %s session', async (status, version, events) => {
+    const pc = await newPc();
+    const boot = await pc.boot();
+    const session = await seat(pc.stationId, boot.bootId, status);
+    await connect(boot);
+    const state = await stateOf(session);
+    expect(state.session).toMatchObject({ status: 'active', end_reason: null, version });
+    expect([state.events, state.audit]).toEqual([events, []]);
+  });
 
   it('rule-01 ends it once when the socket is lost between authenticate and the answer', async () => {
     const pc = await newPc();

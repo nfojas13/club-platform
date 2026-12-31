@@ -52,6 +52,7 @@ async function start(over: Partial<HostGatewayDeps> = {}) {
     }),
     clock: () => new Date(),
     live: new LiveHosts(),
+    recoveryUsed: () => Promise.resolve(),
     mayRead: () => true,
     check: (pairs) => {
       checks.push(pairs.length);

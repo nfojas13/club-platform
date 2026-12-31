@@ -14,11 +14,13 @@ import {
 import { DEVICES_CONFIG } from './devices.tokens.js';
 import { HostSockets } from './host-sockets.service.js';
 import { LiveHosts } from './live-hosts.js';
+import { LostSessions } from './lost-sessions.service.js';
 import { PcSettingsController, StaffUnlockController } from './pc-settings.controller.js';
 import { PcSettingsService } from './pc-settings.service.js';
 import { PcBodyGuard } from './pc-body.guard.js';
 import { PcRateGuard } from './pc-rate.guard.js';
 import { PcShare } from './pc-share.js';
+import { RecoveryReports } from './recovery-reports.service.js';
 import { SetupCodesService } from './setup-codes.service.js';
 import { StaffUnlockService } from './staff-unlock.service.js';
 
@@ -48,7 +50,9 @@ export class DevicesModule {
         DeviceRate,
         HostSockets,
         LiveHosts,
+        LostSessions,
         PcShare,
+        RecoveryReports,
         SetupCodesService,
         PcSettingsService,
         StaffUnlockService,

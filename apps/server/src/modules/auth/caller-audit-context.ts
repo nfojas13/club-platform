@@ -1,4 +1,4 @@
-import { AuditContexts, type AuditContext } from '../audit/index.js';
+import { AuditContexts, SystemActor, type AuditContext } from '../audit/index.js';
 
 /**
  * The audit context of a request that the permission guard has already verified, for the modules
@@ -28,4 +28,12 @@ export function auditContextForDevice(deviceId: string): AuditContext {
     deviceId,
     app: 'client',
   });
+}
+
+/**
+ * The audit context of the job that ends the sessions of silent PCs (P2-12): the server itself, on
+ * no request. It takes nothing, so that no caller can choose who is blamed.
+ */
+export function auditContextForLostSessions(): AuditContext {
+  return SystemActor.for('sessions.lost-connection');
 }

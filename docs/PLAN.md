@@ -684,6 +684,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
 - Note (P2-11): A staff sign-in takes its locks through `db/play-session-start.ts` (`lockSeat`, `lockCustomer`), in the same order as a sign-in from a PC. `lockSeat` expects a PC and its setup key, so it needs adapting for staff.
+- Note (P2-12): The job measures a PC's silence from `devices.last_seen_at`. A staff sign-in must write it in the transaction that starts the session, as a sign-in from a PC does, so that silence never predates the session.
 
 #### P2-14 Live map API and events
 Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-39, P2-11 | Status: not started

@@ -141,6 +141,14 @@ export interface DevicesConfig {
   readonly maxWaiting: number;
   /** How long one waits. Below the 5 s the client gives a call. */
   readonly waitMs: number;
+  /** The check for lost connections (P2-12). Set in code; `intervalMs` 0 runs no timer. */
+  readonly lostSessions: {
+    readonly intervalMs: number;
+    /** A longer pause between two rounds starts the server's availability again. */
+    readonly maxGapMs: number;
+  };
+  /** The process's monotonic clock in milliseconds, which availability is measured on. */
+  readonly monotonicNow: () => number;
   /** Raised in code only, for a change to the protocol that cannot be made by adding (ADR 0027). */
   readonly minClientVersion: string;
 }
@@ -190,6 +198,8 @@ export function loadDevicesConfig(
     deviceRequestsPerSecond: v.DEVICE_REQUESTS_PER_SECOND,
     maxWaiting: 500,
     waitMs: 4_000,
+    lostSessions: { intervalMs: 5_000, maxGapMs: 15_000 },
+    monotonicNow: () => performance.now(),
     minClientVersion: '0.0.0',
   };
 }

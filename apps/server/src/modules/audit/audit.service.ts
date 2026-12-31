@@ -169,6 +169,22 @@ export class AuditService {
   }
 
   /**
+   * Whether the action is already recorded for this thing, read in the caller's transaction, for a
+   * report that must be audited only once. The caller holds a lock that keeps a second one out.
+   */
+  async hasEntry(tx: Transaction, action: string, entityId: string): Promise<boolean> {
+    const definition = this.actions.get(action);
+    if (definition === undefined) throw new AuditRecordError('unknown_action');
+    const rows = await auditRepository.search(tx, {
+      entityType: definition.entityType,
+      entityId: uuid(entityId),
+      action,
+      limit: 1,
+    });
+    return rows.length > 0;
+  }
+
+  /**
    * One page, newest first. `scope` is what the caller may read (decided by the permission check,
    * P1-16); no filter can widen it. A `branchId` outside the scope answers 404, as the contract says.
    */

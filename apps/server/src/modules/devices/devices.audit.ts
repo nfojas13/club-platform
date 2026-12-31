@@ -61,15 +61,37 @@ export const DEVICE_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
       stationId: { type: 'uuid' },
     },
   },
-  // A session a PC ended: its new boot id (P2-38), a sign-out, or a sign-in elsewhere (P2-11).
+  // A session ended by what a PC did or did not do: its new boot id (P2-38), a sign-out or a
+  // sign-in elsewhere (P2-11), silence or the recovery code (P2-12).
   {
     action: 'session.ended',
     entityType: 'session',
     fields: {
-      endReason: { type: 'enum', values: ['pc_rebooted', 'signed_out', 'signed_in_elsewhere'] },
+      endReason: {
+        type: 'enum',
+        values: [
+          'pc_rebooted',
+          'signed_out',
+          'signed_in_elsewhere',
+          'connection_lost',
+          'recovery_code_used',
+        ],
+      },
       stationId: { type: 'uuid' },
       signedOutOffline: { type: 'boolean' },
     },
+  },
+  // A sign-out made offline, reported after the server had ended the session (P2-12).
+  {
+    action: 'session.offline_sign_out_reported',
+    entityType: 'session',
+    fields: { stationId: { type: 'uuid' } },
+  },
+  // A PC reported that the recovery code opened it (P2-12).
+  {
+    action: 'station.recovery_code_used',
+    entityType: 'station',
+    fields: { endedSessionId: { type: 'uuid' } },
   },
   // Neither the code nor its hash: that it was set, by whom and when is the whole entry.
   { action: 'pc_settings.staff_code_set', entityType: 'pc_settings', fields: {} },

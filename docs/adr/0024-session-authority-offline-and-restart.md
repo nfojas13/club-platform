@@ -32,6 +32,21 @@ restarts. Phase 3 will charge for these sessions, so the records must already be
 - "Offline" means the club server is unreachable. A diskless PC that loses the network altogether cannot run.
 - Every change is an append-only `session_events` row with the station and host group of that moment.
 
+## Where the timeout job runs (added with P2-12)
+- In the API process, which owns the sockets (one process, ADR 0019), every 5 s. The worker cannot know since when
+  the PCs could be heard.
+- **Availability** is measured on the process's monotonic clock from the first round after a start. It starts again
+  after a round that failed, or a pause of more than 15 s between observations on that clock or the database's (a
+  stall, a sleeping machine, a database clock moved forward). A PC is pending after 30 s, and ended after the offline
+  timeout, of both its own silence (`devices.last_seen_at`) and availability.
+- Only the authenticated host socket, and a session start (which needs that socket), move `last_seen_at` of a known
+  PC. A hello does not: it proves only the setup key and a MAC address. A token renewal on the PC's current socket
+  is not held to the resume limit.
+- A PC whose socket answers is never silent. A PC whose row is locked at that moment is left for the next round.
+- The 15-minute resume limit is checked when the PC is admitted, against its silence alone, so it also applies to a
+  session nothing had made pending, for example after a long server outage.
+- A recovery report is audited at most once per PC in 10 minutes, and always when it ends a session.
+
 ## Alternatives
 - **PC keeps its own session and syncs later**: play continues through outages, but time and money would
   depend on a machine the customer controls.
