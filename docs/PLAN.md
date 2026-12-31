@@ -630,25 +630,25 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: M | Depends o
 - [x] A change of `lockMode` or of a trial release is pushed to the connected PC
 
 #### P2-11 Member and guest sign-in from a PC
-Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-39, P2-35 | Status: not started
-- [ ] Wrong name, wrong password and disabled member give the same answer and similar timing; limits apply per name and PC
-- [ ] A temporary password allows only choosing a new one
-- [ ] One session per member and per station, also under 20 simultaneous attempts; a member already active elsewhere is refused, and a pending session of theirs is ended and replaced
-- [ ] Guest sign-in creates a guest customer and is refused, at the API, when the branch turned it off
-- [ ] Refused when the station is in maintenance or retired
-- [ ] Sign-out ends the session once; a repeat succeeds without a second event
-- [ ] Password tries, change-password included, are limited per name and PC, per name and per source IP, apart from operator sign-ins
-- [ ] `/client` routes are served only while the PC's socket is live with the token's boot id (`duplicate_device`, `station_offline`), and flag the seat
-- [ ] The per-address password delay uses the client address from the trusted proxy, so one club is not delayed as a whole
-- [ ] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
-- [ ] Login and change-password also check, under that lock, that the password hash is still the one they verified; if not, the answer is `invalid_credentials` and no session starts
-- [ ] Change-password locks the customer row `FOR UPDATE` from that check to the write, so it never overwrites a reset by staff
-- [ ] Every session start locks the `devices` row first, then the customer row; under the device lock it checks that the PC's socket is live with the token's boot id and stores that id in `sessions.boot_id`
-- [ ] `/client/me` never includes a session with another boot id than the token's
-- [ ] Tests: a sign-in racing with an authenticate of a new boot id, in both orders, leaves no open session with the old id; `/client/me` with an old token shows no session
-- [ ] Every session start, and any later move of a session to another station, locks the station row `FOR SHARE` after the `devices` row and before the customer row and any session row. Then, in a new statement (`READ COMMITTED`) and before the insert, it checks again that the station is not retired, still has the same PC, and that the PC is active
-- [ ] Test: a session start running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
-- [ ] Retiring a station with an open session is refused; tested against a session start at the same moment, in both orders
+Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on: P2-03, P2-05, P2-08, P2-39, P2-35 | Status: done
+- [x] Wrong name, wrong password and disabled member give the same answer and similar timing; limits apply per name and PC
+- [x] A temporary password allows only choosing a new one
+- [x] One session per member and per station, also under 20 simultaneous attempts; a member already active elsewhere is refused, and a pending session of theirs is ended and replaced
+- [x] Guest sign-in creates a guest customer and is refused, at the API, when the branch turned it off
+- [x] Refused when the station is in maintenance or retired
+- [x] Sign-out ends the session once; a repeat succeeds without a second event
+- [x] Password tries, change-password included, are limited per name and PC, per name and per source IP, apart from operator sign-ins
+- [x] `/client` routes are served only while the PC's socket is live with the token's boot id (`duplicate_device`, `station_offline`), and flag the seat
+- [x] The per-address password delay uses the client address from the trusted proxy, so one club is not delayed as a whole
+- [x] Every session start locks the customer row `FOR SHARE` and checks again that the member is active before it inserts the session; tested against a disable and a password reset at the same moment
+- [x] Login and change-password also check, under that lock, that the password hash is still the one they verified; if not, the answer is `invalid_credentials` and no session starts
+- [x] Change-password locks the customer row `FOR UPDATE` from that check to the write, so it never overwrites a reset by staff
+- [x] Every session start locks the `devices` row first, then the customer row; under the device lock it checks that the PC's socket is live with the token's boot id and stores that id in `sessions.boot_id`
+- [x] `/client/me` never includes a session with another boot id than the token's
+- [x] Tests: a sign-in racing with an authenticate of a new boot id, in both orders, leaves no open session with the old id; `/client/me` with an old token shows no session
+- [x] Every session start, and any later move of a session to another station, locks the station row `FOR SHARE` after the `devices` row and before the customer row and any session row. Then, in a new statement (`READ COMMITTED`) and before the insert, it checks again that the station is not retired, still has the same PC, and that the PC is active
+- [x] Test: a session start running at the same moment as a block, a remove and a replace, in both orders, leaves no open session on a blocked, removed or retired seat
+- [x] Retiring a station with an open session is refused; tested against a session start at the same moment, in both orders
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-38 review and audit): The device row lock alone is not enough. Under it, check `isLive(deviceId, bootId)` and store that boot id; a session with another one is ended at the next token renewal on the same socket. Test that a new session survives a renewal.
 
