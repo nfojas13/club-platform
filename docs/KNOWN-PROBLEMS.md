@@ -138,7 +138,26 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - **Staff mode has no timeout:** a PC that staff unlocked stays unlocked until it is locked again.
 - Programs running in the guest's session could capture a staff or recovery code as it is typed.
 - A staff code of 20 characters is refused on the PC, so the server should refuse to set one of that shape.
-- Use of the recovery code is not audited yet (P2-12).
+- A recovery report is not acknowledged: one lost on the way, or refused because the database failed, is audited
+  only if the PC sends it again. A second use on the same PC within 10 minutes that ends no session adds no audit
+  entry (P2-12).
+- A sign-out reported without `signedOutOffline` for a session the server has ended meanwhile is not audited (P2-12).
+- A PC that only says hello (blocked, or its socket always refused) no longer moves "last seen" in the device list;
+  if staff want that time, it needs a column of its own (P2-12).
+- The P2-10 test "takes 200 PCs back from one address" failed once in a full integration run (150 of the sockets not
+  open 2 s after all 200 authenticated) and passed 8 of 8 alone. The cause is not established.
+- The server counts its own availability from its database rounds, not from the host socket: if PCs cannot connect
+  for longer than the offline timeout while the database answers, their sessions end. Examples: the slow revocation
+  check that closes every socket, or, after a server restart, a hostile device on the LAN filling the PCs' share of
+  database connections so that returning PCs are not admitted in time, which could end many sessions (P2-12 audit).
+- One row that always fails (a bad session, event or audit entry) stops **all** timeouts: a round handles every due
+  session in one transaction (P2-12 audit).
+- Ending many sessions at once is one statement per session, under the locks of all their PCs; measure in P2-30
+  (P2-12 audit).
+- A step of the database clock is only partly covered: a forward step of up to 15 s goes unnoticed, and the silence
+  of a PC is still compared with timestamps written before the step (P2-12 audit).
+- A staff sign-in (P2-13) must write `devices.last_seen_at` as a sign-in from a PC does, or a silence could count
+  from before the session.
 - **Certificate revocation is not checked** by the PC's connection (the .NET default). A stolen server
   certificate stays accepted until it expires. Decide with the real certificates in P2-28: an online check
   needs the PCs to reach the issuer, and a club with no internet must still connect.

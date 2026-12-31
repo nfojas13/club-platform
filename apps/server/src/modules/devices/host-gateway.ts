@@ -63,14 +63,18 @@ export interface HostGatewayDeps {
   /**
    * The check of one authenticating socket, and when its query began (`performance.now`). It may
    * call `claim` while it holds the PC's row, and then end what an earlier boot left
-   * (`admitHost`). `duplicate` says that the claim was refused there.
+   * (`admitHost`). `duplicate` says that the claim was refused there. `renewal`: this socket
+   * was the PC's already, so the PC lost no contact.
    */
   readonly checkOne: (
     identity: Identity,
     claim: () => Claim,
+    renewal: boolean,
   ) => Promise<{ row: HostCheckRow | undefined; startedAt: number; duplicate?: boolean }>;
   /** Told of the one accepted socket of each PC. */
   readonly live: LiveHosts;
+  /** The PC says its recovery code was used: audited, and it can only end a session. */
+  readonly recoveryUsed: (identity: Identity, sessionId?: string) => Promise<void>;
   readonly report: (reports: readonly HostReport[]) => Promise<void>;
   /** The forms of a client address: the one limits count by, and the one stored. */
   readonly address: (ip: string | undefined) => { key: string; ip: string | null };
@@ -354,9 +358,12 @@ export class HostGateway {
       case 'log':
         this.#log.write(identity, message.entries);
         return;
-      // Commands are P2-13 and the reports that end a session P2-12: accepted, nothing changes.
-      case 'command_result':
       case 'recovery_used':
+        if (!this.deps.mayRead(identity.deviceId)) return this.#refuse(connection, RATE_LIMITED);
+        await this.deps.recoveryUsed(identity, message.sessionId);
+        return;
+      // Commands are P2-13: accepted, nothing changes.
+      case 'command_result':
         // Debug: a PC could otherwise fill the log with these.
         this.deps.logger.debug(
           { event: 'host_message_ignored', type: message.type, deviceId: identity.deviceId },
@@ -392,7 +399,11 @@ export class HostGateway {
       expiresAtMs: verified.expiresAtMs,
     };
     const claim = () => this.#claim(connection, identity);
-    const { row, startedAt, duplicate } = await this.deps.checkOne(identity, claim);
+    const { row, startedAt, duplicate } = await this.deps.checkOne(
+      identity,
+      claim,
+      before !== undefined,
+    );
     if (connection.closing) return;
     const refused = refusalOf(row, identity);
     if (refused !== undefined) return this.#refuse(connection, refused);

@@ -130,12 +130,15 @@ export const deviceRepository = {
     return res.rows[0];
   },
 
-  /** What the PC reports about itself. Not a change staff made, so `version` stays. */
+  /**
+   * What the PC reports about itself. Not a change staff made, so `version` stays. A hello does not
+   * move `last_seen_at`: it proves only the setup key and a MAC address, and the silence of a PC
+   * (P2-12) is measured from its authenticated host socket.
+   */
   async reportSeen(tx: Transaction, deviceId: string, report: PcReport): Promise<void> {
     await tx.db.execute(
       sql`UPDATE devices SET computer_name = ${report.computerName},
-            ip_address = ${report.ipAddress}::inet, client_version = ${report.clientVersion},
-            last_seen_at = statement_timestamp()
+            ip_address = ${report.ipAddress}::inet, client_version = ${report.clientVersion}
           WHERE id = ${deviceId}`,
     );
   },

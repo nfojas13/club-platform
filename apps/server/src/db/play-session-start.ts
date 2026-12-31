@@ -172,7 +172,11 @@ export const sessionStartRepository = {
     );
   },
 
-  /** A session started at the PC, with its `started` event. Times are the database's. */
+  /**
+   * A session started at the PC, with its `started` event. Times are the database's. The start
+   * needs the PC's live socket, so it also writes `last_seen_at`: a silence (P2-12) never reaches
+   * back before the session. Call it with the PC's row locked.
+   */
   async insertPcSession(
     tx: Transaction,
     row: {
@@ -196,6 +200,10 @@ export const sessionStartRepository = {
           SELECT ${row.eventId}::uuid, ${row.id}::uuid, ${row.branchId}::uuid, 'started',
                  st.id, st.host_group_id
           FROM stations st WHERE st.id = ${row.stationId}::uuid`,
+    );
+    await tx.db.execute(
+      sql`UPDATE devices d SET last_seen_at = statement_timestamp() FROM hosts h
+          WHERE h.device_id = d.id AND h.station_id = ${row.stationId}::uuid`,
     );
     return res.rows[0] as { startedAt: string; serverTime: string };
   },

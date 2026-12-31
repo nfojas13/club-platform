@@ -21,6 +21,7 @@ import { admitHost } from './host-admission.js';
 import { HostGateway, timedInShare } from './host-gateway.js';
 import { LiveHosts } from './live-hosts.js';
 import { PcShare } from './pc-share.js';
+import { RecoveryReports } from './recovery-reports.service.js';
 
 /**
  * The host socket on the API (P2-10). `RealtimeModule` owns the server's `upgrade` event and hands
@@ -41,6 +42,7 @@ export class HostSockets implements OnModuleInit, OnModuleDestroy {
     @Inject(LOGGER) private readonly logger: Logger,
     @Inject(LiveHosts) private readonly live: LiveHosts,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(RecoveryReports) private readonly recovery: RecoveryReports,
     @Optional() @Inject(UpgradeRoutes) private readonly routes?: UpgradeRoutes,
   ) {}
 
@@ -56,16 +58,17 @@ export class HostSockets implements OnModuleInit, OnModuleDestroy {
       // The sweep is one query at a time and outside the PCs' share: a flood of PCs asking must
       // not stop the check that shuts a revoked one out.
       check,
-      checkOne: async (identity, claim) => {
+      checkOne: async (identity, claim, renewal) => {
         const { result, startedAt } = await timedInShare(
           this.share,
           this.database,
-          (tx) => admitHost(tx, identity, claim, this.audit),
+          (tx) => admitHost(tx, identity, claim, this.audit, renewal),
           { readOnly: false },
         );
         return { ...result, startedAt };
       },
       live: this.live,
+      recoveryUsed: (identity, sessionId) => this.recovery.report(identity, sessionId),
       report: (reports) =>
         this.database.withTransaction({ isolation: 'read committed' }, (tx) =>
           hostRepository.report(tx, reports),

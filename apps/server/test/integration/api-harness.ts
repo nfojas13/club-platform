@@ -150,6 +150,9 @@ export class ApiHarness {
           DevicesModule.register({
             config: {
               ...loadDevicesConfig({ PC_SERVER_NAME: 'club.example.test' }),
+              // No timer for lost connections (P2-12): it would change sessions under a test that
+              // waits. Call `LostSessions.runOnce`, or set `lostSessions` in `pcConfig`.
+              lostSessions: { intervalMs: 0, maxGapMs: 15_000 },
               ...options.pcConfig,
             },
           }),

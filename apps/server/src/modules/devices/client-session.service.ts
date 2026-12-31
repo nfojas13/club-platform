@@ -9,6 +9,7 @@ import { authRepository } from '../../db/auth-repository.js';
 import { deviceRepository } from '../../db/device-repository.js';
 import { hostRepository } from '../../db/host-repository.js';
 import { Database, DatabaseQueryError, type Transaction } from '../../db/index.js';
+import { lostSessionRepository as lostSessions } from '../../db/lost-session-repository.js';
 import { memberLoginRepository as attempts } from '../../db/member-login-repository.js';
 import { pcSettingsRepository } from '../../db/pc-settings-repository.js';
 import { sessionStartRepository as repo, type OpenSession } from '../../db/play-session-start.js';
@@ -207,7 +208,11 @@ export class ClientSessionService implements OnModuleInit {
     };
   }
 
-  /** Ends the named session if it is the open one of this PC's seat; anything else changes nothing. */
+  /**
+   * Ends the named session if it is the open one of this PC's seat; anything else changes nothing.
+   * An offline sign-out of a session of this seat that the server had ended meanwhile is audited,
+   * once per session.
+   */
   async logout(
     device: DeviceCaller,
     input: { sessionId: string; signedOutOffline?: boolean | undefined },
@@ -220,6 +225,9 @@ export class ClientSessionService implements OnModuleInit {
       const ended = await repo.signOut(tx, input.sessionId, seat.stationId, () =>
         uuidv7(Date.now()),
       );
+      if (ended.length === 0 && input.signedOutOffline === true) {
+        await this.lateSignOut(tx, device, input.sessionId, seat.stationId);
+      }
       for (const id of ended) {
         await this.audit.record(tx, auditContextForDevice(device.deviceId), {
           action: 'session.ended',
@@ -232,6 +240,24 @@ export class ClientSessionService implements OnModuleInit {
           },
         });
       }
+    });
+  }
+
+  /** Under the lock of the PC's row, so that two reports at once make one entry. */
+  private async lateSignOut(
+    tx: Transaction,
+    device: DeviceCaller,
+    sessionId: string,
+    stationId: string,
+  ): Promise<void> {
+    if (!(await lostSessions.endedOnSeat(tx, sessionId, stationId, device.bootId))) return;
+    const action = 'session.offline_sign_out_reported';
+    if (await this.audit.hasEntry(tx, action, sessionId)) return;
+    await this.audit.record(tx, auditContextForDevice(device.deviceId), {
+      action,
+      entity: { type: 'session', id: sessionId },
+      branchId: device.branchId,
+      changes: { stationId: { new: stationId } },
     });
   }
 

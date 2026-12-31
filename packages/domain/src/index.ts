@@ -40,6 +40,13 @@ export {
   type PermissionSetCallerAccess,
 } from './operator-access.js';
 
+export {
+  mayResume,
+  observeAvailability,
+  silentLongEnough,
+  type ServerAvailability,
+} from './lost-connection.js';
+
 // Still imported by the apps/server placeholder; remove both together.
 export const PACKAGE_NAME = '@club/domain';
 export {
