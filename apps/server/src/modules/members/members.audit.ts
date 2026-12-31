@@ -47,6 +47,15 @@ export const MEMBER_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
       actorBranchIds: ACTOR_BRANCHES,
     },
   },
+  // The member's own change at a PC (P2-11): the actor is the PC.
+  {
+    action: 'customer.password_changed',
+    entityType: 'customer',
+    fields: {
+      credentialChanged: { type: 'boolean' },
+      mustChangePassword: { type: 'boolean' },
+    },
+  },
   {
     action: 'customer.enabled',
     entityType: 'customer',

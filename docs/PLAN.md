@@ -523,12 +523,13 @@ Owner: lead-architect | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends on
 - [x] The rule for an older PC image is written down: additive changes only within `v1`, and a "client too old" answer
 
 #### P2-03 Explain the sign-in refusal from PowerShell
-Owner: backend-builder | Rules: 10 | High-risk: yes | Size: S | Depends on: none | Status: in progress
-- [ ] Tried from Windows PowerShell 5.1 with the body as a string and as UTF-8 bytes, with ASCII and non-ASCII passwords, against a password set in the browser; the cause is written down, or what was tried and that it did not reproduce
+Owner: backend-builder | Rules: 10 | High-risk: yes | Size: S | Depends on: none | Status: done
+- [x] Tried from Windows PowerShell 5.1 with the body as a string and as UTF-8 bytes, with ASCII and non-ASCII passwords, against a password set in the browser; the cause is written down, or what was tried and that it did not reproduce
 - [x] A test shows that a non-browser client sending UTF-8 JSON signs in with a non-ASCII password
 - [x] A body that is not valid UTF-8 has a defined, tested answer, or the reason for leaving it is written down
 - [x] The demo script stops after a failed sign-in instead of printing four 401 answers
 - [x] No password or token is logged while investigating
+- Note (2026-12-31): Reproduced against a real server with passwords set in the browser. PowerShell 5.1 sends a text body as Latin-1: an ASCII password signs in, one with `ñ` answers 400 (not valid UTF-8), one whose only non-ASCII character is `₱` answers 401 `invalid_credentials` (it arrives as `?`). UTF-8 bytes sign in in all three cases.
 
 #### P2-04 Migration: places and PCs
 Owner: backend-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-01 | Status: done
@@ -682,6 +683,7 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - [ ] Retiring a station with an open session is refused, also when it was started by staff; tested against a staff sign-in at the same moment
 - Note (P2-05 review): End a session with `ended_at = greatest(now(), started_at)`, so that a clock step cannot refuse it.
 - Note (P2-05 review): A message with a control or bidirectional character (also U+061C, U+200E, U+200F, which the contract pattern allows) is `invalid_value`; the database refuses it.
+- Note (P2-11): A staff sign-in takes its locks through `db/play-session-start.ts` (`lockSeat`, `lockCustomer`), in the same order as a sign-in from a PC. `lockSeat` expects a PC and its setup key, so it needs adapting for staff.
 
 #### P2-14 Live map API and events
 Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-39, P2-11 | Status: not started

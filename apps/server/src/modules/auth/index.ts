@@ -1,6 +1,11 @@
 export { AuthModule, type AuthModuleOptions } from './auth.module.js';
 export { ThrottleIdentifiers } from './throttle-identifiers.js';
-export { AUTH_CLOCK, type AuthClock } from './auth.tokens.js';
+export { AUTH_CLOCK, AUTH_SLEEP, type AuthClock, type AuthSleep } from './auth.tokens.js';
+export {
+  decideMemberThrottle,
+  type MemberThrottleConfig,
+  type MemberThrottleStats,
+} from './throttle.js';
 export { loadArgon2Params, loadAuthConfig, type AuthConfig } from './auth.config.js';
 export { LoginService, type LoginInput, type LoginResult } from './login.service.js';
 export { UnlockService, clearLoginThrottleIn } from './unlock.service.js';
@@ -19,7 +24,7 @@ export {
   checkNewPassword,
 } from './password-policy.js';
 export { QueueFullError } from './semaphore.js';
-export { RateLimitedError } from './auth-errors.js';
+export { RateLimitedError, invalidCredentials } from './auth-errors.js';
 export { RateLimitedFilter, setNoStore } from './rate-limited.filter.js';
 export { DeviceTokenService, type DeviceTokenClaims } from './device-token.js';
 export { auditContextForDevice } from './caller-audit-context.js';

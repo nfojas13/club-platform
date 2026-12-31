@@ -49,18 +49,26 @@ A PC asks `GET /api/v1/devices/proof`, then `POST /api/v1/devices/hello`; both a
 setup key. Staff make and revoke setup codes under `/api/v1/branches/{branchId}/setup-codes`
 (`devices.manage`). The API reads:
 
-| Variable                           | Default | Meaning                                                                                                                                                           |
-| ---------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PC_SERVER_NAME`                   | derived | Name in the server certificate, `:port` if not 443. Left out: the host of the only https origin in `AUTH_ALLOWED_ORIGINS`; without one, making a code answers 503 |
-| `PC_MAX_ACTIVE_PER_BRANCH`         | `500`   | Active PCs a branch holds; one more is 409 `device_limit`. Known PCs, blocked and removed ones do not count                                                       |
-| `PC_ADD_MAX_PER_BRANCH`            | `250`   | New PCs per branch within the window; known PCs do not count                                                                                                      |
-| `PC_ADD_WINDOW_SECONDS`            | `600`   | That window                                                                                                                                                       |
-| `PC_REQUEST_BURST`                 | `600`   | Proof questions and hellos (each) one client address may send at once                                                                                             |
-| `PC_REQUESTS_PER_SECOND`           | `10`    | The steady rate after that                                                                                                                                        |
-| `STAFF_CODE_PC_MAX_FAILURES`       | `5`     | Wrong staff unlock codes one PC may type within its window                                                                                                        |
-| `STAFF_CODE_PC_WINDOW_SECONDS`     | `300`   | That window                                                                                                                                                       |
-| `STAFF_CODE_BRANCH_MAX_FAILURES`   | `20`    | Wrong staff codes over all PCs of a branch within its window                                                                                                      |
-| `STAFF_CODE_BRANCH_WINDOW_SECONDS` | `900`   | That window                                                                                                                                                       |
+| Variable                            | Default | Meaning                                                                                                                                                           |
+| ----------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PC_SERVER_NAME`                    | derived | Name in the server certificate, `:port` if not 443. Left out: the host of the only https origin in `AUTH_ALLOWED_ORIGINS`; without one, making a code answers 503 |
+| `PC_MAX_ACTIVE_PER_BRANCH`          | `500`   | Active PCs a branch holds; one more is 409 `device_limit`. Known PCs, blocked and removed ones do not count                                                       |
+| `PC_ADD_MAX_PER_BRANCH`             | `250`   | New PCs per branch within the window; known PCs do not count                                                                                                      |
+| `PC_ADD_WINDOW_SECONDS`             | `600`   | That window                                                                                                                                                       |
+| `PC_REQUEST_BURST`                  | `600`   | Proof questions and hellos (each) one client address may send at once                                                                                             |
+| `PC_REQUESTS_PER_SECOND`            | `10`    | The steady rate after that                                                                                                                                        |
+| `STAFF_CODE_PC_MAX_FAILURES`        | `5`     | Wrong staff unlock codes one PC may type within its window                                                                                                        |
+| `STAFF_CODE_PC_WINDOW_SECONDS`      | `300`   | That window                                                                                                                                                       |
+| `STAFF_CODE_BRANCH_MAX_FAILURES`    | `20`    | Wrong staff codes over all PCs of a branch within its window                                                                                                      |
+| `STAFF_CODE_BRANCH_WINDOW_SECONDS`  | `900`   | That window                                                                                                                                                       |
+| `MEMBER_LOGIN_WINDOW_SECONDS`       | `900`   | How long a wrong member password at a PC counts                                                                                                                   |
+| `MEMBER_LOGIN_PC_MAX_FAILURES`      | `5`     | Wrong passwords of one name at one PC before it is refused                                                                                                        |
+| `MEMBER_LOGIN_PC_BASE_WAIT_SECONDS` | `30`    | First wait of that refusal; it doubles                                                                                                                            |
+| `MEMBER_LOGIN_PC_MAX_WAIT_SECONDS`  | `900`   | Longest wait                                                                                                                                                      |
+| `MEMBER_LOGIN_NAME_MAX_FAILURES`    | `20`    | Above this many for one name over all PCs, one attempt per spacing                                                                                                |
+| `MEMBER_LOGIN_NAME_SPACING_SECONDS` | `30`    | That spacing                                                                                                                                                      |
+| `MEMBER_LOGIN_IP_MAX_FAILURES`      | `50`    | Above this many from one address, each attempt is delayed                                                                                                         |
+| `MEMBER_LOGIN_IP_DELAY_MS`          | `2000`  | That delay; at most 4000                                                                                                                                          |
 
 ## Health and metrics
 

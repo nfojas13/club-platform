@@ -29,7 +29,10 @@ import type { Transaction } from './database.js';
  * again); it takes no row lock, except that flagging a duplicate updates the device row.
  * A PC authenticating its socket (P2-38) takes none of 0 to 5a: only its device row FOR NO KEY
  * UPDATE, then the session rows of its seat that another boot id started. Every session start has
- * to lock that device row first (FOR NO KEY UPDATE or stronger), so the two never run at once.
+ * to lock that device row (FOR NO KEY UPDATE or stronger), so the two never run at once.
+ * A session start (P2-11) takes none of 0 to 4 and 5a. It takes its branch row FOR SHARE (step 5,
+ * so an archive waits for it or it reads the archive), then the device row FOR NO KEY UPDATE, the
+ * station row FOR SHARE, the customer row and the session rows.
  * A permission-set edit (P1-18) takes, instead of 3 to 5: the operator rows of everyone who holds
  * the set, ordered by id (`loadTargetGrantsIn`), and only then the set row FOR UPDATE. Before that
  * upgrade it can already hold the set FOR SHARE (through the caller or an earlier holder) while it

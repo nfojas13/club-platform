@@ -51,13 +51,24 @@ export const DEVICE_AUDIT_ACTIONS: readonly AuditActionDefinition[] = [
       defaultHostGroupId: { type: 'uuid' },
     },
   },
-  // A session the PC's own connection ended (P2-38). The source of the entry is the PC.
+  // A session started at a PC (P2-11). The source of the entry is the PC.
+  {
+    action: 'session.started',
+    entityType: 'session',
+    fields: {
+      customerId: { type: 'uuid' },
+      customerKind: { type: 'enum', values: ['member', 'guest'] },
+      stationId: { type: 'uuid' },
+    },
+  },
+  // A session a PC ended: its new boot id (P2-38), a sign-out, or a sign-in elsewhere (P2-11).
   {
     action: 'session.ended',
     entityType: 'session',
     fields: {
-      endReason: { type: 'enum', values: ['pc_rebooted'] },
+      endReason: { type: 'enum', values: ['pc_rebooted', 'signed_out', 'signed_in_elsewhere'] },
       stationId: { type: 'uuid' },
+      signedOutOffline: { type: 'boolean' },
     },
   },
   // Neither the code nor its hash: that it was set, by whom and when is the whole entry.

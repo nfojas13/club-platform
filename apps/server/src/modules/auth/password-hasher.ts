@@ -32,6 +32,8 @@ export class PasswordHasher {
   readonly #options: { memoryCost: number; timeCost: number; parallelism: number };
   /** One at a time, apart from `#gate`: see `verifyFromDevice`. */
   readonly #deviceGate: Semaphore;
+  /** One at a time, apart from `#gate`: see `verifyMember`. */
+  readonly #memberGate: Semaphore;
   #dummy: string | undefined;
 
   constructor(
@@ -42,6 +44,7 @@ export class PasswordHasher {
     this.#gate = new Semaphore(concurrency, maxWaiting);
     this.#adminGate = new Semaphore(1, maxWaiting);
     this.#deviceGate = new Semaphore(1, maxWaiting);
+    this.#memberGate = new Semaphore(1, maxWaiting);
     this.#options = optionsOf(params);
   }
 
@@ -69,6 +72,18 @@ export class PasswordHasher {
    */
   verifyFromDevice(storedHash: string, code: string): Promise<boolean> {
     return this.#deviceGate.run(() => matches(storedHash, code));
+  }
+
+  /**
+   * A member's password typed at a PC, checked or replaced. A lane of its own, one at a time, so
+   * that members cannot fill the queue that operators sign in through. Throws QueueFullError.
+   */
+  verifyMember(storedHash: string, password: string): Promise<boolean> {
+    return this.#memberGate.run(() => matches(storedHash, password));
+  }
+
+  hashMember(password: string): Promise<string> {
+    return this.#memberGate.run(() => hash(normalizePassword(password), this.#options));
   }
 
   /** Hash of a password only if a slot is free right now (the upgrade of an old hash must never wait). */
