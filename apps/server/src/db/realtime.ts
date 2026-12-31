@@ -8,6 +8,8 @@ import type { Database } from './database.js';
 /** The data side of the manager socket (ADR 0019): NOTIFY, LISTEN and the gateway's two reads. */
 
 export const REALTIME_CHANNEL = 'club_realtime';
+/** The live map's signals, sent by the triggers of migration 0015. */
+export const MAP_CHANNEL = 'club_map';
 
 export async function notifyRealtime(database: Database, payload: string): Promise<void> {
   await database.withTransaction({ isolation: 'read committed' }, (tx) =>
@@ -51,7 +53,7 @@ export interface ListenerHandlers {
   up(): void;
   /** The connection was lost: notifications are being missed until `up`. */
   down(): void;
-  notification(payload: string): void;
+  notification(payload: string, channel?: string): void;
 }
 
 export interface ListenerTimings {
@@ -97,12 +99,15 @@ export class RealtimeListener {
     client.on('error', () => this.#lost(client));
     client.on('end', () => this.#lost(client));
     client.on('notification', (message) => {
-      if (this.#client !== client || message.channel !== REALTIME_CHANNEL) return;
-      if (message.payload !== undefined) this.handlers.notification(message.payload);
+      const { channel, payload } = message;
+      if (this.#client !== client || payload === undefined) return;
+      if (channel !== REALTIME_CHANNEL && channel !== MAP_CHANNEL) return;
+      this.handlers.notification(payload, channel);
     });
     try {
       await client.connect();
       await client.query(`LISTEN ${REALTIME_CHANNEL}`);
+      await client.query(`LISTEN ${MAP_CHANNEL}`);
     } catch {
       this.#lost(client);
       return;

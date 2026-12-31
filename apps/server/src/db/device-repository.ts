@@ -31,7 +31,7 @@ export type TokenDeviceRow = {
 };
 
 /** How long a refused second connection keeps a PC marked as a duplicate. */
-const DUPLICATE_SECONDS = 600;
+export const DUPLICATE_SECONDS = 600;
 
 /**
  * The SQL of adding PCs and of setup keys (P2-06, ADR 0023). Every time comes from PostgreSQL.

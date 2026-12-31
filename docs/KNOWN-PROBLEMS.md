@@ -143,7 +143,9 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - A PC that only says hello (blocked, or its socket always refused) no longer moves "last seen" in the device list;
   if staff want that time, it needs a column of its own (P2-12).
 - The P2-10 test "takes 200 PCs back from one address" failed once in a full integration run (150 of the sockets not
-  open 2 s after all 200 authenticated) and passed 8 of 8 alone. The cause is not established.
+  open 2 s after all 200 authenticated) and passed 8 of 8 alone. It failed once more in a P2-14 full run (145 not open; the builder's full run of the same
+  branch passed). With close codes recorded it then passed three times alone and three times beside 12 other test
+  files, with no socket closed. The cause is not established; record the close codes in the test before the next try.
 - The server counts its own availability from its database rounds, not from the host socket: if PCs cannot connect
   for longer than the offline timeout while the database answers, their sessions end. Examples: the slow revocation
   check that closes every socket, or, after a server restart, a hostile device on the LAN filling the PCs' share of
@@ -174,6 +176,15 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   commands.
 - `host_commands` has no device column: after a replace, the seat's new PC could report on the old PC's command,
   whose id it never received.
+
+### Live map (P2-14)
+
+- A read that the API is waiting for when it stops is rejected as a plain error, so a `GET` in flight probably
+  answers 500, not 503.
+- During a long database outage, waiting signals are read again and logged every 500 ms, also when nobody watches.
+- `MapView` in `map-reader.ts` repeats the contract's `LiveMap` type by hand.
+- `DevicesModule` is global so that the map can ask which PCs are connected; this exposes its other providers too.
+- Many forged signals, which need database write access, cost quadratic time in the reader.
 
 ### Before the client shell or Companion is installed on a real PC
 

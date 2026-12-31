@@ -39,6 +39,8 @@ export class DevicesModule {
   static register(options: { readonly config: DevicesConfig }): DynamicModule {
     return {
       module: DevicesModule,
+      // Global: the live map asks `LiveHosts` which PCs are connected.
+      global: true,
       controllers: [
         DevicesController,
         SetupCodesController,

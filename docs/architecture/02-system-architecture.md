@@ -54,7 +54,7 @@ flowchart LR
   API <-- "cache" --> REDIS
   WORKER -- "cache" --> REDIS
   WORKER -. "NOTIFY, delivered to the API by PostgreSQL" .-> PG
-  PG -. "LISTEN" .-> API
+  PG -. "LISTEN: worker messages, live map triggers" .-> API
   WORKER -- "HTTPS: create, status, cancel, refund" --> GW
   API -- "HTTPS: create intent" --> GW
   WALLET -- "scans QR and pays" --> GW
@@ -126,19 +126,26 @@ layout is [ADR 0022](../adr/0022-production-stack.md).
 Only `ledger` writes deposit, invoice, payment and refund rows. `payments`, `tournaments` and
 `gamification` ask it to.
 
-**Process roles.** `server-api` handles requests and can be scaled out. `server-worker` runs billing,
+**Process roles.** `server-api` handles requests. It runs as one process: it holds the PCs' sockets in
+memory, and the live map and the lost-connection job depend on them (ADR 0019, 0024). `server-worker` runs
+billing,
 the outbox dispatcher, jobs and polling. Billing is safe with several workers because of row locks
 and unique keys; a PostgreSQL advisory lock simply keeps one active to avoid wasted work.
 
 ## 4. Events
 
-State changes write an `outbox_events` row in the same transaction, plus one `outbox_deliveries` row
+State changes that other parts must act on write an `outbox_events` row in the same transaction, plus one
+`outbox_deliveries` row
 per consumer (gamification, notifications, realtime, printing). Delivery is at least once; each
 consumer must be idempotent, normally through a unique key on the source event. WebSocket messages
 are hints: after a reconnect, clients refetch over REST rather than replaying events.
 
 The worker's `realtime` consumer passes messages to the API process with PostgreSQL `NOTIFY`; the API
 holds one `LISTEN` connection. Redis is not involved ([ADR 0019](../adr/0019-websocket-gateway.md)).
+
+The live map does not use the outbox (P2-14, same ADR). Database triggers notify the API which seat changed; the
+API reads the seat, adds whether its PC is connected, which only the API knows, and sends the result. So the
+map stays live while the worker is down.
 
 ## 5. Trust boundaries
 

@@ -263,8 +263,8 @@ Notes
 
 ## 4. Places, devices and sessions (Phase 2)
 
-Migrations `0012_places_and_pcs`, `0013_members_and_sessions` and `0014_password_reset_end_reason` (one more
-end reason for `sessions` and `session_events`).
+Migrations `0012_places_and_pcs`, `0013_members_and_sessions`, `0014_password_reset_end_reason` (one more
+end reason for `sessions` and `session_events`) and `0015_live_map_signals` (triggers only, no table changes).
 
 ```mermaid
 erDiagram
@@ -421,6 +421,11 @@ Notes
 - `session_events` is append-only; `started` and `ended` occur once per session.
 - The status shown on the map (offline / idle / in use / locked / connection lost / maintenance / out of order)
   is computed from the connection, the session, `staff_locked` and `service_state`. It is not stored.
+- **Live map signals** (`0015`, [ADR 0019](../adr/0019-websocket-gateway.md)). AFTER row triggers on `stations`,
+  `sessions`, `hosts`, `devices` and `customers` send `pg_notify('club_map', {branchId, stationId[, sessionId]})`
+  when something the map shows changes. They say which seat to read again, write nothing, and are in the
+  start-up check's registry. A change of `devices.last_seen_at` alone sends nothing. Phase 3 billing must not
+  change `sessions.version` every minute.
 - `login_attempts` (section 3) gains the kinds `customer_login` (a member's password at a PC, change-password
   included) and `staff_unlock` (the staff code; the identifier is the branch), and `device_id`, which exactly
   those two have. Every operator count asks for kind `login`, so these never count against an operator.

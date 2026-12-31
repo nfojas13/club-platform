@@ -6,7 +6,4 @@
  * that route, so it cannot be served without the access checks and tests that come back with it.
  * Only ever take lines away.
  */
-export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set([
-  // P2-14
-  'getLiveMap',
-]);
+export const PLANNED_OPERATIONS: ReadonlySet<string> = new Set<string>();

@@ -556,6 +556,7 @@ describe('rule-11 migrating a club that already has data, and the schema check',
         '0012_places_and_pcs.sql',
         '0013_members_and_sessions.sql',
         '0014_password_reset_end_reason.sql',
+        '0015_live_map_signals.sql',
       ]);
       await sandbox.as(sandbox.superUrl(), async (c) => {
         const [row] = await rowsOf(

@@ -4,4 +4,5 @@ export { AddressBuckets } from './token-bucket.js';
 export { UpgradeRoutes, type UpgradeHandler } from './upgrade-routes.js';
 export { TokenBucket } from './token-bucket.js';
 export { refuseUpgrade } from './gateway.js';
-export { serverEvent } from './messages.js';
+export { entityId, serverEvent } from './messages.js';
+export { MapChannel, type MapSignals, type MapSockets } from './map-channel.js';

@@ -5,16 +5,19 @@ import type { Logger } from 'pino';
 import { WebSocketServer, type RawData, type ServerOptions, type WebSocket } from 'ws';
 import type { PermissionSnapshot } from '../../auth/permissions/index.js';
 import type { AuthenticatedPrincipal } from '../../auth/permissions/principal.js';
-import type { ListenerHandlers } from '../../db/realtime.js';
+import { MAP_CHANNEL, type ListenerHandlers } from '../../db/realtime.js';
 import type { AccessTokenClaims } from '../auth/index.js';
 import {
   branchOfTopic,
   branchTopic,
   branchUpdatedMessage,
   clientMessage,
+  isMapTopic,
+  mapTopic,
   serverEvent,
   type ClientMessage,
 } from './messages.js';
+import type { MapSignals } from './map-channel.js';
 import { AddressBuckets, TokenBucket } from './token-bucket.js';
 
 export interface GatewayTimings {
@@ -73,6 +76,8 @@ export interface GatewayDeps {
   /** The client address of an upgrade, as HTTP would see it, in the form of the login throttle. */
   readonly clientAddress: (request: IncomingMessage) => string;
   readonly logger: Logger;
+  /** The live map (P2-14). Left out: its signals are ignored. */
+  readonly map?: MapSignals;
   readonly timings?: GatewayTimings;
   /** Replaces single limits of the contract; for tests. */
   readonly limits?: Partial<SocketLimits>;
@@ -124,8 +129,11 @@ const passwordBlocked = (snapshot: PermissionSnapshot): boolean =>
 
 const maySee = (snapshot: PermissionSnapshot, topic: string): boolean => {
   const branchId = branchOfTopic(topic);
-  // The same permission as GET /branches/{branchId}.
-  return branchId !== undefined && snapshot.has('branches.view', branchId);
+  // The same permission as the REST equivalent: GET .../live-map and GET /branches/{branchId}.
+  return (
+    branchId !== undefined &&
+    snapshot.has(isMapTopic(topic) ? 'hosts.view' : 'branches.view', branchId)
+  );
 };
 
 const refusal = (topic: string) => ({ topic, code: 'topic_unavailable' });
@@ -170,8 +178,12 @@ export class ManagerGateway {
       down: () => {
         this.#listening = false;
         this.#closeAll('unavailable');
+        deps.map?.lost();
       },
-      notification: (payload) => this.#deliver(payload),
+      notification: (payload, channel) => {
+        if (channel === MAP_CHANNEL) deps.map?.notification(payload);
+        else this.#deliver(payload);
+      },
     });
   }
 
@@ -545,9 +557,28 @@ export class ManagerGateway {
       this.deps.logger.warn({ event: 'realtime_bad_notification' }, 'notification ignored');
       return;
     }
+    this.#publish(branchTopic(parsed.data.branchId), JSON.stringify(parsed.data));
+  }
+
+  mapSubscribed(branchId: string): boolean {
+    const topic = mapTopic(branchId);
+    return [...this.#connections].some((c) => c.topics.has(topic));
+  }
+
+  publishMap(branchId: string, message: string): void {
+    this.#publish(mapTopic(branchId), message);
+  }
+
+  closeMap(branchId?: string): void {
+    const wanted =
+      branchId === undefined ? isMapTopic : (topic: string) => topic === mapTopic(branchId);
+    for (const connection of this.#connections) {
+      if ([...connection.topics].some(wanted)) this.#fail(connection, 'unavailable');
+    }
+  }
+
+  #publish(topic: string, message: string): void {
     if (!this.#available) return;
-    const topic = branchTopic(parsed.data.branchId);
-    const message = JSON.stringify(parsed.data);
     const now = this.deps.clock().getTime();
     for (const connection of this.#connections) {
       if (connection.topics.has(topic) && (connection.identity?.expiresAtMs ?? 0) > now) {
