@@ -9,7 +9,7 @@
 //
 // Not covered: a real PC that wakes; the packet on a real network.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HOST_SOCKET_PATH } from '@club/contracts';
@@ -139,6 +139,8 @@ async function fakeHelper(behaviour: Behaviour): Promise<Server> {
       void behaviour(socket, request);
     });
   });
+  // A killed helper leaves its socket file behind (not a Windows pipe), as the real one expects.
+  if (process.platform !== 'win32') rmSync(PATH, { force: true });
   await new Promise<void>((resolve) => server.listen({ path: PATH }, resolve));
   stop = () =>
     new Promise<void>((resolve) => {
