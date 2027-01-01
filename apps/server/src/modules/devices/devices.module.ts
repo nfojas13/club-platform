@@ -13,6 +13,7 @@ import {
 } from './devices.controller.js';
 import { DEVICES_CONFIG } from './devices.tokens.js';
 import { HostSockets } from './host-sockets.service.js';
+import { LanHelperClient } from './lan-helper.client.js';
 import { LiveHosts } from './live-hosts.js';
 import { LostSessions } from './lost-sessions.service.js';
 import { PcSettingsController, StaffUnlockController } from './pc-settings.controller.js';
@@ -58,6 +59,7 @@ export class DevicesModule {
         DevicesAdminService,
         DeviceRate,
         HostSockets,
+        LanHelperClient,
         LiveHosts,
         LostSessions,
         PcShare,

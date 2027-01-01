@@ -44,6 +44,9 @@ describe('LAN helper isolation', () => {
       '@club/contracts',
       'node:async_hooks',
       'node:dgram',
+      'node:fs',
+      'node:net',
+      'node:os',
       'node:util',
       'pino',
       'zod',
@@ -57,8 +60,11 @@ describe('LAN helper isolation', () => {
       'common/logging/request-context.ts',
       'common/secret.ts',
       'lan-helper/discovery.ts',
+      'lan-helper/magic-packet.ts',
+      'lan-helper/protocol.ts',
       'lan-helper/responder.ts',
       'lan-helper/run.ts',
+      'lan-helper/wake-server.ts',
       'main-lan-helper.ts',
     ]);
   });

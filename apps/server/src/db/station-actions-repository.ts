@@ -18,6 +18,13 @@ export interface StaffSeat {
   readonly deviceStatus: 'active' | 'blocked' | 'removed' | null;
 }
 
+export type WakeSeat = {
+  readonly retired: boolean;
+  readonly branchActive: boolean;
+  readonly deviceId: string | null;
+  readonly macAddress: string | null;
+};
+
 export type StaffSessionRow = {
   readonly id: string;
   readonly branchId: string;
@@ -80,6 +87,27 @@ export const stationActionsRepository = {
       sql`SELECT device_id::text AS "deviceId" FROM hosts WHERE station_id = ${stationId}::uuid`,
     );
     return res.rows[0]?.deviceId ?? null;
+  },
+
+  /**
+   * A seat as a wake sees it, in one statement and without locks: it changes nothing on the seat.
+   * Undefined: no such seat in this branch.
+   */
+  async findWakeSeat(
+    tx: Transaction,
+    branchId: string,
+    stationId: string,
+  ): Promise<WakeSeat | undefined> {
+    const res = await tx.db.execute<WakeSeat>(
+      sql`SELECT st.retired AS "retired", b.status = 'active' AS "branchActive",
+            d.id::text AS "deviceId", d.mac_address::text AS "macAddress"
+          FROM stations st
+          JOIN branches b ON b.id = st.branch_id
+          LEFT JOIN hosts h ON h.station_id = st.id
+          LEFT JOIN devices d ON d.id = h.device_id
+          WHERE st.id = ${stationId}::uuid AND st.branch_id = ${branchId}::uuid`,
+    );
+    return res.rows[0];
   },
 
   async branchOfSession(tx: Transaction, id: string): Promise<string | undefined> {

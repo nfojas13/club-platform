@@ -145,7 +145,8 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - The P2-10 test "takes 200 PCs back from one address" failed once in a full integration run (150 of the sockets not
   open 2 s after all 200 authenticated) and passed 8 of 8 alone. It failed once more in a P2-14 full run (145 not open; the builder's full run of the same
   branch passed). With close codes recorded it then passed three times alone and three times beside 12 other test
-  files, with no socket closed. The cause is not established; record the close codes in the test before the next try.
+  files, with no socket closed. It failed a third time in the P2-15 full run (145 not open) and passed 3 of 3 alone.
+  The cause is not established; record the close codes in the test before the next try.
 - The server counts its own availability from its database rounds, not from the host socket: if PCs cannot connect
   for longer than the offline timeout while the database answers, their sessions end. Examples: the slow revocation
   check that closes every socket, or, after a server restart, a hostile device on the LAN filling the PCs' share of
@@ -185,6 +186,15 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - `MapView` in `map-reader.ts` repeats the contract's `LiveMap` type by hand.
 - `DevicesModule` is global so that the map can ask which PCs are connected; this exposes its other providers too.
 - Many forged signals, which need database write access, cost quadratic time in the reader.
+
+### Wake-on-LAN (P2-15)
+
+- The wake packet goes to every IPv4 network of the server. On a server with a public or VPN interface, the
+  PC's MAC address is sent there too.
+- If the API stops between saving a wake and sending it, the command stays `sent` although nothing went out, and
+  the same key does not send it again.
+- The helper logs nothing when sending fails (for example, outgoing UDP 9 is blocked); only the API log shows it.
+- Not tried: a real PC waking, and the helper in the production stack on Linux.
 
 ### Before the client shell or Companion is installed on a real PC
 
