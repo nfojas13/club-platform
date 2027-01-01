@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 75% (19 of 38 steps complete). Last updated: 2027-01-01.
+Status: in progress, 77% (20 of 38 steps complete). Last updated: 2027-01-01.
 
 ## Scope
 
@@ -27,7 +27,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-12 | Lost connections, resume, reboot and server restart | 100% |
 | P2-13 | Staff seat actions and PC commands | 100% |
 | P2-14 | Live map API and events | 100% |
-| P2-15 | LAN helper: Wake-on-LAN | 0% |
+| P2-15 | LAN helper: Wake-on-LAN | 100% |
 | P2-16 | Finding the server, PC identity and connection (Windows) | 90% |
 | P2-17 | Client state machine | 100% |
 | P2-18 | Service starts and watches the window; secured pipe | 75% |
