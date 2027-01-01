@@ -3,21 +3,30 @@
 NestJS server, one codebase and three entry points. The API and the worker share the modules; the LAN
 helper (ADR 0025) loads none of them.
 
-| Entry point              | Command (after `pnpm --filter @club/server build`) | Does                        |
-| ------------------------ | -------------------------------------------------- | --------------------------- |
-| `src/main-api.ts`        | `pnpm --filter @club/server start:api`             | HTTP API under `/api/v1`    |
-| `src/main-worker.ts`     | `pnpm --filter @club/server start:worker`          | Background jobs, no HTTP    |
-| `src/main-lan-helper.ts` | `pnpm --filter @club/server start:lan-helper`      | Server discovery, UDP 47810 |
+| Entry point              | Command (after `pnpm --filter @club/server build`) | Does                      |
+| ------------------------ | -------------------------------------------------- | ------------------------- |
+| `src/main-api.ts`        | `pnpm --filter @club/server start:api`             | HTTP API under `/api/v1`  |
+| `src/main-worker.ts`     | `pnpm --filter @club/server start:worker`          | Background jobs, no HTTP  |
+| `src/main-lan-helper.ts` | `pnpm --filter @club/server start:lan-helper`      | Discovery and Wake-on-LAN |
 
 All three read the environment (their `start:` scripts also load `.env` in the repository root if it exists)
 and stop on SIGTERM or SIGINT.
 
-## LAN helper (P2-37)
+## LAN helper (P2-37, P2-15)
 
 Answers the discovery question of the contract (one JSON object in one UDP datagram to port 47810, 200 bytes
 at most) to its sender, and ignores everything else. It reads `LAN_HELPER_HTTPS_PORT` (required: the HTTPS
 port to name) and `LOG_LEVEL`, opens no database and needs no key. Production runs it on the host network
 ([infra/production](../../infra/production/README.md#finding-the-server-lan-helper)).
+
+It also wakes PCs, only when the API asks over a local socket, never because of a network message
+([ADR 0025](../../docs/adr/0025-wake-on-lan-sender.md), "Wake-on-LAN in detail"). The helper and the API both
+read `LAN_HELPER_SOCKET`: an absolute path of at most 107 bytes, on Windows a pipe name
+(`\\.\pipe\club-lan-helper`). It is optional; anything else stops the start. Without it the helper only
+answers discovery and the API answers `wake_unavailable`. A packet goes to UDP port 9 of the broadcast
+address of every IPv4 network of the machine (not Docker's own bridges), so a development setup with the
+setting sends real packets. `sent` in the API never means that the PC woke. A named pipe has weaker access
+rules than the socket folder of production; use it for development only.
 
 ## Configuration
 

@@ -28,6 +28,7 @@ import { AuditService, type FieldChange } from '../audit/index.js';
 import { loadActor, type Actor, type CallerRef } from '../operators/index.js';
 import { stationView, type StationView } from '../places/index.js';
 import { HostSockets } from './host-sockets.service.js';
+import { LanHelperClient, type HelperResult } from './lan-helper.client.js';
 import { LiveHosts } from './live-hosts.js';
 import { findRoom } from './seat-room.js';
 
@@ -61,6 +62,13 @@ interface Outgoing {
   readonly deadline: number;
 }
 
+/** A wake to ask the LAN helper for once its transaction has committed. */
+interface Wake {
+  readonly commandId: string;
+  readonly deviceId: string;
+  readonly macAddress: string;
+}
+
 const sessionView = (row: StaffSessionRow): Session => ({
   id: row.id,
   branchId: row.branchId,
@@ -80,7 +88,9 @@ const sessionView = (row: StaffSessionRow): Session => ({
  * READ COMMITTED transaction, once per (caller, key), that reads the caller's permissions again,
  * takes its locks in the order of a session start (branch, PC, seat, member, sessions) and writes
  * its audit entry. What a PC learns of a change comes from the host socket's round; only a one-off
- * command is sent from here, after the commit and only the first time.
+ * command is sent from here, after the commit and only the first time. A wake (P2-15) takes no
+ * row lock and changes nothing on the seat; the LAN helper is never called inside a transaction
+ * that records it.
  */
 @Injectable()
 export class StationActionsService implements OnModuleInit {
@@ -93,6 +103,7 @@ export class StationActionsService implements OnModuleInit {
     @Inject(IdempotencyHasher) private readonly requestHasher: IdempotencyHasher,
     @Inject(LiveHosts) private readonly live: LiveHosts,
     @Inject(HostSockets) private readonly sockets: HostSockets,
+    @Inject(LanHelperClient) private readonly lanHelper: LanHelperClient,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
@@ -227,19 +238,17 @@ export class StationActionsService implements OnModuleInit {
   ): Promise<StationCommandResult> {
     const route = `${BRANCH_ROUTE}/stations/:stationId/commands`;
     let outgoing: Outgoing | undefined;
+    let wake: Wake | undefined;
+    // Asked before the transaction, which may run again and holds a connection.
+    const helper: HelperResult | undefined =
+      body.type === 'wake' ? await this.lanHelper.check() : undefined;
     const { body: result, replayed } = await this.once<StationCommandResult & JsonValue>(
       { caller, key, route, params: { branchId, stationId }, body, status: 200 },
       async (tx) => {
         outgoing = undefined;
+        wake = undefined;
         const actor = await this.begin(tx, caller, CONTROL, branchId);
         const { type } = body;
-        if (type === 'wake') {
-          // The LAN helper that sends it comes with P2-15.
-          if ((await repo.deviceOfStation(tx, stationId)) === null) {
-            throw conflict('station_has_no_pc', 'The seat has no PC.');
-          }
-          throw conflict('wake_unavailable', 'This server cannot wake PCs yet.');
-        }
         const commandId = uuidv7(Date.now());
         const command = { id: commandId, branchId, stationId, requestedBy: caller.operatorId };
         const changes: Record<string, FieldChange> = {
@@ -248,7 +257,32 @@ export class StationActionsService implements OnModuleInit {
         };
         let deviceId: string | null;
         let expiresAt: string | null = null;
-        if (type === 'lock' || type === 'unlock') {
+        if (type === 'wake') {
+          const seat = await repo.findWakeSeat(tx, branchId, stationId);
+          if (seat === undefined) throw notFound();
+          if (seat.retired) throw retired();
+          if (!seat.branchActive) throw archived();
+          if (seat.deviceId === null || seat.macAddress === null) {
+            throw conflict('station_has_no_pc', 'The seat has no PC.');
+          }
+          if (helper?.ok !== true) {
+            this.logger.warn(
+              { event: 'wake_unavailable', reason: helper?.reason, code: helper?.code },
+              'the LAN helper cannot wake PCs',
+            );
+            throw conflict('wake_unavailable', 'This server cannot wake PCs now.');
+          }
+          deviceId = seat.deviceId;
+          // No expiry: the packet goes out right after the commit or not at all.
+          await repo.insertCommand(tx, {
+            ...command,
+            type,
+            message: null,
+            status: 'sent',
+            lifeSeconds: null,
+          });
+          wake = { commandId, deviceId, macAddress: seat.macAddress };
+        } else if (type === 'lock' || type === 'unlock') {
           await this.lockStation(tx, branchId, stationId);
           deviceId = await repo.deviceOfStation(tx, stationId);
           await repo.setStaffLocked(tx, stationId, type === 'lock');
@@ -311,13 +345,14 @@ export class StationActionsService implements OnModuleInit {
         return {
           commandId,
           type,
-          status: expiresAt === null ? 'applied' : 'sent',
+          status: type === 'lock' || type === 'unlock' ? 'applied' : 'sent',
           ...(expiresAt === null ? {} : { expiresAt }),
         };
       },
     );
     // Never on a replay, whatever an attempt that was rolled back had prepared.
     if (!replayed && outgoing !== undefined) await this.deliver(outgoing);
+    if (!replayed && wake !== undefined) await this.sendWake(wake);
     return result;
   }
 
@@ -386,10 +421,28 @@ export class StationActionsService implements OnModuleInit {
       { event: 'host_command_not_sent', commandId: out.commandId, deviceId: out.deviceId },
       'a command could not be handed to the PC',
     );
-    // The command and what it changed are committed: a failure here must not fail the request.
+    await this.storeResult(out.commandId, 'expired');
+  }
+
+  /**
+   * Asks the LAN helper for a committed wake, once. One it does not send is recorded `failed`;
+   * the caller is answered `sent`, as for the other commands.
+   */
+  private async sendWake({ commandId, deviceId, macAddress }: Wake): Promise<void> {
+    const sent = await this.lanHelper.wake(macAddress);
+    if (sent.ok) return;
+    this.logger.warn(
+      { event: 'host_wake_not_sent', commandId, deviceId, reason: sent.reason, code: sent.code },
+      'the LAN helper did not send the wake',
+    );
+    await this.storeResult(commandId, 'failed');
+  }
+
+  /** The command and what it changed are committed: a failure here must not fail the request. */
+  private async storeResult(commandId: string, outcome: 'expired' | 'failed'): Promise<void> {
     await this.database
       .withTransaction({ isolation: 'read committed' }, (tx) =>
-        repo.recordResult(tx, out.commandId, 'expired'),
+        repo.recordResult(tx, commandId, outcome),
       )
       .catch((err: unknown) => this.logger.warn({ err }, 'command result was not stored'));
   }

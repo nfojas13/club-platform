@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { absent, integer, optional, parseEnv } from '../../common/config/config.js';
+import { isSocketPath, SOCKET_PATH_MESSAGE } from '../../lan-helper/protocol.js';
 import type { MemberThrottleConfig } from '../auth/index.js';
 
 /** A lower-case DNS name, with a port unless it is 443 (the setup code's form, ADR 0027). */
@@ -18,6 +19,14 @@ const envSchema = z.object({
           error: SERVER_NAME_MESSAGE,
         },
       )
+      .optional(),
+  ),
+  // The LAN helper's local socket (P2-15, ADR 0025). Left out: PCs cannot be woken.
+  LAN_HELPER_SOCKET: z.preprocess(
+    (v) => (absent(v) ? undefined : v),
+    z
+      .string()
+      .refine((v) => isSocketPath(v), { error: SOCKET_PATH_MESSAGE })
       .optional(),
   ),
   // A branch holds at most this many active PCs (409 device_limit), so a leaked key cannot fill it.
@@ -119,6 +128,8 @@ const envSchema = z.object({
 export interface DevicesConfig {
   /** Undefined: setup codes cannot be made until it is configured. */
   readonly serverName: string | undefined;
+  /** Undefined: no LAN helper, so waking a PC answers `wake_unavailable`. */
+  readonly lanHelperSocket: string | undefined;
   readonly maxActivePerBranch: number;
   readonly maxNewPerBranch: number;
   readonly newWindowSeconds: number;
@@ -171,6 +182,7 @@ export function loadDevicesConfig(
   const name = v.PC_SERVER_NAME ?? nameFromOrigins(env.AUTH_ALLOWED_ORIGINS ?? '');
   return {
     serverName: name?.replace(/:443$/, ''),
+    lanHelperSocket: v.LAN_HELPER_SOCKET,
     maxActivePerBranch: v.PC_MAX_ACTIVE_PER_BRANCH,
     maxNewPerBranch: v.PC_ADD_MAX_PER_BRANCH,
     newWindowSeconds: v.PC_ADD_WINDOW_SECONDS,

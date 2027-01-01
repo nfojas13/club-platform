@@ -5,6 +5,7 @@
 # Only the proxy is published. The API is reachable through the proxy alone, PostgreSQL has no
 # network at all (the server reaches it over a unix socket), and Redis is on an internal network.
 # The one other thing the club network reaches is lan-helper, on a UDP port of the host network.
+# The API asks it over a unix socket to wake PCs (ADR 0025).
 name: club-production
 
 x-logging: &logging
@@ -100,8 +101,12 @@ services:
       # The one origin that may use the cookie routes and the WebSocket. Set CLUB_ORIGIN when the
       # port is not 443.
       AUTH_ALLOWED_ORIGINS: ${CLUB_ORIGIN:-https://${CLUB_HOSTNAME}}
+      # Where lan-helper takes wake requests.
+      LAN_HELPER_SOCKET: /run/club-lan-helper/wake.sock
     volumes:
       - postgres_socket:/var/run/postgresql:ro
+      # Read-only still allows connecting to the socket.
+      - lan_helper_socket:/run/club-lan-helper:ro
     networks:
       - frontend
       - backend
@@ -139,9 +144,10 @@ services:
       redis:
         condition: service_healthy
 
-  # Answers the question with which a PC looks for the server (ADR 0025). On the host network,
-  # because a bridge network does not receive broadcasts: it listens on UDP 47810 of the machine
-  # itself. It gets no env file, so it holds no secret.
+  # Answers the question with which a PC looks for the server, and sends Wake-on-LAN packets when
+  # the API asks over the socket in lan_helper_socket (ADR 0025). On the host network, because a
+  # bridge network does not carry broadcasts: it listens on UDP 47810 of the machine itself. It gets
+  # no env file, so it holds no secret.
   lan-helper:
     image: localhost/club-platform/server:${CLUB_VERSION:-local}
     pull_policy: never
@@ -163,6 +169,9 @@ services:
       NODE_ENV: production
       # The published port of the proxy, which the answer names.
       LAN_HELPER_HTTPS_PORT: ${CLUB_HTTPS_PORT:-443}
+      LAN_HELPER_SOCKET: /run/club-lan-helper/wake.sock
+    volumes:
+      - lan_helper_socket:/run/club-lan-helper
     logging: *logging
 
   postgres:
@@ -293,5 +302,11 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: mode=3775,uid=999,gid=999
+  # In memory too. Only uid 1000 (node, as both lan-helper and server-api run) may enter it.
+  lan_helper_socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: mode=0700,uid=1000,gid=1000,size=64k,nosuid,nodev,noexec
   proxy_data:
   proxy_config:

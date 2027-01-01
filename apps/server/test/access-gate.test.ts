@@ -230,8 +230,13 @@ describe('no route handler outside the controllers', () => {
     const hits = sourceFiles().flatMap(({ rel, lines }) =>
       lines.filter((line) => RAW_HANDLER.test(line)).map((line) => `${rel}: ${line.trim()}`),
     );
+    // The LAN helper's local socket, not HTTP (ADR 0025): a server of its own process, on a unix
+    // socket or pipe. Exactly this line of this file, once; the next test ties down the file.
+    const localSocket = 'lan-helper/wake-server.ts: const server = createServer((socket) => {';
+    expect(hits.filter((h) => h === localSocket)).toHaveLength(1);
     // Anything else bypasses the permission guard. Add a controller instead.
-    expect(hits.map((h) => h.replace(/^[^:]+: /, '')).sort()).toEqual(
+    const others = hits.filter((h) => h !== localSocket);
+    expect(others.map((h) => h.replace(/^[^:]+: /, '')).sort()).toEqual(
       [
         'app.use(requestIdMiddleware(logger));',
         // The JSON body parser (bodyParser is off, so no form parser); no route is added.
@@ -249,6 +254,27 @@ describe('no route handler outside the controllers', () => {
         "(this.adapter.httpAdapter.getHttpServer() as Server).on('upgrade', dispatch);",
       ].sort(),
     );
+  });
+});
+
+describe("the LAN helper's local socket", () => {
+  const FILE = 'lan-helper/wake-server.ts';
+  const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"`]([^'"`]+)['"`]/g;
+  const imports = (text: string) => [...text.matchAll(SPECIFIER)].map((m) => m[1] as string);
+
+  it('is a node:net server on a path, and only the helper starts it', () => {
+    const files = sourceFiles().map(({ rel, lines }) => ({ rel, text: lines.join('\n') }));
+    const text = files.find((f) => f.rel === FILE)?.text ?? '';
+    expect(text).toMatch(/^import \{[^}]*\bcreateServer\b[^}]*\} from 'node:net';/m);
+    expect(imports(text).filter((s) => /^(node:)?(http|https|http2|tls)(\/|$)/.test(s))).toEqual(
+      [],
+    );
+    expect(text.match(/\blisten\s*\(/g)).toHaveLength(1);
+    expect(text).toContain('server.listen({ path }');
+    const importers = files.filter((f) =>
+      imports(f.text).some((s) => /(^|\/)wake-server(\.js)?$/.test(s)),
+    );
+    expect(importers.map((f) => f.rel)).toEqual(['lan-helper/run.ts']);
   });
 });
 

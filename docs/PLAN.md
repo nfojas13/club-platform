@@ -699,9 +699,14 @@ Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2
 #### P2-15 LAN helper: Wake-on-LAN
 Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13, P2-37 | Status: not started
 - [ ] The LAN helper sends magic packets only when the server asks over a local socket, never because of a network message
-- [ ] It sends only magic packets for a MAC address it is given by the server, to the local broadcast address
+- [ ] It sends only magic packets for a MAC address it is given by the server, to the broadcast address of each local network (not Docker's own)
 - [ ] The wake command needs `hosts.control`, uses the MAC of that station and is audited; the answer says "sent", not "woken"
 - [ ] If the helper is missing, the command fails with a clear code
+- [ ] A helper that is missing, hangs, answers nonsense or has no network gives 409 `wake_unavailable` within about 1 s; nothing is recorded, and the same key works once the helper is back
+- [ ] The same key sends once, and never inside the database transaction; a failure after the commit marks the command `failed`
+- [ ] A helper that was killed works again after its restart, without restarting the API; a socket it cannot open does not stop discovery
+- [ ] Production shares the socket in a volume that only `lan-helper` (writable) and `server-api` (read-only) mount; both stay non-root, read-only and without capabilities
+- Note (design, 2027-01-01): ADR 0025, "Wake-on-LAN in detail", settles the socket, the packet and the command. No contract or database change. Three tests change on purpose, two of them of P2-37: `production-stack.test.ts` (the helper now has exactly one volume and one more setting) and `isolation.test.ts` (`node:fs`, `node:net`, `node:os` and the new files), and `access-gate.test.ts` (the local socket's `createServer`, not HTTP: exactly that one line of `lan-helper/wake-server.ts`, which may only use `node:net`, listen once on a path and be imported by `lan-helper/run.ts` alone; approved by the human). Keep them exact lists.
 
 #### P2-16 Finding the server, PC identity and connection (Windows)
 Owner: windows-builder | Rules: 1 | High-risk: yes | Size: L | Depends on: P2-02 | Status: in progress

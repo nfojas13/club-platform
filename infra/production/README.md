@@ -76,6 +76,12 @@ checks the certificate and the setup key before it sends anything.
   `CLUB_BIND_ADDRESS` says. Where that is set, it must be the address on the PCs' network.
 - Broadcasts do not cross routers or VLANs. PCs on another segment find the server by its name (DNS) or by
   a fixed address in the image.
+- It also wakes PCs: when staff ask, the API tells it over a unix socket in the `lan_helper_socket` volume,
+  which only these two services mount, and it sends a Wake-on-LAN packet to UDP port 9 of the broadcast
+  address of each network of the machine. Nothing from the network can make it send one. No inbound firewall
+  rule is needed for this; where the server's outgoing traffic is blocked, allow UDP port 9 to the local
+  network (`sudo ufw allow out to <PC subnet> port 9 proto udp`). The PCs need Wake-on-LAN switched on in
+  BIOS and network adapter, and must be on a network the server is connected to.
 - Nothing else may use the port. If the container keeps restarting, `sh infra/production/club.sh logs
 lan-helper` says why; `sudo ss -lunp | grep 47810` shows who holds the port.
 - It works on Linux only: Docker Desktop does not pass broadcasts to a container.

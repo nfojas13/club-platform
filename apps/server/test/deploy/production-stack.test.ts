@@ -106,13 +106,32 @@ describe('production compose file', () => {
     ]);
   });
 
-  it('gives the LAN helper no secret, no volume, no capability and nothing to write to', () => {
+  it('gives the LAN helper no secret, one socket volume, no capability and nothing else', () => {
     const helper = services.get('lan-helper') ?? '';
     expect(helper).toContain('network_mode: host');
     expect(helper).toContain('read_only: true');
     expect(helper).toContain('apps/server/dist/main-lan-helper.js');
     expect(helper).toContain('LAN_HELPER_HTTPS_PORT: ${CLUB_HTTPS_PORT:-443}');
-    expect(helper).not.toMatch(/env_file|volumes:|tmpfs|cap_add|privileged|PASSWORD|KEY|<<:/);
+    expect(helper).not.toMatch(/env_file|tmpfs|cap_add|privileged|PASSWORD|KEY|<<:/);
+    expect((blocks(helper, 4).get('volumes') ?? '').trim().split('\n').slice(1)).toEqual([
+      '      - lan_helper_socket:/run/club-lan-helper',
+    ]);
+  });
+
+  it('shares the wake socket with the API alone, which mounts it read-only', () => {
+    const mounting = [...services.keys()].filter((name) =>
+      expanded(name).includes('lan_helper_socket'),
+    );
+    expect(mounting.sort()).toEqual(['lan-helper', 'server-api']);
+    expect(services.get('server-api')).toContain('- lan_helper_socket:/run/club-lan-helper:ro\n');
+    for (const name of mounting) {
+      expect(services.get(name), name).toContain(
+        'LAN_HELPER_SOCKET: /run/club-lan-helper/wake.sock\n',
+      );
+    }
+    expect(blocks(top.get('volumes') ?? '', 2).get('lan_helper_socket')).toContain(
+      'o: mode=0700,uid=1000,gid=1000,size=64k,nosuid,nodev,noexec\n',
+    );
   });
 
   it('gives the LAN helper these settings and no other, also through an alias', () => {
@@ -137,11 +156,13 @@ describe('production compose file', () => {
       'cpus',
       'pids_limit',
       'environment',
+      'volumes',
       'logging',
     ]);
     expect(keys(blocks(own, 4).get('environment') ?? '', 6)).toEqual([
       'NODE_ENV',
       'LAN_HELPER_HTTPS_PORT',
+      'LAN_HELPER_SOCKET',
     ]);
     expect(own).toMatch(/^ {4}environment:$/m);
     expect(helper).not.toMatch(/env_file|DATABASE_URL|REDIS|PASSWORD|KEY|SECRET|TOKEN|<<:/);
