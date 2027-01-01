@@ -1,7 +1,8 @@
 // The live map of a branch (P2-25): every seat with the status the server gives it, on a floor plan
-// or as a numbered grid. Seat actions (P2-26) and the layout editor (P2-27) are not here.
+// or as a numbered grid. A seat opens its actions (SeatActions). The layout editor (P2-27) is not
+// here.
 import { minutesUsed } from '@club/api-client';
-import { formatDuration, type components } from '@club/ui-shared';
+import { can, formatDuration, type components } from '@club/ui-shared';
 import { useQuery } from '@tanstack/react-query';
 import {
   CircleCheck,
@@ -23,6 +24,7 @@ import { useOnline } from '../lib/useOnline';
 import { usePreferences } from '../preferences/context';
 import { allPages, useSession } from '../shared/data';
 import { HostsPage } from './HostsPage';
+import { SeatActions } from './SeatActions';
 import { useLiveMap } from './useLiveMap';
 
 type LiveStation = components['schemas']['LiveStation'];
@@ -74,6 +76,7 @@ const Seat = memo(function Seat({
   minutes,
   column,
   row,
+  onOpen,
 }: {
   station: LiveStation;
   /** Of the session, if there is one. */
@@ -81,6 +84,8 @@ const Seat = memo(function Seat({
   /** On a floor plan only. */
   column?: number | undefined;
   row?: number | undefined;
+  /** Absent when the operator may do nothing at a seat. */
+  onOpen: ((stationId: string) => void) | undefined;
 }) {
   const { t } = useT();
   const { language } = usePreferences();
@@ -97,38 +102,56 @@ const Seat = memo(function Seat({
   const place: CSSProperties | undefined =
     column === undefined ? undefined : { gridColumnStart: column, gridRowStart: row };
 
-  return (
-    <li
-      style={place}
-      className={cn('flex min-w-0 flex-col gap-1 rounded-md border-2 p-2 text-sm', tile)}
-    >
-      <p className="flex items-baseline gap-1">
+  // Spans, not paragraphs: all of this may be the content of a button.
+  const content = (
+    <>
+      <span className="flex items-baseline gap-1">
         <span className="text-lg font-bold">{station.number}</span>
         <span className="truncate text-muted-foreground" title={station.name}>
           {station.name}
         </span>
-      </p>
-      <p className="flex items-center gap-1 font-semibold">
+      </span>
+      <span className="flex items-center gap-1 font-semibold">
         <Icon aria-hidden="true" className={cn('size-4 shrink-0', mark)} />
         {t(`hosts:map.status.${station.status}`)}
-      </p>
+      </span>
       {session && (
         <>
-          <p className="truncate" title={session.displayName}>
+          <span className="block truncate" title={session.displayName}>
             {session.customerKind === 'guest'
               ? t('hosts:map.guest', { name: session.displayName })
               : session.displayName}
-          </p>
+          </span>
           {minutes !== undefined && (
-            <p>{t('hosts:map.used', { time: formatDuration(minutes, { language }) })}</p>
+            <span className="block">
+              {t('hosts:map.used', { time: formatDuration(minutes, { language }) })}
+            </span>
           )}
         </>
       )}
       {markers.map((text) => (
-        <p key={text} className="rounded bg-warning px-1 text-xs text-warning-foreground">
+        <span key={text} className="block rounded bg-warning px-1 text-xs text-warning-foreground">
           {text}
-        </p>
+        </span>
       ))}
+    </>
+  );
+  const box = 'flex h-full w-full min-w-0 flex-col gap-1 p-2 text-left';
+
+  return (
+    <li style={place} className={cn('min-w-0 rounded-md border-2 text-sm', tile)}>
+      {onOpen ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          className={cn(box, 'cursor-pointer rounded-md hover:bg-muted/50')}
+          onClick={() => onOpen(station.stationId)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={box}>{content}</div>
+      )}
     </li>
   );
 });
@@ -172,7 +195,7 @@ function useTick() {
 
 function Floor({ branchId }: { branchId: string }) {
   const { t } = useT();
-  const { auth } = useSession();
+  const { auth, me } = useSession();
   const online = useOnline();
   const { map, stations, synced, lost, refused, error } = useLiveMap(branchId);
   const layouts = useQuery({
@@ -184,6 +207,11 @@ function Floor({ branchId }: { branchId: string }) {
   });
   /** A layout's id, or '' for the numbered grid. Undefined: the first layout. */
   const [chosen, setChosen] = useState<string>();
+  /** The seat whose actions are open. */
+  const [selected, setSelected] = useState<string>();
+  const mayAct =
+    can(me.permissions, 'sessions.manage', { branchId }) ||
+    can(me.permissions, 'hosts.control', { branchId });
   useTick();
 
   // Only the first time: asking again after a failure must not take the seats away.
@@ -219,6 +247,7 @@ function Floor({ branchId }: { branchId: string }) {
       minutes={station.session && minutesUsed(station.session.startedAt, now)}
       column={column}
       row={row}
+      onOpen={mayAct ? setSelected : undefined}
     />
   );
   const grid = (seats: readonly LiveStation[], label: string) => (
@@ -301,6 +330,15 @@ function Floor({ branchId }: { branchId: string }) {
             </>
           )}
         </>
+      )}
+      {selected !== undefined && mayAct && (
+        <SeatActions
+          branchId={branchId}
+          station={stations.find((station) => station.stationId === selected)}
+          warning={live ? undefined : t(warning)}
+          reload={() => void map.reload()}
+          onClose={() => setSelected(undefined)}
+        />
       )}
     </>
   );

@@ -507,7 +507,7 @@ describe('commands', () => {
     const later = await dial(pc);
     await later.ready();
     const reply = await command(pc, 'message', { message: 'late' });
-    expect(reply.json).toMatchObject({ status: 'sent' });
+    expect(reply.json).toMatchObject({ status: 'expired' });
     expect(later.commands()).toEqual([]);
     expect((await commandsOf(pc.stationId))[0]).toMatchObject({ status: 'expired' });
   });
@@ -565,9 +565,68 @@ describe('the life of a command and the key of a PC', () => {
       remainingMs: 0,
     }));
     const send = vi.spyOn(harness.app.get(HostSockets), 'sendCommand');
-    expect((await command(pc, 'message', { message: 'too late' })).status).toBe(200);
+    const reply = await command(pc, 'message', { message: 'too late' });
+    expect(reply.status, reply.text).toBe(200);
+    expect(reply.json).toMatchObject({ status: 'expired' });
     expect(send).not.toHaveBeenCalled();
     expect((await commandsOf(pc.stationId))[0]).toMatchObject({ status: 'expired' });
+  });
+
+  it('answers expired, replays it without sending, also when storing it fails', async () => {
+    const pc = await livePc();
+    const send = vi.spyOn(harness.app.get(HostSockets), 'sendCommand').mockReturnValue(false);
+    const key = randomUUID();
+    const first = await command(pc, 'message', { message: 'lost' }, { key });
+    expect(first.status, first.text).toBe(200);
+    expect(first.json).toEqual({
+      commandId: expect.any(String) as string,
+      type: 'message',
+      status: 'expired',
+      expiresAt: expect.any(String) as string,
+    });
+    const again = await command(pc, 'message', { message: 'lost' }, { key });
+    expect(again.status, again.text).toBe(200);
+    expect(again.json).toEqual(first.json);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    vi.spyOn(stationActionsRepository, 'recordResult').mockRejectedValueOnce(new Error('down'));
+    const unstored = await command(pc, 'message', { message: 'lost' });
+    expect(unstored.status, unstored.text).toBe(200);
+    expect(unstored.json).toMatchObject({ status: 'expired' });
+  });
+
+  it.each([
+    ['expired', 'expired'],
+    ['done', 'sent'],
+  ])('replays a command the PC reported %s as %s, without sending', async (outcome, status) => {
+    const pc = await livePc();
+    const key = randomUUID();
+    const first = await command(pc, 'message', { message: 'hello' }, { key });
+    expect(first.json).toMatchObject({ status: 'sent' });
+    await vi.waitFor(() => expect(pc.host.commands()).toHaveLength(1));
+    pc.host.send({ type: 'command_result', commandId: first.json?.commandId, outcome });
+    await vi.waitFor(async () =>
+      expect((await commandsOf(pc.stationId))[0]).toMatchObject({ status: outcome }),
+    );
+    const again = await command(pc, 'message', { message: 'hello' }, { key });
+    expect(again.json).toEqual({ ...first.json, status });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(pc.host.commands()).toHaveLength(1);
+  });
+
+  it('keeps the session ended when a restart expires', async () => {
+    const pc = await livePc();
+    const started = await start(pc);
+    vi.spyOn(harness.app.get(HostSockets), 'sendCommand').mockReturnValueOnce(false);
+    const key = randomUUID();
+    const reply = await command(pc, 'restart', {}, { key });
+    expect(reply.status, reply.text).toBe(200);
+    expect(reply.json).toMatchObject({ type: 'restart', status: 'expired' });
+    expect((await command(pc, 'restart', {}, { key })).json).toEqual(reply.json);
+    expect((await rows(pc.stationId))[0]).toMatchObject({ end_reason: 'operator_restart' });
+    expect(await events(started.json?.id)).toEqual(['started', 'ended']);
+    expect(await commandsOf(pc.stationId)).toHaveLength(1);
+    expect(pc.host.commands()).toEqual([]);
   });
 
   it('rule-10 refuses a PC whose setup key is not live', async () => {

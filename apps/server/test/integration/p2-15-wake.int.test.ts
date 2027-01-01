@@ -203,6 +203,23 @@ describe('P2-15 wake', () => {
     expect(harness.capture.raw.join()).not.toContain(pc.mac);
   });
 
+  it('still answers sent when the helper fails after the check', async () => {
+    const pc = await newPc();
+    const client = harness.app.get(LanHelperClient);
+    const original = client.wake.bind(client);
+    vi.spyOn(client, 'wake').mockImplementationOnce(async (mac) => {
+      await stopHelper();
+      return original(mac);
+    });
+    const key = randomUUID();
+    const reply = await wake(pc, key);
+    expect(reply.status, reply.text).toBe(200);
+    expect(reply.json).toMatchObject({ status: 'sent' });
+    expect((await commandsOf(pc.stationId))[0]).toMatchObject({ status: 'failed' });
+    expect((await wake(pc, key)).json).toEqual(reply.json);
+    expect(sent).toEqual([]);
+  });
+
   it('asks the helper for the packet only after the command is committed', async () => {
     const pc = await newPc();
     const client = harness.app.get(LanHelperClient);

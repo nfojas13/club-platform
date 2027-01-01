@@ -39,6 +39,35 @@ export function TextField({
   );
 }
 
+/** A labelled multi-line input, described like `TextField`. */
+export function TextArea({
+  label,
+  error,
+  ...props
+}: ComponentProps<'textarea'> & { label: string; error?: string | undefined }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={4}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
+        {...props}
+      />
+      {error && (
+        <p id={`${id}-error`} className="text-sm font-medium">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Checkbox({
   label,
   checked,

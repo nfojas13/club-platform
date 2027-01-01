@@ -165,9 +165,10 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 - `hosts.control` alone can end a session, by restart or shut down, without `sessions.manage`. Decide before
   Phase 3.
-- A command whose socket is gone after the commit is recorded as `expired` but still answered `sent`: the
-  contract's `CommandStatus` has no other value (open, for lead-architect).
 - A crash between the commit and the send leaves a command `sent`, and no screen shows command status yet.
+- Restart and shut down name only the station, so a person who sat down just before the command arrives is
+  signed out too. The web holds back when its map shows someone new; closing the gap needs a contract change
+  (P2-26).
 - A frame queued on a stalled socket can arrive somewhat after its 30 s.
 - `command_result` has no time limit, and one over the per-PC rate limit is dropped.
 - A message's text is kept for good. Line breaks and zero-width characters are accepted.
@@ -239,6 +240,8 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 
 Do not skip them; fix the timing assumption when one fails.
 
+- `expired-password-route.test.ts` passed its 5 s limit once while the integration suite ran beside the unit
+  tests (P2-26).
 - The sweep tests of `realtime-limits.acceptance.int.test.ts` depend on real waiting times; "several hangs
   in a row never disconnect the healthy session" failed once under load (P1-38).
 - `silent-database.acceptance.int.test.ts` depends on wall-clock time (P1-37).
@@ -253,6 +256,12 @@ Do not skip them; fix the timing assumption when one fails.
 ### Web app
 
 - No unlock-login button, although the API and `callerAccess.unlockLogin` exist.
+- Seat actions: an idempotency key is kept only while the seat's dialog is open, so closing it after "no
+  answer" and trying again can send a restart twice (P2-26).
+- Seat actions: with a restart confirmation left open after no answer, if someone else sits down and leaves
+  again, pressing Restart reuses the first key, so nothing new is sent (P2-26).
+- Seat actions: when a map event replaces the button just used (Lock by Unlock), keyboard focus is lost
+  (P2-26).
 - Live map: each focus or "online" event while the socket is down reconnects at once and starts the backoff over
   (P2-25).
 - Live map: after a network change the browser does not report, a socket that is still open reads as live for up

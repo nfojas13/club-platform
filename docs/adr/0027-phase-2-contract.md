@@ -63,6 +63,18 @@ with the first thing a customer may do that the PC itself may not (spending, Pha
 **Temporary passwords.** Login answers `password_change_required` and starts nothing;
 `/client/change-password` sends the old and new password and signs in.
 
+**A command that expires after the commit (2027-01-01).** `CommandStatus` has `expired` beside `applied` and
+`sent`: a message, restart or shutdown was recorded, but the PC was lost before it could be handed over. It is a
+200, not a 409 `station_offline`: a 409 means that nothing happened, while here the command is recorded, the key is used
+and a restart or shutdown has already ended the session, which stays ended.
+- The stored first answer is written in the transaction, before the sending, so it says `sent`. A replay of it reads
+  the command's record and answers `expired` if that says so; `done`, `duplicate` and `failed` still answer `sent`.
+  `expired` reported by the PC counts as well. A replay never sends.
+- A replay says `sent` until the record says `expired`: between the commit and the record, and for good if
+  storing `expired` failed or the process stopped first. A replayed `sent` therefore does not say that the
+  command was handed over, only that it was recorded.
+- Trying again is a new action with a new key. Wake never answers `expired` (ADR 0025).
+
 **Written forms.** A MAC address is `aa:bb:cc:dd:ee:ff`. The setup code is
 `CLUB1:<server name>[:<port>]:<key>`, the key being 32 random bytes in base64url. Discovery is one JSON
 object per UDP datagram to port 47810. The server stores only SHA-256(key); the key id is the first 16 hex
