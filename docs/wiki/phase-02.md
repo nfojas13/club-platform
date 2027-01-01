@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 77% (20 of 38 steps complete). Last updated: 2027-01-01.
+Status: in progress, 78% (21 of 38 steps complete). Last updated: 2027-01-01.
 
 ## Scope
 
@@ -38,7 +38,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-23 | Web: hosts, groups and PC settings | 100% |
 | P2-24 | Web: members | 67% |
 | P2-25 | Web: live map | 100% |
-| P2-26 | Web: seat actions | 0% |
+| P2-26 | Web: seat actions | 100% |
 | P2-27 | Web: layout editor | 0% |
 | P2-28 | Real certificate on the club network | 0% |
 | P2-29 | Cookie protection for a real domain | 0% |

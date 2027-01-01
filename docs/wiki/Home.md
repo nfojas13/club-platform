@@ -4,13 +4,13 @@ A management platform for PC gaming clubs and internet cafes, first for the Phil
 
 ## Progress
 
-Last updated: 2027-01-01. Phase 1 is 97% done (222 of 230 checklist items) and its demo was approved on 2026-12-28. The whole build is roughly 17% done, counting the 10 phases as equal. They are not, and only Phases 1 and 2 are broken into tasks (Phase 2: 38 steps, 248 checklist items, 190 done), so treat that figure as a rough guide.
+Last updated: 2027-01-01. Phase 1 is 97% done (222 of 230 checklist items) and its demo was approved on 2026-12-28. The whole build is roughly 17% done, counting the 10 phases as equal. They are not, and only Phases 1 and 2 are broken into tasks (Phase 2: 38 steps, 248 checklist items, 194 done), so treat that figure as a rough guide.
 
 | Phase | Status |
 | --- | --- |
 | 0. Architecture review | Done |
 | [1. Foundation](phase-01.md) | Demo approved, 97% |
-| [2. Hosts and sessions](phase-02.md) | In progress, 77% |
+| [2. Hosts and sessions](phase-02.md) | In progress, 78% |
 | [3. Billing engine](phase-03.md) | Not started |
 | [4. POS, shifts and cashless payments](phase-04.md) | Not started |
 | [5. Manager Mobile v1](phase-05.md) | Not started |

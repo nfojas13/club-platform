@@ -803,11 +803,11 @@ Owner: web-builder | Rules: 1, 10 | High-risk: no | Size: L | Depends on: P2-14 
 - [x] Smooth with 200 stations; usable on a 360 px wide screen
 
 #### P2-26 Web: seat actions
-Owner: web-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-13, P2-15, P2-24, P2-25 | Status: not started
-- [ ] Sign in member or guest, sign out, lock, unlock, message, restart, shut down, wake, maintenance from a seat
-- [ ] Sign out, restart, shut down and maintenance ask to confirm; a button cannot be double submitted
-- [ ] Refusals (offline, in use, expired) are explained in the operator's language
-- [ ] Only permitted actions are shown
+Owner: web-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-13, P2-15, P2-24, P2-25 | Status: done
+- [x] Sign in member or guest, sign out, lock, unlock, message, restart, shut down, wake, maintenance from a seat
+- [x] Sign out, restart, shut down and maintenance ask to confirm; a button cannot be double submitted
+- [x] Refusals (offline, in use, expired) are explained in the operator's language
+- [x] Only permitted actions are shown
 - Note (contract, 2027-01-01): `CommandStatus` gained `expired` (ADR 0027). backend-builder makes the server answer it first. It comes as a 200, so the web checks `status`, not only errors, and uses a new key to try again.
 
 #### P2-27 Web: layout editor
