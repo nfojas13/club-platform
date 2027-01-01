@@ -687,14 +687,14 @@ Owner: backend-builder | Rules: 1, 10, 11 | High-risk: yes | Size: L | Depends o
 - Note (P2-12): The job measures a PC's silence from `devices.last_seen_at`. A staff sign-in must write it in the transaction that starts the session, as a sign-in from a PC does, so that silence never predates the session.
 
 #### P2-14 Live map API and events
-Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-39, P2-11 | Status: not started
-- [ ] One call returns every station of the branch with status, user, start time and server time, with no query per station
-- [ ] Status (offline, idle, in use, locked, connection lost, maintenance) is calculated, not stored twice
-- [ ] Topic `branch:{id}:map` needs `hosts.view` and sends changes within 1 s of the commit
-- [ ] A station going offline produces an event although the PC sends nothing
-- [ ] The map says when a seat has the lock off or a trial release
-- [ ] A session ended by a disable or a password reset (P2-09) sends its map events like any other end, to the branch of the seat, which may not be the member's home branch
-- [ ] `station.updated` is published when a station is renamed, moved to another group or retired (`removed: true`), and when its `lockMode` or trial release changes
+Owner: backend-builder | Rules: 1, 10 | High-risk: no | Size: M | Depends on: P2-07, P2-39, P2-11 | Status: done
+- [x] One call returns every station of the branch with status, user, start time and server time, with no query per station
+- [x] Status (offline, idle, in use, locked, connection lost, maintenance) is calculated, not stored twice
+- [x] Topic `branch:{id}:map` needs `hosts.view` and sends changes within 1 s of the commit
+- [x] A station going offline produces an event although the PC sends nothing
+- [x] The map says when a seat has the lock off or a trial release
+- [x] A session ended by a disable or a password reset (P2-09) sends its map events like any other end, to the branch of the seat, which may not be the member's home branch
+- [x] `station.updated` is published when a station is renamed, moved to another group or retired (`removed: true`), and when its `lockMode` or trial release changes
 
 #### P2-15 LAN helper: Wake-on-LAN
 Owner: backend-builder, with lead-architect for `infra` | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-13, P2-37 | Status: not started
