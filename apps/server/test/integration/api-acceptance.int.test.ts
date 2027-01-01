@@ -1263,6 +1263,17 @@ const ALLOWED: Record<string, () => Promise<Call>> = {
       },
     };
   },
+  getLiveMap: async () => {
+    const place = await aPlace('station', 'hosts.view');
+    return {
+      as: place.as,
+      params: { branchId: place.branch },
+      verify: (reply) =>
+        expect(reply.json?.stations).toEqual([
+          expect.objectContaining({ stationId: place.id, status: 'offline' }),
+        ]),
+    };
+  },
   setStationServiceState: async () => {
     const place = await aPlace('station', 'hosts.control');
     return {

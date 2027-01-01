@@ -144,8 +144,8 @@ No endpoint marks an intent as paid, for any role.
 One endpoint per audience: `/ws/v1/manager`, `/ws/v1/host`, `/ws/v1/companion`, `/ws/v1/public`. The
 token is sent in the first message, not the URL, so it does not reach access logs. The socket is closed
 when the session is revoked.
-The manager socket is specified in `packages/contracts/README.md` and ADR 0019; Phase 1 has the topic
-`branch:{id}` only.
+The manager socket is specified in `packages/contracts/README.md` and ADR 0019. Phase 1 has the topic
+`branch:{id}` only; P2-14 adds `branch:{id}:map` (`hosts.view`).
 
 ```json
 { "id": "uuid", "type": "session.updated", "v": 1, "branchId": "uuid",
@@ -155,7 +155,8 @@ The manager socket is specified in `packages/contracts/README.md` and ADR 0019; 
 - Managers subscribe to topics (`branch:{id}:map`, `branch:{id}:payments`, `tournament:{id}`). Each
   topic needs the same permission as its REST equivalent, checked at subscribe and on permission change.
 - Events carry the new state and entity `version`. Clients ignore older versions and refetch over REST
-  after reconnecting. Nothing depends on receiving every event.
+  after reconnecting. `station.updated` goes by `occurredAt` instead, compared with the map's `serverTime`: a
+  seat's status changes without its version (a PC goes offline). Nothing depends on receiving every event.
 
 | Direction | Types |
 |---|---|

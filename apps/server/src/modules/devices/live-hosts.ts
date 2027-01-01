@@ -11,6 +11,9 @@ export const LIVE_SOCKET_MS = 30_000;
  *
  * A PC's socket can be replaced before the old one closes. So each socket gives its own, unique id
  * to all three calls, and only the id of the current socket changes its entry.
+ *
+ * A watcher hears of a PC when what `answers` says of it changes (the live map, P2-14): at once when
+ * a socket connects or disconnects, and by `check` for one that went silent or answers again.
  */
 @Injectable()
 export class LiveHosts {
@@ -18,10 +21,27 @@ export class LiveHosts {
     string,
     { bootId: string; socketId: string; setupKeyId: string; heardAt: number }
   >();
+  readonly #watchers = new Set<(deviceId: string) => void>();
+  /** The PCs that the watchers know as answering. */
+  readonly #reported = new Set<string>();
+
+  /** Returns the function that ends the watch. The watcher must not throw. */
+  watch(watcher: (deviceId: string) => void): () => void {
+    this.#watchers.add(watcher);
+    return () => this.#watchers.delete(watcher);
+  }
+
+  /** Tells the watchers of every PC that stopped or started to answer without a call here. */
+  check(): void {
+    for (const deviceId of new Set([...this.#sockets.keys(), ...this.#reported])) {
+      this.#report(deviceId);
+    }
+  }
 
   /** An accepted socket, which counts as heard from now, with the setup key of its token. */
   connected(deviceId: string, bootId: string, socketId: string, setupKeyId = ''): void {
     this.#sockets.set(deviceId, { bootId, socketId, setupKeyId, heardAt: performance.now() });
+    this.#report(deviceId);
   }
 
   /** A new token on the same socket, which may be of another setup key. */
@@ -37,7 +57,9 @@ export class LiveHosts {
   }
 
   disconnected(deviceId: string, socketId: string): void {
-    if (this.#sockets.get(deviceId)?.socketId === socketId) this.#sockets.delete(deviceId);
+    if (this.#sockets.get(deviceId)?.socketId !== socketId) return;
+    this.#sockets.delete(deviceId);
+    this.#report(deviceId);
   }
 
   /** True while the PC's socket still answers, whatever its boot id. */
@@ -62,6 +84,14 @@ export class LiveHosts {
   isAnotherBoot(deviceId: string, bootId: string): boolean {
     const socket = this.#answering(deviceId);
     return socket !== undefined && socket.bootId !== bootId;
+  }
+
+  #report(deviceId: string): void {
+    const answers = this.answers(deviceId);
+    if (answers === this.#reported.has(deviceId)) return;
+    if (answers) this.#reported.add(deviceId);
+    else this.#reported.delete(deviceId);
+    for (const watcher of this.#watchers) watcher(deviceId);
   }
 
   #answering(deviceId: string) {

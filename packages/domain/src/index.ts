@@ -64,3 +64,4 @@ export {
   newStationName,
   numberFromComputerName,
 } from './pc-adding.js';
+export { mapStatus, type MapStatus, type SeatFacts } from './map-status.js';

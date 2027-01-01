@@ -15,6 +15,7 @@ import {
   loadAuthConfig,
 } from '../../src/modules/auth/index.js';
 import { PlacesModule } from '../../src/modules/places/index.js';
+import { LiveMapModule } from '../../src/modules/live-map/index.js';
 import { MembersModule } from '../../src/modules/members/index.js';
 import {
   DevicesModule,
@@ -156,6 +157,7 @@ export class ApiHarness {
               ...options.pcConfig,
             },
           }),
+          LiveMapModule.register(),
           RealtimeModule.register({ allowedOrigins: [] }),
           ...(options.extraModules ?? []),
         ],

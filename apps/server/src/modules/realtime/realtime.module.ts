@@ -24,6 +24,7 @@ import { AccessTokenService, AUTH_CLOCK, normalizeIp, type AuthClock } from '../
 import { normalizeOrigin } from '../sessions/index.js';
 import { rawClientAddressOf } from './client-address.js';
 import { ManagerGateway, type SocketLimits } from './gateway.js';
+import { MapChannel } from './map-channel.js';
 import { gatewayReadWaits } from './read-waits.js';
 import { UpgradeRoutes } from './upgrade-routes.js';
 
@@ -49,6 +50,7 @@ export class RealtimeLifecycle implements OnApplicationBootstrap, OnModuleDestro
     @Inject(AUTH_CLOCK) private readonly clock: AuthClock,
     @Inject(LOGGER) private readonly logger: Logger,
     @Inject(UpgradeRoutes) private readonly routes: UpgradeRoutes,
+    @Inject(MapChannel) private readonly map: MapChannel,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -74,8 +76,10 @@ export class RealtimeLifecycle implements OnApplicationBootstrap, OnModuleDestro
       createListener: (handlers) =>
         new RealtimeListener(() => listenClient(this.config), handlers, this.logger),
       logger: this.logger,
+      map: this.map,
     });
     this.#gateway = gateway;
+    this.map.bind(gateway);
     await gateway.start();
     // The one listener of the server: the sockets of other modules by path, else the manager's.
     const dispatch = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
@@ -106,9 +110,10 @@ export class RealtimeModule {
       module: RealtimeModule,
       // Global: a module with a socket of its own adds it to `UpgradeRoutes`.
       global: true,
-      exports: [UpgradeRoutes],
+      exports: [UpgradeRoutes, MapChannel],
       providers: [
         UpgradeRoutes,
+        MapChannel,
         {
           provide: OPTIONS,
           useValue: { ...options, allowedOrigins: options.allowedOrigins.map(normalizeOrigin) },

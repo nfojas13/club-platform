@@ -44,6 +44,7 @@ export const SECURITY_MIGRATION = { version: 5, name: 'foundation_hardening_3' }
 /** The migrations that added security objects later; an entry that names one is checked with it. */
 export const PLACES_MIGRATION = { version: 12, name: 'places_and_pcs' } as const;
 export const PLAY_MIGRATION = { version: 13, name: 'members_and_sessions' } as const;
+export const LIVE_MAP_MIGRATION = { version: 15, name: 'live_map_signals' } as const;
 
 export interface SecurityTrigger {
   /** Checked once this migration is among the files; without it, with SECURITY_MIGRATION. */
@@ -247,6 +248,70 @@ export const SECURITY_TRIGGERS: readonly SecurityTrigger[] = [
     function: 'club_immutable_columns_guard',
     fingerprint: '4babc816f198e56506d7c94bcf541a0cceaae6778eab36470e0594ed373a63c8',
   },
+  // The live map's signals (0015): a lost trigger would leave seats silently wrong.
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'stations',
+    name: 'stations_map_insert',
+    function: 'club_map_station_signal',
+    fingerprint: '9a4a4b8003c45d018fffd8a51b93b4eae3f59c28882b0d6e201bb3a930c3a61a',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'stations',
+    name: 'stations_map_update',
+    function: 'club_map_station_signal',
+    fingerprint: '7db5740ff07bb963dee02305e9f7c39b842d9e7aa26f1bc24261dbbdc9f71a05',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'sessions',
+    name: 'sessions_map_insert',
+    function: 'club_map_session_signal',
+    fingerprint: '9a4a4b8003c45d018fffd8a51b93b4eae3f59c28882b0d6e201bb3a930c3a61a',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'sessions',
+    name: 'sessions_map_update',
+    function: 'club_map_session_signal',
+    fingerprint: '207bc0544afcdcef9ddf11f0fb06071d093cf62f0498076ecb63b95ade65e354',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'hosts',
+    name: 'hosts_map_insert',
+    function: 'club_map_host_signal',
+    fingerprint: '9a4a4b8003c45d018fffd8a51b93b4eae3f59c28882b0d6e201bb3a930c3a61a',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'hosts',
+    name: 'hosts_map_delete',
+    function: 'club_map_host_signal',
+    fingerprint: '7b755305c207e7502a7837e50659e459e413580c454fcf55824eaed1043a978b',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'hosts',
+    name: 'hosts_map_update',
+    function: 'club_map_host_signal',
+    fingerprint: '2f282b29d8d6b95b9e6306626a06b1d4dae25da510574a1c60eee847d07adc09',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'devices',
+    name: 'devices_map_update',
+    function: 'club_map_device_signal',
+    fingerprint: '0f75f24a0df541bd316bf3995febff1ef08fef767f5d65063d5e1571241c4b64',
+  },
+  {
+    migration: LIVE_MAP_MIGRATION,
+    table: 'customers',
+    name: 'customers_map_update',
+    function: 'club_map_customer_signal',
+    fingerprint: 'c8eb9a8be37e7efb8d86c2a7a05792af1355754498a0f582ce8e844f484d1a25',
+  },
 ];
 
 export interface SecurityFunction {
@@ -399,6 +464,41 @@ export const SECURITY_FUNCTIONS: readonly SecurityFunction[] = [
     definer: true,
     language: 'plpgsql',
     appExecute: true,
+  },
+  {
+    name: 'club_map_station_signal',
+    sha256: '7c53365cb2310d91be98b4572a25283412c48288323811240d809176d7908ed5',
+    definer: false,
+    language: 'plpgsql',
+    appExecute: false,
+  },
+  {
+    name: 'club_map_session_signal',
+    sha256: 'd4e9be4fd6ab46d79ba350b991e1ca546c599ad482822d195ea17e92a0d73530',
+    definer: false,
+    language: 'plpgsql',
+    appExecute: false,
+  },
+  {
+    name: 'club_map_host_signal',
+    sha256: '770ddb4be0d6a49c15461f5cb13575e4b489a3e3edf8acbbcc35eaa36cbee948',
+    definer: false,
+    language: 'plpgsql',
+    appExecute: false,
+  },
+  {
+    name: 'club_map_device_signal',
+    sha256: 'c52536099edb25bf2610453f41ac7acd4e01fce172be16c9bfdff4410f026a9f',
+    definer: false,
+    language: 'plpgsql',
+    appExecute: false,
+  },
+  {
+    name: 'club_map_customer_signal',
+    sha256: '41cd375cbd356dd122279e6f8956a09478732d1fddad66185fedf7e4de84b7cd',
+    definer: false,
+    language: 'plpgsql',
+    appExecute: false,
   },
 ];
 
