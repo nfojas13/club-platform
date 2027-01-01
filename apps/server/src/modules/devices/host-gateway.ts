@@ -209,7 +209,8 @@ export class HostGateway {
   #timers: NodeJS.Timeout[] = [];
 
   constructor(private readonly deps: HostGatewayDeps) {
-    this.#timings = deps.timings ?? HOST_TIMINGS;
+    // A copy: a running gateway's timings are fixed, whatever happens to the object afterwards.
+    this.#timings = { ...(deps.timings ?? HOST_TIMINGS) };
     this.#limits = { ...HOST_SOCKET_LIMITS, ...deps.limits };
     // Two options of `ws` that `@types/ws` 8.18 does not declare yet.
     this.#server = new WebSocketServer({
