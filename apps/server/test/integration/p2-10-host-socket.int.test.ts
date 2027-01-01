@@ -67,8 +67,14 @@ function open(on = harness, path: string = HOST_SOCKET_PATH, headers: Record<str
     socket.once('error', () => resolve(false));
   });
   socket.on('error', () => undefined);
+  // How and when the socket ended, to say why when one that should be open is not.
+  const end: { at?: number; code?: number; reason?: string } = {};
+  socket.once('close', (code, reason) =>
+    Object.assign(end, { at: Date.now(), code, reason: reason.toString() }),
+  );
   return {
     socket,
+    end,
     messages,
     closed,
     opened,
@@ -254,6 +260,7 @@ describe('the host socket', () => {
     for (let i = 0; i < 200; i += 20) {
       pcs.push(...(await Promise.all(Array.from({ length: 20 }, () => newPc(branch)))));
     }
+    const authenticatedAt = new Map<WebSocket, number>();
     /** As the client does: a refused connection is tried again after a random wait. */
     const back = async (pc: Pc) => {
       for (;;) {
@@ -263,18 +270,36 @@ describe('the host socket', () => {
           await vi.waitFor(() => expect(socket.messages.length).toBeGreaterThan(0), {
             timeout: 10_000,
           });
-          if (socket.messages[0]?.type === 'host.authenticated') return socket;
+          if (socket.messages[0]?.type === 'host.authenticated') {
+            authenticatedAt.set(socket.socket, Date.now());
+            return socket;
+          }
         }
         await sleep(50 + Math.random() * 300);
       }
     };
     const since = Date.now();
     const all = await Promise.all(pcs.map(back));
-    expect(Date.now() - since).toBeLessThan(60_000);
-    // A manager still gets in, and the PCs stay over a round of the check.
+    const allBackMs = Date.now() - since;
+    expect(allBackMs).toBeLessThan(60_000);
+    // A manager still gets in, and the PCs stay over a round of the check. The wait is longer than
+    // the trust a socket gets when it authenticates, so only later rounds can have kept it.
+    // These PCs send no heartbeat: if all back takes about 24 s, the idle timeout closes the first
+    // ones (4408).
     expect(await open(harness, MANAGER_SOCKET_PATH).opened).toBe(true);
-    await sleep(2_000);
-    expect(all.filter((s) => s.socket.readyState !== WebSocket.OPEN)).toHaveLength(0);
+    await sleep(HOST_TIMINGS.staleMs + 1_000);
+    const notOpen = all.filter((s) => s.socket.readyState !== WebSocket.OPEN);
+    // Says on a failure how the sockets ended; times are ms after the PCs started to connect.
+    const ended = notOpen.map((s) => ({
+      close: s.end.code,
+      error: codeOf(s),
+      authenticated: (authenticatedAt.get(s.socket) ?? since) - since,
+      closed: s.end.at === undefined ? undefined : s.end.at - since,
+    }));
+    expect(
+      notOpen,
+      `all back in ${allBackMs} ms; first not open: ${JSON.stringify(ended.slice(0, 5))}`,
+    ).toHaveLength(0);
   }, 120_000);
 
   it('rule-10 limits what one PC asks, and not the others', async () => {

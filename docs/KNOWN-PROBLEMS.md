@@ -142,11 +142,6 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
 - A sign-out reported without `signedOutOffline` for a session the server has ended meanwhile is not audited (P2-12).
 - A PC that only says hello (blocked, or its socket always refused) no longer moves "last seen" in the device list;
   if staff want that time, it needs a column of its own (P2-12).
-- The P2-10 test "takes 200 PCs back from one address" failed once in a full integration run (150 of the sockets not
-  open 2 s after all 200 authenticated) and passed 8 of 8 alone. It failed once more in a P2-14 full run (145 not open; the builder's full run of the same
-  branch passed). With close codes recorded it then passed three times alone and three times beside 12 other test
-  files, with no socket closed. It failed a third time in the P2-15 full run (145 not open) and passed 3 of 3 alone.
-  The cause is not established; record the close codes in the test before the next try.
 - The server counts its own availability from its database rounds, not from the host socket: if PCs cannot connect
   for longer than the offline timeout while the database answers, their sessions end. Examples: the slow revocation
   check that closes every socket, or, after a server restart, a hostile device on the LAN filling the PCs' share of
