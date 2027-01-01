@@ -5,6 +5,7 @@ import { App } from './app/App';
 import { routes } from './app/routes';
 import { createWebClient } from './auth/client';
 import { AuthStore } from './auth/store';
+import { browserLiveOptions } from './live/connection';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -17,7 +18,7 @@ if (__SAMPLE_PROFILE__) {
   const { sampleOperator } = await import('./dev/sampleProfile');
   app = <App router={router} operator={sampleOperator} />;
 } else {
-  const auth = new AuthStore(createWebClient());
+  const auth = new AuthStore(createWebClient(), browserLiveOptions());
   void auth.start();
   app = <App router={router} auth={auth} />;
 }

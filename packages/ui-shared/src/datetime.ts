@@ -98,6 +98,17 @@ export function formatTime(value: string | Date, options: DateFormatOptions = {}
   });
 }
 
+/** A length of time in whole minutes, for example `1 h 5 min`. */
+export function formatDuration(
+  totalMinutes: number,
+  options: Pick<DateFormatOptions, 'language'> = {},
+): string {
+  const { format } = resources[options.language ?? DEFAULT_LANGUAGE];
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return fill(hours === 0 ? format.minutes : format.hoursMinutes, { hours, minutes });
+}
+
 /** For example `Dec 23, 2026, 2:05 PM`. */
 export function formatDateTime(value: string | Date, options: DateFormatOptions = {}): string {
   const { format } = resources[options.language ?? DEFAULT_LANGUAGE];

@@ -10,6 +10,7 @@ import { useSession } from '../shared/data';
 
 const SECTIONS = [
   { to: '/pcs', label: 'hosts:seats' },
+  { to: '/pcs/map', label: 'hosts:map.title' },
   { to: '/pcs/groups', label: 'hosts:groups' },
   { to: '/pcs/settings', label: 'hosts:settings' },
 ] as const;
@@ -17,9 +18,12 @@ const SECTIONS = [
 /** The frame of the seat screens: they show the branch chosen in the header. */
 export function HostsPage({
   title,
+  wide = false,
   children,
 }: {
   title?: string | undefined;
+  /** For the map, which needs the whole width. */
+  wide?: boolean;
   children: (branchId: string) => ReactNode;
 }) {
   const { t } = useT();
@@ -28,7 +32,7 @@ export function HostsPage({
   const allowed = branch && can(me.permissions, 'hosts.view', { branchId: branch.id });
   return (
     <Page title={title ?? t('hosts:title')}>
-      <div className="mt-2 flex max-w-3xl flex-col gap-4">
+      <div className={cn('mt-2 flex flex-col gap-4', !wide && 'max-w-3xl')}>
         {branch && (
           <p className="text-sm break-words text-muted-foreground">
             {t('hosts:branch', { name: branch.name })}

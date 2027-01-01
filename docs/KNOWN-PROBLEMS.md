@@ -243,7 +243,15 @@ Do not skip them; fix the timing assumption when one fails.
 ### Web app
 
 - No unlock-login button, although the API and `callerAccess.unlockLogin` exist.
-- A revoked operator stays on screen for up to 60 s (no WebSocket in the web app; the server refuses at once).
+- Live map: each focus or "online" event while the socket is down reconnects at once and starts the backoff over
+  (P2-25).
+- Live map: after a network change the browser does not report, a socket that is still open reads as live for up
+  to about 35 s, until a heartbeat gets no answer (P2-25).
+- Each signed-in tab holds a socket, and a session may have 10: further tabs get no live map and are not told why
+  (P2-25).
+- Live map: a cut-off seat or user name cannot be read in full by touch or keyboard (P2-25).
+- Live map: floor plans are not loaded again after a reconnect (P2-25).
+- Live map: "Retry" after a load error gives no loading feedback (P2-25).
 - A quick reload or password change within 5 s of sign-in pauses for 5 s (429).
 - "Reload" after a conflict that is rate-limited says the server cannot be reached; failed page loads show no
   wait time; `useTracked` sits in the wrong folder.

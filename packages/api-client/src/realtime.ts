@@ -40,8 +40,9 @@ export interface RealtimeOptions {
   /**
    * Events may have been missed: load the live data again over REST. Fires on every connection,
    * once the server has confirmed the topics, and again when it confirms a change of them.
+   * `refused`: the topics that same answer refused, which are therefore not confirmed.
    */
-  onResync: () => void;
+  onResync: (refused: readonly RefusedTopic[]) => void;
   /** Topics the server will not send events for: on a subscribe, or when access is taken away. */
   onRefused?: (refused: readonly RefusedTopic[]) => void;
   onStatus?: (status: RealtimeStatus) => void;
@@ -355,7 +356,7 @@ export function createRealtime(options: RealtimeOptions) {
       if (mine !== generation) return;
       stableTimer = clock.setTimeout(settled, STABLE_MS);
     }
-    quietly(onResync);
+    quietly(() => onResync(refused));
   }
 
   function start(): void {

@@ -14,6 +14,13 @@
   --ring: #1d4ed8;
   --warning: #fef3c7;
   --warning-foreground: #78350f;
+  --status-offline: #64748b;
+  --status-idle: #15803d;
+  --status-in-use: #1d4ed8;
+  --status-locked: #7e22ce;
+  --status-connection-lost: #b45309;
+  --status-maintenance: #0f766e;
+  --status-out-of-order: #b91c1c;
 }
 
 .dark {
@@ -29,6 +36,13 @@
   --ring: #93c5fd;
   --warning: #451a03;
   --warning-foreground: #fde68a;
+  --status-offline: #94a3b8;
+  --status-idle: #4ade80;
+  --status-in-use: #93c5fd;
+  --status-locked: #d8b4fe;
+  --status-connection-lost: #fbbf24;
+  --status-maintenance: #5eead4;
+  --status-out-of-order: #fca5a5;
 }
 
 @theme inline {
@@ -43,12 +57,24 @@
   --color-ring: var(--ring);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-status-offline: var(--status-offline);
+  --color-status-idle: var(--status-idle);
+  --color-status-in-use: var(--status-in-use);
+  --color-status-locked: var(--status-locked);
+  --color-status-connection-lost: var(--status-connection-lost);
+  --color-status-maintenance: var(--status-maintenance);
+  --color-status-out-of-order: var(--status-out-of-order);
 }
 
 @layer base {
   body {
     background: var(--background);
     color: var(--foreground);
+  }
+
+  /* The sticky warning of the live map must not cover what gets focus. */
+  html:has([data-sticky-warning]) {
+    scroll-padding-top: 7rem;
   }
 
   /* A secret that the browser must not treat as a password. */

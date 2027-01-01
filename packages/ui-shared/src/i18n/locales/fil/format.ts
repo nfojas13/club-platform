@@ -6,6 +6,8 @@ export const format: typeof english = {
   dateTime: '{{date}}, {{time}}',
   am: 'AM',
   pm: 'PM',
+  minutes: '{{minutes}} min',
+  hoursMinutes: '{{hours}} oras {{minutes}} min',
   month: {
     jan: 'Ene',
     feb: 'Peb',
