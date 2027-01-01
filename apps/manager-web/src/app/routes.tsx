@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { AccountPage } from '../auth/AccountPage';
 import { HostGroups } from '../hosts/HostGroups';
+import { LiveMapPage } from '../hosts/LiveMap';
 import { PcSettings } from '../hosts/PcSettings';
 import { StationDetail } from '../hosts/StationDetail';
 import { StationList } from '../hosts/StationList';
@@ -60,6 +61,7 @@ export const routes: RouteObject[] = [
           })),
           ...[
             { path: '/pcs', page: <StationList /> },
+            { path: '/pcs/map', page: <LiveMapPage /> },
             { path: '/pcs/groups', page: <HostGroups /> },
             { path: '/pcs/settings', page: <PcSettings /> },
             { path: '/pcs/seats/:stationId', page: <StationDetail /> },

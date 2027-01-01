@@ -10,6 +10,7 @@ import {
 } from '@club/api-client';
 import type { ChangePasswordForm, LoginForm } from '@club/ui-shared';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { createLiveConnection, type LiveConnection, type LiveOptions } from '../live/connection';
 import type { CurrentOperator, OperatorState } from '../operator/context';
 import { deviceLabel } from './deviceLabel';
 
@@ -54,6 +55,8 @@ const outcomeUnknown = (error: unknown) =>
 
 export class AuthStore {
   readonly client: ApiClient;
+  /** Open while somebody is signed in. Absent in tests that give no socket. */
+  readonly live: LiveConnection | undefined;
   readonly #listeners = new Set<() => void>();
   #snapshot: AuthSnapshot;
   /** Only the answer of the newest profile request is used. */
@@ -63,8 +66,9 @@ export class AuthStore {
   /** Set by the idle guard: whether a session that ends now ended for being idle (ADR 0021). */
   idleDue: (() => boolean) | undefined;
 
-  constructor(client: ApiClient) {
+  constructor(client: ApiClient, live?: LiveOptions) {
     this.client = client;
+    this.live = live && createLiveConnection(client.session, live);
     this.#snapshot = {
       operator: { status: 'loading' },
       generation: 0,
@@ -309,6 +313,13 @@ export class AuthStore {
 
   #set(change: Partial<AuthSnapshot>): void {
     this.#snapshot = { ...this.#snapshot, ...change };
+    // The server refuses the socket of an operator who must still change their password.
+    const { operator } = this.#snapshot;
+    if (operator.status === 'signed-in' && !operator.operator.mustChangePassword) {
+      this.live?.start();
+    } else {
+      this.live?.stop();
+    }
     for (const listener of this.#listeners) listener();
   }
 }

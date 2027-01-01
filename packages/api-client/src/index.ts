@@ -30,6 +30,13 @@ export {
   type ResponseOf,
 } from './request.js';
 export {
+  createLiveMap,
+  liveMapTopic,
+  minutesUsed,
+  type LiveMapOptions,
+  type LiveMapSnapshot,
+} from './live-map.js';
+export {
   createRealtime,
   type RealtimeOptions,
   type RealtimeStatus,

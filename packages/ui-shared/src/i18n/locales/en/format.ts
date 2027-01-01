@@ -4,6 +4,8 @@ export const format = {
   dateTime: '{{date}}, {{time}}',
   am: 'AM',
   pm: 'PM',
+  minutes: '{{minutes}} min',
+  hoursMinutes: '{{hours}} h {{minutes}} min',
   // In calendar order: formatDate takes them by position.
   month: {
     jan: 'Jan',

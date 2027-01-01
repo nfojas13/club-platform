@@ -61,6 +61,7 @@ export {
   DEFAULT_TIME_ZONE,
   formatDate,
   formatDateTime,
+  formatDuration,
   formatTime,
   type DateFormatOptions,
 } from './datetime.js';

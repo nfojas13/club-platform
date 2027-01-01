@@ -40,11 +40,19 @@ function SignedInApp({ router, auth }: { router: DataRouter; auth: AuthStore }) 
       if (document.visibilityState === 'visible') void auth.check();
     };
     const timer = setInterval(check, PROFILE_CHECK_MS);
+    // A returning network or tab: the live connection does not wait out its backoff.
+    const reconnect = () => {
+      if (auth.live?.status() === 'offline') auth.live.reconnectNow();
+    };
+    window.addEventListener('focus', reconnect);
+    window.addEventListener('online', reconnect);
     window.addEventListener('focus', check);
     window.addEventListener('online', check);
     document.addEventListener('visibilitychange', check);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('focus', reconnect);
+      window.removeEventListener('online', reconnect);
       window.removeEventListener('focus', check);
       window.removeEventListener('online', check);
       document.removeEventListener('visibilitychange', check);
