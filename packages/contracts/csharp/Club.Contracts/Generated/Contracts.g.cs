@@ -3468,7 +3468,7 @@ namespace Club.Contracts
     }
 
     /// <summary>
-    /// applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.
+    /// applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke. expired: a message, restart or shutdown that did not reach the PC in time and will never be carried out; a session that restart or shutdown ended stays ended. Never for lock, unlock or wake. To try again, use a new Idempotency-Key.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum CommandStatus
@@ -3481,6 +3481,10 @@ namespace Club.Contracts
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"sent")]
         [System.Runtime.Serialization.EnumMember(Value = @"sent")]
         Sent = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"expired")]
+        [System.Runtime.Serialization.EnumMember(Value = @"expired")]
+        Expired = 2,
 
     }
 

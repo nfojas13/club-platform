@@ -1199,7 +1199,7 @@ export interface paths {
         put?: never;
         /**
          * Locks, unlocks, messages, restarts, shuts down or wakes a seat.
-         * @description message, restart and shutdown need a connected PC (409 station_offline), expire after 30 s and are never delivered later. restart and shutdown end the session first. lock and unlock change the seat state, also while offline, and unlock never opens a PC without a session. wake needs a PC (409 station_has_no_pc) and the LAN helper (409 wake_unavailable); sent does not mean woken.
+         * @description message, restart and shutdown need a connected PC (409 station_offline), expire after 30 s and are never delivered later. If the PC is lost after the command was recorded, the answer is 200 with status expired, not an error. restart and shutdown end the session first, and it stays ended if the command expires. Repeated with the same Idempotency-Key, nothing is sent again and the answer is the first one, except that sent becomes expired if the command is recorded as expired by then. lock and unlock change the seat state, also while offline, and unlock never opens a PC without a session. wake needs a PC (409 station_has_no_pc) and the LAN helper (409 wake_unavailable); sent does not mean woken.
          */
         post: operations["sendStationCommand"];
         delete?: never;
@@ -2673,10 +2673,10 @@ export interface components {
             message?: components["schemas"]["MessageText"];
         };
         /**
-         * @description applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.
+         * @description applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke. expired: a message, restart or shutdown that did not reach the PC in time and will never be carried out; a session that restart or shutdown ended stays ended. Never for lock, unlock or wake. To try again, use a new Idempotency-Key.
          * @enum {string}
          */
-        CommandStatus: "applied" | "sent";
+        CommandStatus: "applied" | "sent" | "expired";
         StationCommandResult: {
             commandId: components["schemas"]["EntityId"];
             type: components["schemas"]["StationCommandType"];

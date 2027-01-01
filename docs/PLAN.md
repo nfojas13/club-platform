@@ -808,6 +808,7 @@ Owner: web-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-13
 - [ ] Sign out, restart, shut down and maintenance ask to confirm; a button cannot be double submitted
 - [ ] Refusals (offline, in use, expired) are explained in the operator's language
 - [ ] Only permitted actions are shown
+- Note (contract, 2027-01-01): `CommandStatus` gained `expired` (ADR 0027). backend-builder makes the server answer it first. It comes as a 200, so the web checks `status`, not only errors, and uses a new key to try again.
 
 #### P2-27 Web: layout editor
 Owner: web-builder | Rules: 10 | High-risk: no | Size: L | Depends on: P2-07, P2-25 | Status: not started

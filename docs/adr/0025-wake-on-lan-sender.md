@@ -69,7 +69,7 @@ No capabilities, read-only file system, non-root.
 - **Record:** `host_commands` with status `sent` and no expiry, and the audit entry `station.command_sent` with command
   and device, without the MAC address. The seat and its version do not change, and there is no event.
 - If `wake` fails after a good `check`, the row becomes `failed` and a warning is logged. The caller is answered
-  `sent`, as for the other commands (P2-13).
+  `sent`; `expired` is only for message, restart and shutdown (ADR 0027).
 - **MAC address:** `devices.mac_address` of the PC on the seat, read in the transaction. Never from the request.
 - **Allowed** for a seat in maintenance, locked, or with a session, for a blocked PC (it stays blocked) and for a PC
   that is on, which ignores the packet. It ends no session and takes no row lock.

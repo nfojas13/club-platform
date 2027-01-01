@@ -4726,7 +4726,7 @@
       "post": {
         "operationId": "sendStationCommand",
         "summary": "Locks, unlocks, messages, restarts, shuts down or wakes a seat.",
-        "description": "message, restart and shutdown need a connected PC (409 station_offline), expire after 30 s and are never delivered later. restart and shutdown end the session first. lock and unlock change the seat state, also while offline, and unlock never opens a PC without a session. wake needs a PC (409 station_has_no_pc) and the LAN helper (409 wake_unavailable); sent does not mean woken.",
+        "description": "message, restart and shutdown need a connected PC (409 station_offline), expire after 30 s and are never delivered later. If the PC is lost after the command was recorded, the answer is 200 with status expired, not an error. restart and shutdown end the session first, and it stays ended if the command expires. Repeated with the same Idempotency-Key, nothing is sent again and the answer is the first one, except that sent becomes expired if the command is recorded as expired by then. lock and unlock change the seat state, also while offline, and unlock never opens a PC without a session. wake needs a PC (409 station_has_no_pc) and the LAN helper (409 wake_unavailable); sent does not mean woken.",
         "x-required-permission": "hosts.control",
         "x-permission-scope": "branch-filtered",
         "security": [

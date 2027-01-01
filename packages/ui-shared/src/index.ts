@@ -32,6 +32,14 @@ export {
   staffCodeSchema,
   stationSchema,
 } from './host-schemas.js';
+export {
+  commandMessageSchema,
+  commandOutcome,
+  needsConfirmation,
+  seatActions,
+  type ConfirmedSeatAction,
+  type SeatAction,
+} from './seat-actions.js';
 export { createMemberSchema, resetMemberPasswordSchema } from './member-schemas.js';
 export {
   applyPermissionChanges,

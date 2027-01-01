@@ -220,6 +220,13 @@ export const stationActionsRepository = {
     return res.rows[0] as { expiresAt: string | null; remainingMs: number | null };
   },
 
+  async commandStatus(tx: Transaction, commandId: string): Promise<string | undefined> {
+    const res = await tx.db.execute<{ status: string }>(
+      sql`SELECT status FROM host_commands WHERE id = ${commandId}::uuid`,
+    );
+    return res.rows[0]?.status;
+  },
+
   /**
    * What became of a sent command, written once. With `deviceId`, only a command of that PC's own
    * seat.

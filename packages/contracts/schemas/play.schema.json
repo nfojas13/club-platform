@@ -294,8 +294,8 @@
     },
     "CommandStatus": {
       "type": "string",
-      "description": "applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke.",
-      "enum": ["applied", "sent"]
+      "description": "applied: the seat state changed. sent: handed to the PC or the LAN helper; it does not say the PC did it or woke. expired: a message, restart or shutdown that did not reach the PC in time and will never be carried out; a session that restart or shutdown ended stays ended. Never for lock, unlock or wake. To try again, use a new Idempotency-Key.",
+      "enum": ["applied", "sent", "expired"]
     },
     "StationCommandResult": {
       "type": "object",

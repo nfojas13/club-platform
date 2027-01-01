@@ -14,18 +14,19 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // `z-20`: over the sticky warnings of a page, which are `z-10`.
   // There is no Dialog.Trigger, so where focus was is remembered here and given back.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/50" />
+        <Dialog.Overlay className="fixed inset-0 z-20 bg-black/50" />
         <Dialog.Content
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             opener?.focus();
           }}
-          className="fixed top-1/2 left-1/2 flex max-h-[90dvh] w-[min(28rem,92vw)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-md border border-border bg-background p-4"
+          className="fixed top-1/2 left-1/2 z-20 flex max-h-[90dvh] w-[min(28rem,92vw)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-md border border-border bg-background p-4"
         >
           <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
           <Dialog.Description asChild>

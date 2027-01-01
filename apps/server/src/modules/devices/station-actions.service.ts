@@ -350,10 +350,17 @@ export class StationActionsService implements OnModuleInit {
         };
       },
     );
-    // Never on a replay, whatever an attempt that was rolled back had prepared.
-    if (!replayed && outgoing !== undefined) await this.deliver(outgoing);
-    if (!replayed && wake !== undefined) await this.sendWake(wake);
-    return result;
+    const answer: StationCommandResult = result;
+    // Never sent on a replay, whatever an attempt that was rolled back had prepared. The stored
+    // answer was written before the sending, so a replay asks the record whether it expired.
+    if (replayed) {
+      return (await this.expiredSince(answer)) ? { ...answer, status: 'expired' } : answer;
+    }
+    if (outgoing !== undefined && !(await this.deliver(outgoing))) {
+      return { ...answer, status: 'expired' };
+    }
+    if (wake !== undefined) await this.sendWake(wake);
+    return answer;
   }
 
   async setServiceState(
@@ -403,10 +410,10 @@ export class StationActionsService implements OnModuleInit {
 
   /**
    * Sends a committed command, once. One that cannot be handed to that socket now is never sent:
-   * its record says `expired`. The caller is answered `sent` all the same, which never says that
-   * the PC did it.
+   * it is recorded `expired` and false is returned, so that the caller is answered `expired`.
+   * True says only that it was handed over, never that the PC did it.
    */
-  private async deliver(out: Outgoing): Promise<void> {
+  private async deliver(out: Outgoing): Promise<boolean> {
     const left = (out.deadline - performance.now()) / 1000;
     const sent =
       left > 0 &&
@@ -416,17 +423,29 @@ export class StationActionsService implements OnModuleInit {
         ...(out.message === undefined ? {} : { message: out.message }),
         expiresInSeconds: Math.ceil(left),
       });
-    if (sent) return;
+    if (sent) return true;
     this.logger.warn(
       { event: 'host_command_not_sent', commandId: out.commandId, deviceId: out.deviceId },
       'a command could not be handed to the PC',
     );
     await this.storeResult(out.commandId, 'expired');
+    return false;
+  }
+
+  /**
+   * Whether a command that was answered `sent` has expired since, by the server's finding or the
+   * PC's report. A wake never does.
+   */
+  private async expiredSince({ commandId, type, status }: StationCommandResult): Promise<boolean> {
+    if (status !== 'sent' || (type !== 'message' && type !== 'restart' && type !== 'shutdown')) {
+      return false;
+    }
+    return (await this.read((tx) => repo.commandStatus(tx, commandId))) === 'expired';
   }
 
   /**
    * Asks the LAN helper for a committed wake, once. One it does not send is recorded `failed`;
-   * the caller is answered `sent`, as for the other commands.
+   * the caller is still answered `sent`: a wake never answers `expired` (ADR 0025).
    */
   private async sendWake({ commandId, deviceId, macAddress }: Wake): Promise<void> {
     const sent = await this.lanHelper.wake(macAddress);
