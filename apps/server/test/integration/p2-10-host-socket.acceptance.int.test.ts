@@ -779,7 +779,10 @@ describe('limits of their own and the client address', () => {
     const pc = await proxied.pc(floor);
     const host = await connect(proxied, pc, '6.6.6.6, 10.99.0.1');
     await beat(host, pc);
-    await vi.waitFor(async () => expect((await proxied.device(pc.id)).ip).toBe('10.99.0.1'));
+    // Written by the next report timer tick (`reportMs`, 1 s), as long as the default wait itself.
+    await vi.waitFor(async () => expect((await proxied.device(pc.id)).ip).toBe('10.99.0.1'), {
+      timeout: 5_000,
+    });
   });
 
   it('rule-10 limits connection attempts per address, not for the others', async () => {
