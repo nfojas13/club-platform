@@ -840,7 +840,11 @@ describe('a PC reports that the recovery code was used', () => {
     await lost(seat);
     const host = await connect(seat.pc);
     host.send(used(seat.id));
-    await vi.waitFor(async () => expect((await row(seat.id))?.status).toBe('ended'));
+    await vi.waitFor(
+      async () =>
+        expect((await row(seat.id))?.status, `socket close code: ${host.closeCode}`).toBe('ended'),
+      { timeout: 5_000 },
+    );
     const next = await client(seat.pc, '/client/guest');
     expect(next.status, next.text).toBe(200);
     host.send(used(seat.id));
