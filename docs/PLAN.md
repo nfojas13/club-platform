@@ -790,12 +790,12 @@ Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-09 | 
 - [x] Actions the operator may not do are hidden; texts in English and Filipino
 
 #### P2-25 Web: live map
-Owner: web-builder | Rules: 1, 10 | High-risk: no | Size: L | Depends on: P2-14 | Status: not started
-- [ ] Shows a layout, or a numbered grid without one, with status by colour **and** text or icon, user and time used
-- [ ] Updates over the live connection; reloads the map after reconnecting; shows when it is out of date
-- [ ] A revoked operator session signs out at once
-- [ ] The live connection does not count as user activity for idle sign-out
-- [ ] Smooth with 200 stations; usable on a 360 px wide screen
+Owner: web-builder | Rules: 1, 10 | High-risk: no | Size: L | Depends on: P2-14 | Status: done
+- [x] Shows a layout, or a numbered grid without one, with status by colour **and** text or icon, user and time used
+- [x] Updates over the live connection; reloads the map after reconnecting; shows when it is out of date
+- [x] A revoked operator session signs out at once
+- [x] The live connection does not count as user activity for idle sign-out
+- [x] Smooth with 200 stations; usable on a 360 px wide screen
 
 #### P2-26 Web: seat actions
 Owner: web-builder | Rules: 10, 11 | High-risk: no | Size: M | Depends on: P2-13, P2-15, P2-24, P2-25 | Status: not started
