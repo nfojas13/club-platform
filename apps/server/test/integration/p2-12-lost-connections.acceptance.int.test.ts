@@ -805,7 +805,13 @@ describe('a PC reports that the recovery code was used', () => {
     const before = await auditCount(pc, id);
     for (let i = 0; i < 6; i += 1) host.send(used(id));
     for (let i = 0; i < 6; i += 1) host.send(used());
-    await vi.waitFor(async () => expect((await row(id))?.status).toBe('ended'));
+    // A stall of over 1 s (the default wait) is not a lost report. A lost one never ends the
+    // session: the server logs `host socket message failed` and closes the socket (1013).
+    await vi.waitFor(
+      async () =>
+        expect((await row(id))?.status, `socket close code: ${host.closeCode}`).toBe('ended'),
+      { timeout: 5_000 },
+    );
     await sleep(1_000);
     expect(await history(id)).toEqual(['ended:recovery_code_used']);
     const added = (await auditCount(pc, id)) - before;
@@ -834,7 +840,11 @@ describe('a PC reports that the recovery code was used', () => {
     await lost(seat);
     const host = await connect(seat.pc);
     host.send(used(seat.id));
-    await vi.waitFor(async () => expect((await row(seat.id))?.status).toBe('ended'));
+    await vi.waitFor(
+      async () =>
+        expect((await row(seat.id))?.status, `socket close code: ${host.closeCode}`).toBe('ended'),
+      { timeout: 5_000 },
+    );
     const next = await client(seat.pc, '/client/guest');
     expect(next.status, next.text).toBe(200);
     host.send(used(seat.id));
