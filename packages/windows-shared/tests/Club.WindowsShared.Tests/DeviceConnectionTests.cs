@@ -111,6 +111,28 @@ public sealed class DeviceConnectionTests : IDisposable
     };
 
     [Fact]
+    public async Task The_result_of_a_command_goes_out_on_the_socket_and_is_dropped_without_one()
+    {
+        await using var server = new FakeClubServer(_authority) { Session = Juan };
+        var connection = Connection(server);
+        var id = Guid.NewGuid();
+
+        // Not connected yet: nothing is thrown and nothing is kept.
+        await connection.SendCommandResultAsync(Guid.NewGuid(), CommandOutcome.Done);
+
+        await Run(connection, async () =>
+        {
+            await Until(() => Sent(server, "heartbeat").Any());
+            await connection.SendCommandResultAsync(id, CommandOutcome.Expired);
+            await Until(() => Sent(server, "command_result").Any());
+
+            var result = Assert.Single(Sent(server, "command_result"));
+            Assert.Equal(id, result.GetProperty("commandId").GetGuid());
+            Assert.Equal("expired", result.GetProperty("outcome").GetString());
+        });
+    }
+
+    [Fact]
     public async Task It_says_hello_gets_a_token_and_holds_the_socket_on_one_checked_connection()
     {
         await using var server = new FakeClubServer(_authority) { Session = Juan };

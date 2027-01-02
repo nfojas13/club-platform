@@ -156,6 +156,32 @@ public sealed class DeviceConnection : IDisposable
         }
     }
 
+    /// <summary>
+    /// Says on the host socket what became of a command. It is sent once: without an accepted socket, or
+    /// when sending fails, the result is lost and nothing is thrown.
+    /// </summary>
+    public async Task SendCommandResultAsync(Guid commandId, CommandOutcome outcome)
+    {
+        if (_session is not { } session)
+        {
+            return;
+        }
+        try
+        {
+            // A socket that takes nothing is dropped by this, and connected again.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await SendAsync(
+                session,
+                new HostCommandResultRequest { Type = "command_result", CommandId = commandId, Outcome = outcome },
+                limit.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is WebSocketException or IOException or OperationCanceledException
+            or ObjectDisposedException or InvalidOperationException)
+        {
+            _listener.Warning($"The result of a command could not be sent ({error.GetType().Name}).");
+        }
+    }
+
     public void Dispose()
     {
         DropApiConnection();

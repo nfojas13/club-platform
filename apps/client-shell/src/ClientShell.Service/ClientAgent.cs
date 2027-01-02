@@ -14,12 +14,22 @@ internal sealed partial class ClientAgent(
     ClientStateMachine machine,
     Func<Guid, CancellationToken, Task> reportSignOut,
     ILogger logger,
-    TimeProvider? time = null) : IHostListener
+    TimeProvider? time = null,
+    Func<Guid, CommandOutcome, Task>? reportResult = null,
+    IPowerControl? power = null) : IHostListener
 {
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestRetry = TimeSpan.FromSeconds(30);
 
+    // A message to a PC where nobody is signed in has nobody to press OK.
+    private static readonly TimeSpan IdleMessageTime = TimeSpan.FromSeconds(60);
+
+    // Far more than staff send to one PC while a command can still come twice.
+    private const int RememberedCommands = 256;
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly HashSet<Guid> _seen = [];
+    private readonly Queue<Guid> _seenOrder = new();
     private readonly Dictionary<Guid, Retry> _retries = [];
     private readonly Lock _gate = new();
     private bool _connected;
@@ -154,7 +164,8 @@ internal sealed partial class ClientAgent(
         {
             var snapshot = machine.Snapshot();
             // A message is for whoever was at the PC when it came, and for nobody after.
-            if (_message is { } held && held.SessionId != snapshot.Session?.SessionId)
+            if (_message is { } held && (held.SessionId != snapshot.Session?.SessionId
+                || (held.SessionId is null && _time.GetElapsedTime(held.Arrived) >= IdleMessageTime)))
             {
                 _message = null;
             }
@@ -200,21 +211,74 @@ internal sealed partial class ClientAgent(
         }
     });
 
-    // A message is shown. Restart, shut down and reporting the result of a command come with P2-21.
+    /// <summary>Carries out one command of the server, once, and says how it went.</summary>
     public void CommandReceived(HostCommandData command)
     {
-        if (command is { Command: HostCommandType.Message, Message: { Length: > 0 } text })
+        var outcome = Carry(command);
+        // Never the text of a message.
+        LogCommand(logger, command.Command, outcome);
+        _ = ReportAsync(command.CommandId, outcome);
+    }
+
+    private CommandOutcome Carry(HostCommandData command)
+    {
+        lock (_gate)
         {
-            lock (_gate)
+            if (!_seen.Add(command.CommandId))
+            {
+                return CommandOutcome.Duplicate;
+            }
+            _seenOrder.Enqueue(command.CommandId);
+            if (_seenOrder.Count > RememberedCommands)
+            {
+                _seen.Remove(_seenOrder.Dequeue());
+            }
+            // What is left of its time when it arrives; the PC clock is not used.
+            if (command.ExpiresInSeconds <= 0)
+            {
+                return CommandOutcome.Expired;
+            }
+            if (command is { Command: HostCommandType.Message, Message: { Length: > 0 } text })
             {
                 _message = new StaffMessage(
                     command.CommandId,
                     Shortened(text),
-                    machine.Snapshot().Session?.SessionId);
+                    machine.Snapshot().Session?.SessionId,
+                    _time.GetTimestamp());
+                return CommandOutcome.Done;
             }
-            return;
         }
-        LogCommandIgnored(logger, command.Command);
+        PowerAction? action = command.Command switch
+        {
+            HostCommandType.Restart => PowerAction.Restart,
+            HostCommandType.Shutdown => PowerAction.ShutDown,
+            _ => null,
+        };
+        try
+        {
+            return action is { } asked && power?.TryStart(asked) == true ? CommandOutcome.Done : CommandOutcome.Failed;
+        }
+#pragma warning disable CA1031 // Whatever goes wrong is answered as failed; the connection goes on.
+        catch (Exception error)
+        {
+            LogCommandFailed(logger, error.GetType().Name);
+            return CommandOutcome.Failed;
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task ReportAsync(Guid commandId, CommandOutcome outcome)
+    {
+        try
+        {
+            await (reportResult?.Invoke(commandId, outcome) ?? Task.CompletedTask);
+        }
+#pragma warning disable CA1031 // A result that cannot be sent is lost; nothing else may be.
+        catch (Exception error)
+        {
+            LogResultNotSent(logger, error.GetType().Name);
+        }
+#pragma warning restore CA1031
     }
 
     // The contract counts characters (code points), and one is never cut in half.
@@ -342,7 +406,7 @@ internal sealed partial class ClientAgent(
 
     private const int MaxMessageText = 300;
 
-    private sealed record StaffMessage(Guid Id, string Text, Guid? SessionId);
+    private sealed record StaffMessage(Guid Id, string Text, Guid? SessionId, long Arrived);
 
     private sealed record Retry(Backoff Backoff, long Since, TimeSpan Wait);
 
@@ -358,8 +422,14 @@ internal sealed partial class ClientAgent(
     [LoggerMessage(Level = LogLevel.Information, Message = "Client phase is now {Phase}.")]
     private static partial void LogPhase(ILogger logger, ClientPhase phase);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "A command was ignored: {Command} is not built yet.")]
-    private static partial void LogCommandIgnored(ILogger logger, HostCommandType command);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Command {Command}: {Outcome}.")]
+    private static partial void LogCommand(ILogger logger, HostCommandType command, CommandOutcome outcome);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A command could not be carried out ({Failure}).")]
+    private static partial void LogCommandFailed(ILogger logger, string failure);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The result of a command could not be sent ({Failure}).")]
+    private static partial void LogResultNotSent(ILogger logger, string failure);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The server refuses this PC: {Reason}.")]
     private static partial void LogRefused(ILogger logger, DeviceRefusal reason);

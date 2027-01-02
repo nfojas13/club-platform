@@ -231,6 +231,22 @@ internal static class WindowsNative
         return new StartedProcess(new KernelHandle(started.Process), started.ProcessId);
     }
 
+#if !DEBUG
+    /// <summary>
+    /// Restarts this computer, or switches it off. Only <see cref="WindowsPowerControl"/> calls it.
+    /// Both arguments are constants: this computer, and one of two flags.
+    /// </summary>
+    public static bool ShutDownComputer(bool restart) => WTSShutdownSystem(0, restart ? Reboot : PowerOff);
+
+    private const uint Reboot = 0x00000004;
+    private const uint PowerOff = 0x00000008;
+
+    [DllImport("wtsapi32.dll", SetLastError = true, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSShutdownSystem(nint server, uint flags);
+#endif
+
     /// <returns>The process that opened the other end, as Windows recorded it, or null.</returns>
     public static int? ClientProcessId(PipeStream pipe) =>
         GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var id) ? id : null;
