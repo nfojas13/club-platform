@@ -891,3 +891,36 @@ Owner: backend-builder, with lead-architect for `infra` | Rules: none | High-ris
 - [x] It holds no secret and reads nothing else from the network; malformed questions are ignored
 - [x] It runs natively in development; the production compose file runs it with no capabilities and a read-only file system
 - [x] The install guide names the port
+
+---
+
+## Phase 11 - Cloud service (multi-tenant)
+
+> Added on 2027-01-02 at the human's request. Status: not started, not broken into tasks.
+
+The product is offered in the cloud as well as on a server in the club. The human chose **one shared,
+multi-tenant service** that serves many businesses (not one hosted server per business), built as its own
+phase after Phase 10. The in-club version stays.
+
+**Decide before Phase 3 starts.** How one business is kept apart from another. This replaces
+[ADR 0015](adr/0015-single-organization-deployment.md) (one organization per deployment), which stays in
+force until a new ADR is accepted. Phase 3 adds the append-only money tables, which are the costly ones to
+change later. Owner: lead-architect, with security-auditor review.
+
+Scope to plan:
+
+- Tenant separation in the database, API, realtime connections, caches, jobs, logs and audit trail, with
+  tests that one business cannot reach another's data
+- Sign-up and setup of a business, who operates the service, and how businesses are billed for it
+- Gaming PCs, Manager apps and the Companion connecting over the internet: addresses and certificates,
+  PC registration (a setup key and MAC address are the only proof today), finding the server and Wake-on-LAN
+  through a helper in the club
+- Payment gateway credentials and webhooks per business
+- Hosting, backups and restore, updates without downtime, monitoring
+- Data privacy duties of a service that holds members' data for other businesses
+
+Known limit: a cloud club depends on its internet connection. When the server cannot be reached, its PCs
+lock after the offline timeout.
+
+Open questions (human): in which country it is hosted, how it is priced, and whether a club can move
+between the in-club and the cloud version.
