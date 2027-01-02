@@ -16,12 +16,15 @@ internal sealed class ClientRuntime
     private readonly Func<string, object?, CancellationToken, Task>? _post;
     private volatile DeviceConnection? _connection;
 
-    public ClientRuntime(ServiceSettings settings, ILogger<ClientRuntime> logger)
+    public ClientRuntime(ServiceSettings settings, ILogger<ClientRuntime> logger, IPowerControl? power = null)
     {
         Agent = new ClientAgent(
             new ClientStateMachine(settings.LockByDefault, TimeProvider.System),
             (sessionId, token) => PostAsync("client/logout", Agent!.LogoutRequest(sessionId), token),
-            logger);
+            logger,
+            reportResult: (commandId, outcome) =>
+                _connection?.SendCommandResultAsync(commandId, outcome) ?? Task.CompletedTask,
+            power: power);
         Recovery = new RecoveryCodeCheck(settings.RecoveryHash, TimeProvider.System);
     }
 

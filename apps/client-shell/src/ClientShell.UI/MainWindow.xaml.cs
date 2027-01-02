@@ -129,6 +129,7 @@ public partial class MainWindow : Window
             ClearPasswords();
         }
         _cover.Set(_model.Cover);
+        _cover.Front(_model.MessageId);
 
         Heading.Text = Strings.Get("Screen" + screen);
         Show(Status, Status.Text = StatusText(screen));

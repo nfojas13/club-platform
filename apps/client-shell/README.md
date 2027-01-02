@@ -131,7 +131,10 @@ gets a device token (memory only) and holds `/ws/v1/host`, reconnecting with ran
 
 What the server says goes into the state machine in `ClientShell.Core`, which the window asks for every
 second. Sign-ins go to the server's `/client` routes; who is signed in comes only from the server's seat
-state. A staff message is shown; restart, shut down and command results come with P2-21. Warnings and
+state. A staff message is shown over other programs (on a PC with nobody signed in it leaves after 60 s); the service
+restarts or shuts down the PC and reports the result of every command. Restart and shut down are real only in a
+Release build running as the installed service. A Debug build only logs them and answers done; any other run
+of a Release build answers failed. Warnings and
 errors are also sent to the server, from memory.
 
 The server does not serve the member sign-in routes yet (P2-11); the tests use fakes.

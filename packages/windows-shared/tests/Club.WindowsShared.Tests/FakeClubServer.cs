@@ -114,6 +114,9 @@ internal sealed class FakeClubServer : IAsyncDisposable
 
     public IEnumerable<string> Paths => Requests.Select(request => request.Path.Split('?')[0]);
 
+    /// <summary>Sends one event on the host socket that is open now.</summary>
+    public Task PushAsync<T>(string type, T data) => SendAsync(_socket!, type, data);
+
     public async Task DropSocketAsync()
     {
         if (_socket is { } socket)

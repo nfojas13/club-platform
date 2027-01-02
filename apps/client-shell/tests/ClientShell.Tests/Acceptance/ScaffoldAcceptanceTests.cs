@@ -146,6 +146,8 @@ public class ScaffoldAcceptanceTests
                 "wtsapi32.dll!WTSEnumerateSessionsW",
                 "wtsapi32.dll!WTSFreeMemory",
                 "wtsapi32.dll!WTSQueryUserToken",
+                // P2-21: restart and shut down. Release builds only.
+                "wtsapi32.dll!WTSShutdownSystem",
             ],
             imported);
         // Nothing imported in another way, in either spelling of the attribute.

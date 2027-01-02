@@ -62,6 +62,19 @@ builder.Services.AddSingleton(_ =>
     return ServiceSettings.Read(builder.Configuration, identity.User!, AllowDevelopment);
 });
 builder.Services.AddSingleton<WindowSupervisionService>();
+// Restart and shut down are real only in a Release build that runs as the installed service.
+#if DEBUG
+builder.Services.AddSingleton<IPowerControl, LoggedPowerControl>();
+#else
+if (WindowsServiceHelpers.IsWindowsService())
+{
+    builder.Services.AddSingleton<IPowerControl, WindowsPowerControl>();
+}
+else
+{
+    builder.Services.AddSingleton<IPowerControl, NotInstalledPowerControl>();
+}
+#endif
 // One for the life of the process: see the class.
 builder.Services.AddSingleton<ClientRuntime>();
 builder.Services.AddSingleton<PipeCommandHandler>();

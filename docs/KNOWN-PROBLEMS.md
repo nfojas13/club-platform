@@ -201,8 +201,22 @@ The checks a person does are written out in [PRE-LAUNCH.md](PRE-LAUNCH.md).
   than the person at the PC may do ([ADR 0008](adr/0008-windows-client-service-ui-split.md)).
 - Customer passwords stay in the memory of the window process, which runs on the shared guest account and
   can live across customers. A later customer could dump it or inject into it and read them (P2-19).
-- A staff message on an idle PC stays until somebody presses OK. It does not bring the window to the front
-  of a full-screen game (P2-21).
+- A staff message cannot cover a game in exclusive full screen: Windows draws nothing over it. Borderless and
+  windowed full screen should be covered; never tried over a real game (P2-21).
+- A message asks for keyboard focus and may or may not get it, so it can take keys from a game. After OK the
+  window is not moved back behind other windows (P2-21).
+- Restart and shut down (P2-21) have never run on a real PC. They call `WTSShutdownSystem`, which enables
+  `SeShutdownPrivilege` itself (seen statically in `wtsapi32.dll` on build 26300). If Windows refuses, the server
+  gets `failed` and the service logs the error code. What happens to a program with unsaved work is not known.
+  The result is sent after Windows takes the request, while the PC is going down.
+- A command held in the network or by a sleeping PC can run late: `expiresInSeconds` counts from receipt and the
+  server sends at least 1, so the PC never answers `expired` with this server. Closing this needs a contract
+  change (P2-21).
+- The result of a command is sent once and is lost when the socket is down. The client remembers the last 256
+  command ids, in memory only (P2-21).
+- A development (Debug) run reports `done` for a restart or shut down although nothing happened (P2-21).
+- The test `PipeAcceptanceTests.P1_30_clients_holding_every_connection_only_block_until_the_time_limit` is flaky:
+  it once got `Rejected` where it expects `Unavailable`.
 - A covering window that no service answers stays covering, by design. If the new service never gets a
   window up, staff restart the PC (P2-19, P2-20).
 - Companion: authentication on the local page before any action; pairing; print and drawer jobs, offline

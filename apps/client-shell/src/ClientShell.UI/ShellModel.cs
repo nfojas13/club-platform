@@ -125,6 +125,9 @@ internal sealed class ShellModel(
 
     public string? Message => _view?.MessageId == _dismissed ? null : _view?.Message;
 
+    /// <summary>Which message is on the screen, or null.</summary>
+    public Guid? MessageId => Message is null ? null : _view!.MessageId;
+
     public async Task PollAsync(CancellationToken cancellationToken)
     {
         var generation = _generation;

@@ -28,6 +28,8 @@ internal sealed class ScreenCover(Window window, FrameworkElement content)
     private const double OrdinaryHeight = 560;
 
     private CoverBounds? _applied;
+    private Guid? _fronted;
+    private WindowState _before;
 
     public bool Covering => _applied is not null;
 
@@ -47,6 +49,46 @@ internal sealed class ScreenCover(Window window, FrameworkElement content)
         else if (Covering)
         {
             Release();
+        }
+    }
+
+    /// <summary>
+    /// Keeps the window over other programs while there is a staff message, and puts it back as it was
+    /// afterwards. Safe to call again and again, after <see cref="Set"/>.
+    /// </summary>
+    public void Front(Guid? message)
+    {
+        // A covering window is on top already, and stays as the lock needs it.
+        if (Covering)
+        {
+            _fronted = null;
+            return;
+        }
+        if (message is not { } id)
+        {
+            if (_fronted is not null)
+            {
+                _fronted = null;
+                window.Topmost = false;
+                window.WindowState = _before;
+            }
+            return;
+        }
+        if (_fronted is null)
+        {
+            _before = window.WindowState;
+        }
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+        // Again each time: a full-screen program can put itself above.
+        window.Topmost = false;
+        window.Topmost = true;
+        if (_fronted != id)
+        {
+            _fronted = id;
+            Activate();
         }
     }
 

@@ -66,6 +66,16 @@ are installed, not for the web app).
 - [ ] **Sleep.** Set the limit to 5 minutes, sign in, put the PC to sleep for 10 minutes, wake it.
       **Expected:** the sign-in screen at once, and a reload does not restore the session. Set the limit back.
 - [ ] **Restore.** Decide on backups (Q26) and restore one onto a spare machine (no script exists yet).
+- [ ] **Restart and shut down from the web app (P2-21).** On a spare PC only, never a PC in use: install the
+      Release client as the service, then press Restart on its seat. **Expected:** the PC restarts within a few
+      seconds and the web app shows the command as sent, not failed. Repeat with Shut down: the PC switches off.
+      Do each once more with a program holding unsaved work open. If nothing happens, note the warning with the
+      Windows error code (Windows event log, Application, or the PC's log on the server).
+- [ ] **Staff message over a game (P2-21).** On the spare PC, signed in, send a message while a game runs in
+      borderless full screen, then in exclusive full screen. **Expected:** borderless: the message is on top,
+      and after OK it no longer stays on top (it is not moved back behind other windows). Note whether the
+      message took the keyboard from the game. Exclusive: note whether it is seen. With nobody signed in, send a
+      message and touch nothing. **Expected:** it is gone after about a minute.
 
 ## 4. Decisions and settings
 
