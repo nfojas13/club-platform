@@ -265,6 +265,14 @@ Do not skip them; fix the timing assumption when one fails.
 ### Web app
 
 - No unlock-login button, although the API and `callerAccess.unlockLogin` exist.
+- Added PCs: browser Back or a reload while a new setup code is on screen loses it, and the code stays live
+  until revoked; it takes one of the branch's two places (P2-36).
+- Added PCs: replace sends no version for the PC it removes, so that PC may have changed since it was shown.
+  Needs a contract change (P2-36).
+- Added PCs: "Replace" is offered on any active PC with a seat, because `Device` has no "newly added" flag
+  (P2-36).
+- Added PCs: "Copy code" puts the setup code on the clipboard, where Windows clipboard history or sync may
+  keep it; the screen only asks staff to clear it (P2-36).
 - Seat actions: an idempotency key is kept only while the seat's dialog is open, so closing it after "no
   answer" and trying again can send a restart twice (P2-26).
 - Seat actions: with a restart confirmation left open after no answer, if someone else sits down and leaves

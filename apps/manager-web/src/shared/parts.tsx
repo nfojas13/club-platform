@@ -103,6 +103,9 @@ export function ActionDialog<T = Operator>({
   reload,
   current,
   blocked,
+  children,
+  selection,
+  check,
   send,
   onDone,
   onClose,
@@ -123,6 +126,12 @@ export function ActionDialog<T = Operator>({
   current?: string;
   /** Why the action no longer applies. */
   blocked?: string | undefined;
+  /** Further choices, shown above the buttons. */
+  children?: ReactNode;
+  /** What they choose: a different choice is a different request, with its own key. */
+  selection?: string;
+  /** False keeps the request from being sent, while a choice is missing. */
+  check?: () => boolean;
   send: (value: string, version: number, idempotencyKey: string) => Promise<T | undefined>;
   onDone: (changed: T | undefined) => void;
   onClose: () => void;
@@ -149,7 +158,7 @@ export function ActionDialog<T = Operator>({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (stale || blocked) return;
+    if (stale || blocked || (check && !check())) return;
     setMessage(undefined);
     let typed = value;
     if (field) {
@@ -158,7 +167,9 @@ export function ActionDialog<T = Operator>({
       if (!checked.ok) return setRefusals((count) => count + 1);
       typed = checked.data[field.name] ?? '';
     }
-    const outcome = await run(JSON.stringify([base, typed]), (key) => send(typed, base, key));
+    const outcome = await run(JSON.stringify([base, typed, selection]), (key) =>
+      send(typed, base, key),
+    );
     if (!outcome) return;
     if (outcome.ok) return onDone(outcome.value);
     const { error } = outcome;
@@ -179,6 +190,10 @@ export function ActionDialog<T = Operator>({
         'branch_already_archived',
         'member_disabled',
         'member_not_disabled',
+        'device_blocked',
+        'device_removed',
+        'station_has_no_pc',
+        'station_retired',
       ].some((other) => hasCode(error, other))
     ) {
       await reload();
@@ -250,6 +265,7 @@ export function ActionDialog<T = Operator>({
         {field?.secret && (
           <Checkbox label={t('operators:showPassword')} checked={show} onChange={setShow} />
         )}
+        {children}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" aria-disabled={busy} onClick={() => !busy && onClose()}>
             {t('cancel')}

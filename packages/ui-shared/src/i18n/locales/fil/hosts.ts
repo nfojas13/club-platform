@@ -68,6 +68,96 @@ export const hosts: typeof english = {
   setStaffCode: 'Itakda ang code',
   staffCodeSaved: 'Naitakda ang staff unlock code.',
   staffCodeStale: 'Nabago ang mga setting at na-reload na. I-type muli ang code.',
+  pcs: 'Mga naidagdag na PC',
+  devices: {
+    none: 'Wala pang PC. Kusang lalabas dito ang PC sa unang pagkonekta nito.',
+    unseated: 'PC na walang upuan',
+    mac: 'MAC address',
+    ip: 'IP address',
+    version: 'Bersyon ng client',
+    added: 'Idinagdag',
+    computer: 'Pangalan ng computer',
+    unknown: 'Hindi iniulat',
+    active: 'Aktibo',
+    blocked: 'Naka-block',
+    removed: 'Inalis',
+    duplicate: 'Dobleng address: tinanggihan ang ikalawang koneksyon na may ganitong MAC address.',
+    editSeat: 'Palitan ang pangalan, numero o grupo',
+    editSeatNamed: 'Palitan ang pangalan, numero o grupo ng upuan {{number}}',
+    replace: 'Palitan',
+    block: 'I-block',
+    allow: 'Payagan muli',
+    remove: 'Alisin',
+    actionNamed: '{{action}}: {{name}}',
+    replaceTitle: 'Palitan ang PC ng isang upuan',
+    replaceBody:
+      'Gamitin ito kapag nagkaroon ng bagong network card o motherboard ang PC. Kukunin ng PC na ito ang upuang pipiliin mo. Aalisin ang PC ng upuang iyon, pati ang upuang kasama ng PC na ito nang maidagdag. Dapat walang naka-sign in sa alinmang upuan.',
+    replaceSeat: 'Upuang kukunin',
+    chooseSeat: 'Pumili ng upuan',
+    seatWithoutPc: '{{seat}} (walang PC)',
+    noOtherSeat: 'Walang ibang upuang makukuha.',
+    replacedPc: 'Aalisin ang PC na nasa upuang ito ngayon: MAC address {{mac}}.',
+    blockBody:
+      'I-block ang PC na ito? Masa-sign out ang sinumang naka-sign in dito. Mananatili ang upuan sa mapa, at tatanggihan ang PC hanggang payagan mo itong muli.',
+    allowBody: 'Payagan muli ang PC na ito? Makakakonekta at magagamit ito gaya ng dati.',
+    allowRemovedBody:
+      'Payagan muli ang PC na ito? Idadagdag ito na parang bago sa susunod nitong pagbukas, sa branch ng setup code nito.',
+    removeBody:
+      'Alisin ang PC na ito? Masa-sign out ang sinumang naka-sign in dito at aalisin ang upuan nito. Hindi makakapagdagdag muli ng sarili ang PC hangga’t hindi mo pinapayagan.',
+    replaced: 'Nakuha na ng PC ang upuan.',
+    blockedNow: 'Na-block ang PC.',
+    allowedNow: 'Pinayagan muli ang PC.',
+    removedNow: 'Naalis ang PC.',
+    statusNow: 'Katayuan ngayon sa server: {{status}}',
+    noLonger: 'Hindi na ito angkop sa PC na ito.',
+  },
+  setup: {
+    title: 'Mga setup code',
+    add: 'Magdagdag ng mga PC',
+    intro:
+      'Inilalagay ang setup code sa disk image ng mga PC. Kusang idinadagdag dito ang bawat PC na bumubukas mula sa image. Isang code ang puwede sa lahat ng PC.',
+    none: 'Wala pang setup code.',
+    code: 'Code {{id}}',
+    created: 'Ginawa: {{time}}',
+    revokedAt: 'Binawi: {{time}}',
+    live: 'Magagamit',
+    revoke: 'Bawiin',
+    revokeNamed: 'Bawiin ang code {{id}}',
+    revokeBody:
+      'Bawiin ang code na ito? Agad tatanggihan ang bawat PC na gumagamit ng image na may ganitong code. Para maibalik sila, maglagay ng bagong code sa image.',
+    revoked: 'Nabawi ang setup code.',
+    stepsTitle: 'Mga hakbang para sa image',
+    stepInstall:
+      'Wala pang installer. Ipa-set up sa iyong technician ang client software sa image, ayon sa dokumentasyon nito.',
+    stepSettings:
+      'Idagdag ang setting na ito sa file na appsettings.json na katabi ng client service program, at panatilihin ang mga setting na naroon na:',
+    stepProtect:
+      'Ilagay ang program sa folder na mga administrator lang ang makapagbabago, halimbawa sa ilalim ng C:\\Program Files. SYSTEM at Administrators lang ang dapat makabasa o makapagbago ng appsettings.json. Huwag kailanman ilagay ang code sa machine environment variable o sa command line.',
+    stepCertificate:
+      'Dapat pinagkakatiwalaan ng mga PC ang certificate ng server para sa pangalan ng server na nakasulat sa code.',
+    stepFastStartup: 'Patayin ang fast startup ng Windows sa image.',
+    stepStart:
+      'I-save ang image at buksan ang isang PC. Lalabas ito sa listahan ng mga naidagdag na PC. Pinagkakaiba ang mga PC ayon sa MAC address.',
+    stepTrial:
+      'Bago buksan ang lock, sundin muna ang PC trial checklist (docs/PC-TRIAL-CHECKLIST.md) sa isang spare na PC.',
+    readable:
+      'Mababasa ang code ng sinumang may hawak ng image o may administrator rights sa PC. Bawiin ito kung ikinababahala mo iyon.',
+    create: 'Gumawa ng setup code',
+    once: 'Kopyahin na ang code ngayon. Isang beses lang ito ipinapakita at hindi na maipapakita kapag isinara mo ito.',
+    codeLabel: 'Setup code',
+    keyId:
+      'ID ng code: {{id}}. Isulat ito kasama ng image, para alam mo kung aling code ang babawiin.',
+    pasteHint:
+      'I-paste ito diretso sa image, saka burahin ang Windows clipboard history (Windows+V). Huwag itong ipadala sa chat o email.',
+    copy: 'Kopyahin ang code',
+    copied: 'Nakopya.',
+    copyFailed: 'Hindi makopya. Piliin ang code at kopyahin ito nang mano-mano.',
+    done: 'Tapos na',
+    unknown:
+      'Walang sagot na bumalik. Maaaring may nagawang code: kung may lumabas na bago sa listahan, bawiin ito dahil hindi na ito maipapakita, saka gumawa ng isa pa.',
+    noServerName:
+      'Walang nakatakdang pangalan ng server para sa mga setup code (PC_SERVER_NAME), o nagsisimula pa ang server.',
+  },
   action: {
     signIn: 'I-sign in',
     signOut: 'I-sign out',
