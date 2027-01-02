@@ -771,8 +771,14 @@ describe('limits of their own and the client address', () => {
     await sleep(300);
     const pc = await direct.pc(await direct.branch());
     const host = await connect(direct, pc, '172.16.9.9');
+    // Adding the PC already stored 127.0.0.1: put another address there, so that only the
+    // report's own write can bring it back.
+    await direct.api.query(`UPDATE devices SET ip_address = '192.0.2.9' WHERE id = $1`, [pc.id]);
     await beat(host, pc);
-    await vi.waitFor(async () => expect((await direct.device(pc.id)).ip).toBe('127.0.0.1'));
+    // Written by the next report timer tick, as in the test below.
+    await vi.waitFor(async () => expect((await direct.device(pc.id)).ip).toBe('127.0.0.1'), {
+      timeout: 5_000,
+    });
   });
 
   it('rule-10 takes the address the trusted proxy added, not what the PC claimed before it', async () => {
