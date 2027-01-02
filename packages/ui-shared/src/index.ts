@@ -40,6 +40,7 @@ export {
   type ConfirmedSeatAction,
   type SeatAction,
 } from './seat-actions.js';
+export { compareDevices, deviceActions, type DeviceAction } from './devices.js';
 export { createMemberSchema, resetMemberPasswordSchema } from './member-schemas.js';
 export {
   applyPermissionChanges,

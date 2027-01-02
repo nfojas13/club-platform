@@ -64,6 +64,95 @@ export const hosts = {
   setStaffCode: 'Set code',
   staffCodeSaved: 'Staff unlock code set.',
   staffCodeStale: 'The settings were changed and have been reloaded. Type the code again.',
+  pcs: 'Added PCs',
+  devices: {
+    none: 'No PCs yet. A PC appears here by itself the first time it connects.',
+    unseated: 'PC without a seat',
+    mac: 'MAC address',
+    ip: 'IP address',
+    version: 'Client version',
+    added: 'Added',
+    computer: 'Computer name',
+    unknown: 'Not reported',
+    active: 'Active',
+    blocked: 'Blocked',
+    removed: 'Removed',
+    duplicate: 'Duplicate address: a second connection with this MAC address was refused.',
+    editSeat: 'Rename, renumber or change group',
+    editSeatNamed: 'Rename, renumber or change group of seat {{number}}',
+    replace: 'Replace',
+    block: 'Block',
+    allow: 'Allow again',
+    remove: 'Remove',
+    actionNamed: '{{action}}: {{name}}',
+    replaceTitle: 'Replace the PC of a seat',
+    replaceBody:
+      'Use this when a PC got a new network card or motherboard. This PC takes over the seat you choose. The PC that seat had is removed, and the seat this PC was added with is removed too. Nobody may be signed in at either seat.',
+    replaceSeat: 'Seat to take over',
+    chooseSeat: 'Choose a seat',
+    seatWithoutPc: '{{seat}} (no PC)',
+    noOtherSeat: 'There is no other seat to take over.',
+    replacedPc: 'The PC at this seat now will be removed: MAC address {{mac}}.',
+    blockBody:
+      'Block this PC? Anyone signed in at it is signed out. The seat stays on the map, and the PC is refused until you allow it again.',
+    allowBody: 'Allow this PC again? It can connect and be used as before.',
+    allowRemovedBody:
+      'Allow this PC again? It is added afresh the next time it starts, in the branch of its setup code.',
+    removeBody:
+      'Remove this PC? Anyone signed in at it is signed out and its seat is removed. The PC cannot add itself again unless you allow it.',
+    replaced: 'The PC took over the seat.',
+    blockedNow: 'PC blocked.',
+    allowedNow: 'PC allowed again.',
+    removedNow: 'PC removed.',
+    statusNow: 'Status on the server now: {{status}}',
+    noLonger: 'This no longer applies to this PC.',
+  },
+  setup: {
+    title: 'Setup codes',
+    add: 'Add PCs',
+    intro:
+      'A setup code goes into the disk image of the PCs. Each PC that starts from the image then adds itself here. One code can serve every PC.',
+    none: 'No setup codes yet.',
+    code: 'Code {{id}}',
+    created: 'Made: {{time}}',
+    revokedAt: 'Revoked: {{time}}',
+    live: 'Can be used',
+    revoke: 'Revoke',
+    revokeNamed: 'Revoke code {{id}}',
+    revokeBody:
+      'Revoke this code? Every PC on an image with this code is refused at once. To bring them back, put a new code into the image.',
+    revoked: 'Setup code revoked.',
+    stepsTitle: 'Steps for the image',
+    stepInstall:
+      'There is no installer yet. Have your technician set up the client software in the image, following its documentation.',
+    stepSettings:
+      'Add this setting to the file appsettings.json next to the client service program, and keep the settings that are already there:',
+    stepProtect:
+      'Keep the program in a folder that only administrators can change, for example under C:\\Program Files. Let only SYSTEM and Administrators read or change appsettings.json. Never put the code into a machine environment variable or on a command line.',
+    stepCertificate:
+      'The PCs must trust the certificate of the server for the server name that is written in the code.',
+    stepFastStartup: 'Turn off Windows fast startup in the image.',
+    stepStart:
+      'Save the image and start a PC. It appears in the list of added PCs. PCs are told apart by their MAC address.',
+    stepTrial:
+      'Before you switch the lock on, work through the PC trial checklist (docs/PC-TRIAL-CHECKLIST.md) on a spare PC.',
+    readable:
+      'Anyone with the image, or with administrator rights on a PC, can read the code. Revoke it if that is a worry.',
+    create: 'Make a setup code',
+    once: 'Copy the code now. It is shown only once and cannot be shown again after you close this.',
+    codeLabel: 'Setup code',
+    keyId: 'Code ID: {{id}}. Write it down with the image, so that you know which code to revoke.',
+    pasteHint:
+      'Paste it straight into the image, then clear the Windows clipboard history (Windows+V). Do not send it in chat or email.',
+    copy: 'Copy code',
+    copied: 'Copied.',
+    copyFailed: 'Could not copy. Select the code and copy it yourself.',
+    done: 'Done',
+    unknown:
+      'No answer came back. A code may have been made: if a new one appears in the list, revoke it, because it cannot be shown, and then make another.',
+    noServerName:
+      'The server has no name configured for setup codes (PC_SERVER_NAME), or is still starting.',
+  },
   action: {
     signIn: 'Sign in',
     signOut: 'Sign out',

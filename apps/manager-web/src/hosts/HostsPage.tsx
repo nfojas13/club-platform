@@ -11,6 +11,7 @@ import { useSession } from '../shared/data';
 const SECTIONS = [
   { to: '/pcs', label: 'hosts:seats' },
   { to: '/pcs/map', label: 'hosts:map.title' },
+  { to: '/pcs/devices', label: 'hosts:pcs' },
   { to: '/pcs/groups', label: 'hosts:groups' },
   { to: '/pcs/settings', label: 'hosts:settings' },
 ] as const;

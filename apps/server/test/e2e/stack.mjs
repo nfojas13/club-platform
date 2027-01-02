@@ -246,6 +246,8 @@ async function main() {
     LOG_LEVEL: 'warn',
     TRUST_PROXY: 'false',
     AUTH_ALLOWED_ORIGINS: E2E_WEB_ORIGIN,
+    // Setup codes need a name; the e2e origin is an address (P2-36).
+    PC_SERVER_NAME: 'club.e2e.test',
     AUTH_JWT_SIGNING_KEY: key(),
     AUTH_IDENTIFIER_HMAC_KEY: key(),
     IDEMPOTENCY_HMAC_KEY: randomBytes(32).toString('base64'),

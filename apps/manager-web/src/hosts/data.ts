@@ -9,6 +9,14 @@ export type PcSettings = components['schemas']['PcSettings'];
 
 export const stationsKey = (branchId: string) => ['hosts', branchId, 'stations'];
 export const groupsKey = (branchId: string) => ['hosts', branchId, 'groups'];
+export type Device = components['schemas']['Device'];
+export type SetupCode = components['schemas']['SetupCode'];
+
+/** How often an open list of PCs asks again: PCs add themselves. */
+const DEVICES_REFRESH_MS = 15_000;
+
+export const devicesKey = (branchId: string) => ['hosts', branchId, 'devices'];
+export const setupCodesKey = (branchId: string) => ['hosts', branchId, 'setupCodes'];
 export const settingsKey = (branchId: string) => ['hosts', branchId, 'settings'];
 
 export function useStations(branchId: string) {
@@ -32,6 +40,33 @@ export function useHostGroups(branchId: string) {
     queryFn: () =>
       allPages<HostGroup>((query) =>
         auth.client.request('get', '/branches/{branchId}/host-groups', {
+          path: { branchId },
+          query,
+        }),
+      ),
+  });
+}
+
+export function useDevices(branchId: string) {
+  const { auth } = useSession();
+  return useQuery({
+    queryKey: devicesKey(branchId),
+    refetchInterval: DEVICES_REFRESH_MS,
+    queryFn: () =>
+      allPages<Device>((query) =>
+        auth.client.request('get', '/branches/{branchId}/devices', { path: { branchId }, query }),
+      ),
+  });
+}
+
+/** Lists the codes without their keys. Needs `devices.manage`. */
+export function useSetupCodes(branchId: string) {
+  const { auth } = useSession();
+  return useQuery({
+    queryKey: setupCodesKey(branchId),
+    queryFn: () =>
+      allPages<SetupCode>((query) =>
+        auth.client.request('get', '/branches/{branchId}/setup-codes', {
           path: { branchId },
           query,
         }),
