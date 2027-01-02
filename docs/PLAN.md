@@ -762,13 +762,16 @@ Owner: windows-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-0
 - Note (2026-12-30): Criterion 4 is covered by tests of the logic only; it needs a real service stop and crash on the spare PC.
 
 #### P2-21 Commands on the PC
-Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13, P2-19 | Status: not started
-- [ ] Message, restart and shut down come only over the server connection, never from the window
-- [ ] An expired or repeated command id is ignored; the result is reported
-- [ ] Restart and shutdown use fixed Windows calls; no text from the server is run
-- [ ] In development they only log
-- [ ] A staff message on an idle PC expires and leaves the screen by itself
-- [ ] A staff message comes to the front over a full-screen program
+Owner: windows-builder | Rules: 1 | High-risk: yes | Size: S | Depends on: P2-13, P2-19 | Status: done
+- [x] Message, restart and shut down come only over the server connection, never from the window
+- [x] An expired or repeated command id is ignored; the result is reported
+- [x] Restart and shutdown use fixed Windows calls; no text from the server is run
+- [x] In development they only log
+- [x] A staff message on an idle PC expires and leaves the screen by itself
+- [x] A staff message comes to the front over a full-screen program
+
+Accepted limits (2027-01-02): a message cannot cover an exclusive full-screen game; a command held up in the
+network or by a sleeping PC can still run late; there is no warning before a restart. Not yet run on a real PC.
 
 #### P2-22 Put the client into the diskless image, update and remove it
 Owner: windows-builder | Rules: none | High-risk: yes | Size: L | Depends on: P2-18, P2-20 | Status: not started

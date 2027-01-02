@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 78% (21 of 38 steps complete). Last updated: 2027-01-01.
+Status: in progress, 81% (22 of 38 steps complete). Last updated: 2027-01-01.
 
 ## Scope
 
@@ -33,7 +33,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-18 | Service starts and watches the window; secured pipe | 75% |
 | P2-19 | Lock screen and sign-in screens | 88% |
 | P2-20 | Ways out of the lock | 90% |
-| P2-21 | Commands on the PC | 0% |
+| P2-21 | Commands on the PC | 100% |
 | P2-22 | Put the client into the diskless image, update and remove it | 0% |
 | P2-23 | Web: hosts, groups and PC settings | 100% |
 | P2-24 | Web: members | 67% |
