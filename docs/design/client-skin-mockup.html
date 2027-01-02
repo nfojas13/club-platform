@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client screen mockup, version 3</title>
+<style>
+  :root {
+    --ink: #0b0913; --glass: rgba(28, 23, 44, .78); --raise: #2a2340; --paper: #f4f1fb; --soft: #a59dbd;
+    --accent: #ffb627; --on-accent: #1d1200; --teal: #35e0c4; --coral: #ff6f61;
+    --num: Bahnschrift, "Segoe UI", sans-serif;
+    --txt: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000; overflow: hidden; font: 14px/1.4 var(--txt); color: var(--paper); }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; background: var(--ink); overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; border: 0; background: none; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+  h1, h2, h3, .num { font-family: var(--num); font-weight: 600; }
+  h2 { font-size: 18px; }
+  .soft { color: var(--soft); }
+  .btn { background: var(--accent); color: var(--on-accent); font-weight: 600; border-radius: 9px; padding: 9px 18px; }
+  .btn.quiet { background: var(--raise); color: var(--paper); }
+  .glass { background: var(--glass); border: 1px solid rgba(255, 255, 255, .07); backdrop-filter: blur(14px); }
+  .screen { display: none; position: absolute; inset: 0; }
+  .screen.on { display: block; }
+  svg.art { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* home */
+  .rail { position: absolute; left: 14px; top: 14px; bottom: 14px; width: 74px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+  .rail button { width: 62px; height: 58px; border-radius: 12px; color: var(--soft); font-size: 11px; display: grid; place-items: center; align-content: center; gap: 4px; }
+  .rail svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .rail button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .rail .out { margin-top: auto; }
+  .status { position: absolute; left: 102px; right: 14px; top: 14px; height: 52px; border-radius: 14px; display: flex; align-items: center; gap: 26px; padding: 0 16px; }
+  .status b { font: 600 19px var(--num); }
+  .status .right { margin-left: auto; display: flex; gap: 8px; }
+  .status .btn { padding: 6px 14px; }
+  .body { position: absolute; left: 102px; right: 14px; top: 78px; bottom: 78px; display: grid; grid-template-columns: 1fr 300px; grid-template-rows: 100%; gap: 14px; }
+  .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+  .view { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
+  .view.on { display: flex; }
+  .hero { position: relative; flex: 1; border-radius: 18px; overflow: hidden; }
+  .hero div { position: absolute; left: 26px; bottom: 22px; text-shadow: 0 2px 12px #000; }
+  .hero h1 { font-size: 52px; line-height: 1; margin-bottom: 6px; }
+  .hero .btn { margin-top: 12px; text-shadow: none; padding: 11px 42px; }
+  .row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .cover { position: relative; height: 188px; border-radius: 12px; overflow: hidden; text-align: left; transition: transform .15s; }
+  .cover:hover { transform: translateY(-5px); }
+  .cover span { position: absolute; inset: auto 0 0 0; padding: 26px 10px 9px; font: 600 15px/1.15 var(--num); background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .library { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; align-content: start; }
+  .buy { border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .line { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--raise); text-align: left; }
+  .line .num { font-size: 16px; color: var(--accent); }
+  .order { margin-top: auto; border-top: 1px solid rgba(255,255,255,.1); padding-top: 12px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+  .steps i { height: 5px; border-radius: 9px; background: var(--raise); }
+  .steps i.done { background: var(--teal); }
+  .timebar { position: absolute; left: 102px; right: 14px; bottom: 14px; height: 52px; border-radius: 14px; display: flex; align-items: center; gap: 18px; padding: 0 8px 0 18px; }
+  .timebar .num { font-size: 22px; white-space: nowrap; }
+  .bar { flex: 1; display: flex; gap: 3px; height: 26px; }
+  .bar i { border-radius: 6px; font: 600 12px/26px var(--txt); font-style: normal; color: #14101f; padding-left: 10px; white-space: nowrap; overflow: hidden; }
+
+  /* lock */
+  .brand { position: absolute; left: 40px; top: 52px; font: 600 26px var(--num); text-shadow: 0 2px 10px #000; }
+  .pcno { position: absolute; left: 40px; bottom: 24px; text-shadow: 0 2px 14px #000; }
+  .pcno b { display: block; font: 700 104px/1 var(--num); }
+  .login { position: absolute; z-index: 4; width: 560px; border-radius: 22px; padding: 22px; display: grid; grid-template-columns: 1fr 216px; gap: 22px; }
+  .login .grip { grid-column: 1 / -1; cursor: move; display: flex; justify-content: space-between; align-items: baseline; touch-action: none; }
+  .login form { display: flex; flex-direction: column; gap: 10px; }
+  .login input { background: var(--raise); border-radius: 9px; padding: 11px 12px; }
+  .qrside { text-align: center; border-left: 1px solid rgba(255,255,255,.1); padding-left: 22px; }
+  .qr { display: block; width: 150px; height: 150px; margin: 0 auto 10px; background: #fff; border-radius: 10px; padding: 10px; }
+  .qr svg { width: 100%; height: 100%; }
+  .phone { position: absolute; right: 40px; bottom: 30px; z-index: 5 !important; width: 230px; border-radius: 30px; border: 7px solid #000; background: #171226; padding: 24px 16px; text-align: center; display: none; z-index: 4; box-shadow: 0 20px 50px #000; }
+  .phone.on { display: block; }
+  .phone .btn { width: 100%; margin-top: 8px; }
+
+  /* sheets and settings */
+  .sheet { position: absolute; inset: 0; background: rgba(5, 3, 10, .75); display: none; place-items: center; z-index: 5; }
+  .sheet.on { display: grid; }
+  .box { border-radius: 22px; padding: 24px; width: 660px; background: #1c172c; }
+  .box .line { margin-top: 8px; }
+  .line.on { background: var(--paper); color: var(--ink); }
+  .line.on .num { color: var(--ink); }
+  .two { display: grid; grid-template-columns: 1fr 210px; gap: 22px; text-align: left; }
+  #gear { position: fixed; right: 10px; top: 10px; z-index: 20; }
+  #settings { position: fixed; right: 10px; top: 56px; width: 270px; z-index: 20; border-radius: 16px; padding: 16px; background: #1c172c; display: none; max-height: calc(100vh - 66px); overflow: auto; }
+  #settings.on { display: block; }
+  #settings label, #settings p.k { display: block; margin: 12px 0 6px; font-weight: 600; }
+  .choices { display: flex; gap: 6px; flex-wrap: wrap; }
+  .choices button { background: var(--raise); border-radius: 8px; padding: 6px 11px; }
+  .choices button.on { background: var(--paper); color: var(--ink); }
+  .swatch { width: 30px; height: 30px; padding: 0 !important; }
+  .swatch.on { outline: 3px solid var(--paper); }
+  #settings input[type=text] { width: 100%; background: var(--raise); border-radius: 8px; padding: 8px 10px; }
+
+  /* themes: a greeting, hanging decorations and falling pieces; never in the way of a click */
+  .fx { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+  .greet { position: absolute; left: 50%; top: 22px; translate: -50% 0; padding: 8px 22px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font: 600 20px var(--num); white-space: nowrap; display: none; }
+  #lock .greet.on { display: block; }
+  .bit { position: absolute; top: -40px; font-size: 18px; animation: fall linear infinite; }
+  .hang { position: absolute; top: -4px; transform-origin: top center; animation: sway 3.2s ease-in-out infinite alternate; }
+  .burst { position: absolute; width: 6px; height: 6px; border-radius: 50%; animation: burst 1.8s ease-out infinite; }
+  @keyframes fall { to { transform: translate(60px, 780px) rotate(340deg); } }
+  @keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+  @keyframes burst {
+    0% { box-shadow: 0 0 currentColor, 0 0 currentColor, 0 0 currentColor, 0 0 currentColor, 0 0 currentColor, 0 0 currentColor, 0 0 currentColor, 0 0 currentColor; opacity: 1; }
+    100% { box-shadow: 0 -80px currentColor, 57px -57px currentColor, 80px 0 currentColor, 57px 57px currentColor, 0 80px currentColor, -57px 57px currentColor, -80px 0 currentColor, -57px -57px currentColor; opacity: 0; }
+  }
+  #home.on ~ .fx .hang, #home.on ~ .fx > svg, #home.on ~ .fx .burst, #home.on ~ .fx .bit:nth-of-type(n+7) { display: none; }
+  #home.on ~ .fx .bit { opacity: .55; }
+  .still .bit, .still .hang, .still .burst { animation: none; }
+  .still .bit, .still .burst { display: none; }
+  @media (prefers-reduced-motion: reduce) { .bit, .burst { display: none; } .hang { animation: none; } }
+  #settings select { width: 100%; background: var(--raise); border-radius: 8px; padding: 8px 10px; }
+  #settings optgroup, #settings option { background: #1c172c; }
+</style>
+</head>
+<body>
+<button class="btn" id="gear">Club owner settings</button>
+<div id="settings">
+  <p class="soft">In the product this lives in the Manager app, per zone.</p>
+  <label for="theme">Theme</label>
+  <select id="theme">
+    <option value="none">Everyday</option>
+    <optgroup label="Game season">
+      <option value="season">Ranked season</option>
+      <option value="cup">Tournament week</option>
+    </optgroup>
+    <optgroup label="Holidays">
+      <option value="newyear">New Year</option>
+      <option value="valentine">Valentine's Day</option>
+      <option value="halloween">Halloween</option>
+    </optgroup>
+    <optgroup label="Philippine holidays">
+      <option value="pasko">Pasko (Christmas)</option>
+      <option value="kalayaan">Araw ng Kalayaan (12 June)</option>
+      <option value="fiesta">Town fiesta</option>
+    </optgroup>
+    <optgroup label="Animation">
+      <option value="arcade">Pixel arcade</option>
+      <option value="cartoon">Cartoon party</option>
+    </optgroup>
+  </select>
+  <div class="choices" style="margin-top:6px"><button class="on" id="motion">Moving effects</button></div>
+  <label for="club">Club name</label>
+  <input type="text" id="club" value="Your Club Name">
+  <p class="k">Sign-in box position</p>
+  <div class="choices" id="pos">
+    <button data-x="4">Left</button><button data-x="50" class="on">Centre</button><button data-x="96">Right</button>
+  </div>
+  <div class="choices" id="posy" style="margin-top:6px">
+    <button data-y="16">Top</button><button data-y="52" class="on">Middle</button><button data-y="92">Bottom</button>
+  </div>
+  <p class="soft" style="margin-top:6px">Or drag the box by its title.</p>
+  <p class="k">Accent colour</p>
+  <div class="choices" id="accent">
+    <button class="swatch on" aria-label="Mango" style="background:#ffb627" data-c="#ffb627"></button>
+    <button class="swatch" aria-label="Teal" style="background:#35e0c4" data-c="#35e0c4"></button>
+    <button class="swatch" aria-label="Coral" style="background:#ff6f61" data-c="#ff6f61"></button>
+    <button class="swatch" aria-label="Sky" style="background:#6db7ff" data-c="#6db7ff"></button>
+    <button class="swatch" aria-label="Pink" style="background:#ff7ac8" data-c="#ff7ac8"></button>
+  </div>
+  <p class="k">Wallpaper</p>
+  <div class="choices" id="wall">
+    <button class="on" data-w="0">Dusk city</button><button data-w="1">Peaks</button><button data-w="2">Neon grid</button>
+  </div>
+  <p class="k">Show on the sign-in screen</p>
+  <div class="choices" id="show">
+    <button class="on" data-s=".pcno">PC number</button><button class="on" data-s=".qrside">QR sign-in</button><button class="on" data-s=".guest">Guest play</button>
+  </div>
+</div>
+
+<div id="stage">
+  <section class="screen on" id="lock">
+    <svg class="art" id="wallart" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+    <div class="brand clubname">Your Club Name</div>
+    <div class="pcno"><b>PC 12</b>VIP zone, ₱60 an hour</div>
+
+    <div class="greet"></div>
+    <div class="login glass" id="login">
+      <div class="grip" id="grip"><h2>Sign in</h2><span class="soft">drag to move</span></div>
+      <form onsubmit="go('home'); return false">
+        <input aria-label="Username or mobile number" placeholder="Username or mobile number">
+        <input aria-label="Password" type="password" placeholder="Password">
+        <button class="btn">Sign in</button>
+        <button type="button" class="btn quiet guest" onclick="sheet('pay')">Play as guest, pay with QR Ph</button>
+        <p class="soft">English or <u>Filipino</u></p>
+      </form>
+      <div class="qrside">
+        <button class="qr" aria-label="Sample sign-in QR code. Click to pretend you scanned it." onclick="scan()"></button>
+        <b>Sign in with your phone</b>
+        <p class="soft">Open the club app, tap Scan and point it here. A new code appears every minute.</p>
+        <p class="soft">(In this mockup, click the code.)</p>
+      </div>
+    </div>
+
+    <div class="phone" id="phone">
+      <p class="soft clubname">Your Club Name</p>
+      <h2 style="margin:12px 0 4px">Sign in to PC 12?</h2>
+      <p class="soft">Only approve if you are sitting at this PC.</p>
+      <button class="btn" onclick="go('home')">Yes, sign me in</button>
+      <button class="btn quiet" onclick="document.getElementById('phone').classList.remove('on')">No</button>
+    </div>
+  </section>
+
+  <section class="screen" id="home">
+    <nav class="rail glass">
+      <button class="on" data-v="v-home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg>Home</button>
+      <button data-v="v-games"><svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 010 10l-3-3h-4l-3 3A5 5 0 017 8zM8 10v4M6 12h4M16 11h.1M18 13h.1"/></svg>Games</button>
+      <button data-v="v-home" data-tab="food"><svg viewBox="0 0 24 24"><path d="M6 3v8a2 2 0 004 0V3M8 11v10M17 3c-2 2-3 5-3 9h3v9z"/></svg>Food</button>
+      <button data-v="v-games"><svg viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 01-8 0zM8 6H4c0 3 2 5 4 5M16 6h4c0 3-2 5-4 5M12 14v4M8 20h8"/></svg>Cups</button>
+      <button data-v="v-home"><svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.500 4.500 1 6-5.500-3-5.500 3 1-6L3 10l6-1z"/></svg>Progress</button>
+      <button class="out" onclick="go('lock')"><svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>Sign out</button>
+    </nav>
+
+    <div class="status glass">
+      <b>PC 12</b>
+      <span>Balance <b>₱24</b></span>
+      <span>Points <b>1,240</b></span>
+      <span>Level <b>14</b></span>
+      <div class="right">
+        <button class="btn quiet">Search</button>
+        <button class="btn quiet" onclick="sheet('help')">Call staff</button>
+        <button class="btn quiet">Juan</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="main">
+        <div class="view on" id="v-home">
+          <div class="hero" id="hero">
+            <div>
+              <h1>Skyline Rally</h1>
+              <p>You were 2 laps from your best time yesterday.</p>
+              <button class="btn">Play</button>
+            </div>
+          </div>
+          <div class="row" id="popular"></div>
+        </div>
+        <div class="view" id="v-games"><div class="library" id="library"></div></div>
+      </div>
+
+      <aside class="buy glass">
+        <div class="choices" id="tabs"><button class="on" data-t="time">Time</button><button data-t="food">Food and drinks</button></div>
+        <div id="t-time">
+          <button class="line" onclick="sheet('pay')">1 hour <span class="num">₱60</span></button>
+          <button class="line" style="margin-top:8px" onclick="sheet('pay')">3 hours <span class="num">₱150</span></button>
+          <button class="line" style="margin-top:8px" onclick="sheet('pay')">5 hours <span class="num">₱230</span></button>
+          <button class="line" style="margin-top:8px" onclick="sheet('pay')">Night pass <span class="num">₱200</span></button>
+        </div>
+        <div id="t-food" hidden>
+          <button class="line" onclick="sheet('pay')">Pancit canton <span class="num">₱45</span></button>
+          <button class="line" style="margin-top:8px" onclick="sheet('pay')">Siomai rice <span class="num">₱65</span></button>
+          <button class="line" style="margin-top:8px" onclick="sheet('pay')">Iced coffee <span class="num">₱55</span></button>
+          <button class="line" style="margin-top:8px" onclick="sheet('pay')">Iced tea <span class="num">₱25</span></button>
+        </div>
+        <div class="order">
+          <b>Your order is being cooked</b>
+          <p class="soft">Pancit canton and iced tea</p>
+          <div class="steps"><i class="done"></i><i class="done"></i><i></i></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="timebar glass">
+      <span class="num">2 h 14 min left</span>
+      <div class="bar">
+        <i style="flex:50;background:var(--teal)">Night package 50 min</i>
+        <i style="flex:60;background:var(--accent)">3-hour package 1 h</i>
+        <i style="flex:24;background:var(--coral)">Deposit 24 min</i>
+      </div>
+      <span class="soft">until 9:40 PM</span>
+      <button class="btn" onclick="sheet('pay')">Add time</button>
+    </div>
+  </section>
+
+  <div class="fx" id="fx"></div>
+
+  <div class="sheet" id="pay">
+    <div class="box">
+      <div class="two">
+        <div>
+          <h2>Pay with QR Ph</h2>
+          <button class="line">1 hour <span class="num">₱60</span></button>
+          <button class="line on">3 hours <span class="num">₱150</span></button>
+          <button class="line">5 hours <span class="num">₱230</span></button>
+          <button class="btn quiet" style="margin-top:16px" onclick="sheet()">Close</button>
+        </div>
+        <div style="text-align:center">
+          <div class="qr" id="payqr" role="img" aria-label="Sample payment QR code"></div>
+          <div class="num" style="font-size:28px">₱150</div>
+          <p class="soft">Scan with GCash, Maya or your bank app. Time is added once payment is confirmed.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="help">
+    <div class="box" style="width:440px">
+      <h2>What do you need?</h2>
+      <button class="line ask">Something is wrong with this PC</button>
+      <button class="line ask">Headset, mouse or keyboard</button>
+      <button class="line ask">Help with a game or account</button>
+      <button class="line ask">Pay or get change</button>
+      <p id="sent" class="soft" style="margin:12px 0">Staff see your PC number with the request.</p>
+      <button class="btn quiet" onclick="sheet()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (s) => document.querySelectorAll(s);
+  const id = (s) => document.getElementById(s);
+
+  // Made-up artwork: sky, sun and layered shapes, different for every title.
+  function art(seed, hue, w = 200, h = 300) {
+    let n = seed * 9301 + 49297;
+    const r = () => (n = (n * 9301 + 49297) % 233280) / 233280;
+    const ridge = (base, jag, fill) => {
+      let d = `M0 ${h} L0 ${base * h}`;
+      for (let x = 1; x <= 8; x++) d += ` L${(x * w) / 8} ${(base + (r() - 0.5) * jag) * h}`;
+      return `<path d="${d} L${w} ${h}Z" fill="${fill}"/>`;
+    };
+    const glow = `hsl(${(hue + 90) % 360} 95% 70%)`, dark = `hsl(${hue} 55% 8%)`;
+    const dot = (x, y, s, o = 1, c = '#fff') => `<circle cx="${x}" cy="${y}" r="${s}" fill="${c}" opacity="${o}"/>`;
+    let stars = '';
+    for (let i = 0; i < 40; i++) stars += dot(r() * w, r() * h * 0.5, 0.4 + r() * 1.1, 0.25 + r() * 0.6);
+    const sun = (x, y, s) => dot(x, y, s * 1.9, 0.13, glow) + dot(x, y, s * 1.35, 0.22, glow) + dot(x, y, s, 1, glow);
+    const size = Math.min(w, h) * 0.17;
+    const scenes = [
+      // mountains
+      () => sun(w * (0.25 + r() * 0.5), h * 0.34, size)
+        + ridge(0.6, 0.28, `hsl(${hue} 45% 28%)`) + ridge(0.74, 0.18, `hsl(${hue} 50% 17%)`) + ridge(0.87, 0.1, dark),
+      // city
+      () => {
+        let out = sun(w * 0.7, h * 0.24, size * 0.8);
+        for (const [base, fill, lit] of [[0.48, `hsl(${hue} 40% 24%)`, 0.25], [0.64, dark, 0.8]]) {
+          for (let x = 0; x < w; ) {
+            const bw = w * (0.07 + r() * 0.09) * (w > 500 ? 0.5 : 1.3), top = h * (base + r() * 0.22);
+            out += `<rect x="${x}" y="${top}" width="${bw}" height="${h}" fill="${fill}"/>`;
+            for (let y = top + 7; y < h - 40; y += 11) for (let wx = x + 4; wx < x + bw - 5; wx += 9)
+              if (r() > 0.72) out += `<rect x="${wx}" y="${y}" width="3" height="5" fill="${glow}" opacity="${lit}"/>`;
+            x += bw + 2;
+          }
+        }
+        return out;
+      },
+      // planet
+      () => `<g transform="rotate(-18 ${w / 2} ${h * 0.4})">${sun(w / 2, h * 0.4, size * 1.7)}
+        <ellipse cx="${w / 2}" cy="${h * 0.4}" rx="${size * 2.9}" ry="${size * 0.6}" fill="none" stroke="#fff" stroke-width="3" opacity=".75"/></g>`
+        + ridge(0.82, 0.14, dark),
+      // road to the horizon
+      () => {
+        const y0 = h * 0.6;
+        let out = sun(w / 2, y0, size * 1.6) + `<rect y="${y0}" width="${w}" height="${h - y0}" fill="${dark}"/>`;
+        for (let i = -6; i <= 6; i++) out += `<path d="M${w / 2} ${y0}L${w / 2 + i * w * 0.22} ${h}" stroke="${glow}" stroke-width="1.5" opacity=".6"/>`;
+        for (let i = 1; i <= 6; i++) { const y = y0 + ((h - y0) * i * i) / 36; out += `<path d="M0 ${y}H${w}" stroke="${glow}" opacity=".45"/>`; }
+        return out;
+      },
+    ];
+    return `<defs><linearGradient id="g${seed}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="hsl(${hue} 60% 9%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360} 75% 45%)"/></linearGradient></defs>
+      <rect width="${w}" height="${h}" fill="url(#g${seed})"/>${stars}${scenes[seed % 4]()}`;
+  }
+  const svg = (seed, hue, w, h) => `<svg class="art" viewBox="0 0 ${w || 200} ${h || 300}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art(seed, hue, w, h)}</svg>`;
+  const names = ['Tidebreakers', 'Ember Arena', 'Block Foundry', 'Outpost Nine', 'Dune Riders', 'Night Circuit', 'Star Harbor', 'Iron Orchard', 'Paper Knights', 'Deep Signal', 'Comet Court', 'Frost Relay'];
+  const hues = [180, 345, 228, 90, 24, 285, 205, 130, 42, 255, 315, 195];
+  const card = (i) => `<button class="cover">${svg(i + 3, hues[i])}<span>${names[i]}</span></button>`;
+  id('popular').innerHTML = names.slice(0, 6).map((_, i) => card(i)).join('');
+  id('library').innerHTML = names.map((_, i) => card(i)).join('');
+  id('hero').insertAdjacentHTML('afterbegin', svg(79, 262, 900, 320));
+
+  function wallpaper(k) {
+    id('wallart').innerHTML = art([13, 24, 31][k], [262, 200, 315][k], 1280, 720);
+  }
+  wallpaper(0);
+
+  // A sample code drawn from a fixed pattern; it does not scan.
+  function qr(el) {
+    let n = 7, cells = '';
+    for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) {
+      n = (n * 75 + 74) % 65537;
+      const corner = (x < 8 && y < 8) || (x > 16 && y < 8) || (x < 8 && y > 16);
+      if (!corner && n % 2) cells += `M${x} ${y}h1v1h-1z`;
+    }
+    const eye = (x, y) => `M${x} ${y}h7v7h-7z M${x + 1} ${y + 1}v5h5v-5z M${x + 2} ${y + 2}h3v3h-3z`;
+    el.innerHTML = `<svg viewBox="0 0 25 25" aria-hidden="true"><path fill="#000" fill-rule="evenodd" d="${cells}${eye(0, 0)}${eye(18, 0)}${eye(0, 18)}"/></svg>`;
+  }
+  $('.qr').forEach(qr);
+
+  function go(screen) { sheet(); id('phone').classList.remove('on'); $('.screen').forEach((s) => s.classList.toggle('on', s.id === screen)); place(); }
+  function sheet(which) { $('.sheet').forEach((s) => s.classList.toggle('on', s.id === which)); }
+  function scan() { id('phone').classList.add('on'); }
+  function pick(group, button) { $(`#${group} button`).forEach((b) => b.classList.toggle('on', b === button)); }
+
+  // Sign-in box position, in percent of the free space, so it never leaves the screen.
+  let px = 50, py = 52;
+  function place() {
+    const box = id('login');
+    box.style.left = `${((1280 - box.offsetWidth) * px) / 100}px`;
+    box.style.top = `${((720 - box.offsetHeight) * py) / 100}px`;
+  }
+  id('grip').addEventListener('pointerdown', (start) => {
+    const box = id('login'), k = scale(), x0 = box.offsetLeft, y0 = box.offsetTop;
+    const move = (e) => {
+      px = Math.max(0, Math.min(100, ((x0 + (e.clientX - start.clientX) / k) * 100) / (1280 - box.offsetWidth)));
+      py = Math.max(0, Math.min(100, ((y0 + (e.clientY - start.clientY) / k) * 100) / (720 - box.offsetHeight)));
+      place();
+      $('#pos button, #posy button').forEach((b) => b.classList.remove('on'));
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', () => removeEventListener('pointermove', move), { once: true });
+  });
+
+  const scale = () => Math.min(innerWidth / 1280, innerHeight / 720);
+  const fit = () => (id('stage').style.transform = `translate(-50%, -50%) scale(${scale()})`);
+
+  const on = (sel, fn) => $(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
+  on('#pos button', (b) => { pick('pos', b); px = +b.dataset.x; place(); });
+  on('#posy button', (b) => { pick('posy', b); py = +b.dataset.y; place(); });
+  on('#accent button', (b) => { pick('accent', b); document.documentElement.style.setProperty('--accent', b.dataset.c); });
+  on('#wall button', (b) => { pick('wall', b); wallpaper(+b.dataset.w); });
+  on('#show button', (b) => {
+    const visible = b.classList.toggle('on');
+    $(b.dataset.s).forEach((el) => (el.style.display = visible ? '' : 'none'));
+    if (b.dataset.s === '.qrside') {
+      id('login').style.width = visible ? '' : '340px';
+      id('login').style.gridTemplateColumns = visible ? '' : '1fr';
+    }
+    place();
+  });
+  function tab(name) {
+    pick('tabs', document.querySelector(`#tabs [data-t="${name}"]`));
+    id('t-time').hidden = name !== 'time';
+    id('t-food').hidden = name !== 'food';
+  }
+  on('#tabs button', (b) => tab(b.dataset.t));
+  on('.rail button[data-v]', (b) => {
+    $('.rail button').forEach((x) => x.classList.toggle('on', x === b));
+    $('.view').forEach((v) => v.classList.toggle('on', v.id === b.dataset.v));
+    tab(b.dataset.tab || 'time');
+  });
+  on('.ask', (b) => { $('.ask').forEach((a) => a.classList.toggle('on', a === b)); id('sent').textContent = 'Sent. Waiting for staff to accept.'; });
+  id('gear').addEventListener('click', () => id('settings').classList.toggle('on'));
+  id('club').addEventListener('input', (e) => $('.clubname').forEach((c) => (c.textContent = e.target.value)));
+  // name: greeting, accent, wallpaper hue and scene, hanging decoration, falling pieces
+  const themes = {
+    none: ['', '#ffb627'],
+    season: ['Season 3 is on: 12 days left', '#35e0c4', 190, 13, 'flag', ['▲', '◆']],
+    cup: ['Tournament week: sign up at the counter', '#ffd54a', 42, 31, 'flag', ['★']],
+    newyear: ['Happy New Year!', '#ffd54a', 235, 13, null, ['✦'], true],
+    valentine: ['Happy Valentine\'s Day', '#ff7ac8', 335, 24, null, ['♥']],
+    halloween: ['Happy Halloween', '#ff9a2e', 270, 13, 'pumpkin', ['🦇']],
+    pasko: ['Maligayang Pasko!', '#ffd54a', 160, 24, 'parol', ['❄']],
+    kalayaan: ['Maligayang Araw ng Kalayaan', '#ffd54a', 222, 31, 'banderitas', ['★']],
+    fiesta: ['Happy fiesta!', '#ff6f61', 20, 13, 'banderitas', ['●', '▲', '■']],
+    arcade: ['Insert coin, press start', '#6dff8a', 280, 31, null, ['👾', '■']],
+    cartoon: ['Party time!', '#6db7ff', 200, 24, 'balloon', ['✿', '★', '●']],
+  };
+  const colours = ['#ff6f61', '#ffd54a', '#35e0c4', '#6db7ff', '#ff7ac8'];
+  const parol = (c) => `<svg width="70" height="130" viewBox="0 0 70 130"><path d="M35 0V38" stroke="#fff" opacity=".6"/><path d="M35 38l9 22h23L49 74l7 23-21-14-21 14 7-23L3 60h23z" fill="${c}" stroke="#fff" stroke-width="2"/><circle cx="35" cy="68" r="8" fill="#fff" opacity=".85"/><path d="M18 95l-4 28M52 95l4 28" stroke="${c}" stroke-width="4"/></svg>`;
+  function decorate(kind) {
+    const at = (x, html, delay) => `<div class="hang" style="left:${x}px;animation-delay:-${delay}s">${html}</div>`;
+    if (kind === 'banderitas') {
+      let flags = '';
+      for (let i = 0; i < 32; i++) flags += `<path d="M${i * 40} 6h32l-16 30z" fill="${['#3b6cff', '#ff4d4d', '#ffd54a', '#fff'][i % 4]}"/>`;
+      return `<svg width="1280" height="40" style="position:absolute;top:0"><path d="M0 6H1280" stroke="#fff"/>${flags}</svg>`;
+    }
+    if (kind === 'parol') return [290, 420, 820, 1150].map((x, i) => at(x, parol(colours[i]), i)).join('');
+    const shape = { flag: '🚩', pumpkin: '🎃', balloon: '🎈' }[kind];
+    return shape ? [300, 420, 840, 1150].map((x, i) => at(x, `<div style="font-size:46px;padding-top:${10 + i * 8}px">${shape}</div>`, i)).join('') : '';
+  }
+  function theme(name) {
+    const [greeting, accent, hue, scene, hanging, pieces, fireworks] = themes[name];
+    document.documentElement.style.setProperty('--accent', accent);
+    $('#accent button').forEach((b) => b.classList.toggle('on', b.dataset.c === accent));
+    $('.greet').forEach((g) => { g.textContent = greeting; g.classList.toggle('on', !!greeting); });
+    if (name === 'none') wallpaper(0);
+    else id('wallart').innerHTML = art(scene, hue, 1280, 720);
+    let html = decorate(hanging);
+    if (pieces) for (let i = 0; i < 28; i++)
+      html += `<span class="bit" style="left:${(i * 137) % 1260}px;color:${colours[i % 5]};animation-duration:${7 + (i % 6)}s;animation-delay:-${(i * 1.7) % 12}s">${pieces[i % pieces.length]}</span>`;
+    if (fireworks) for (let i = 0; i < 6; i++)
+      html += `<i class="burst" style="left:${110 + i * 210}px;top:${90 + (i % 3) * 70}px;color:${colours[i % 5]};animation-delay:-${i * 0.45}s"></i>`;
+    id('fx').innerHTML = html;
+    place();
+  }
+  id('theme').addEventListener('change', (e) => theme(e.target.value));
+  id('motion').addEventListener('click', (e) => id('fx').classList.toggle('still', !e.target.classList.toggle('on')));
+  addEventListener('resize', fit);
+  addEventListener('keydown', (e) => e.key === 'Escape' && sheet());
+  fit();
+  place();
+</script>
+<!-- version 3 additions -->
+<style>
+  canvas.three { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+  #lock .brand, #lock .pcno { z-index: 2; }
+  .brand img { height: 44px; max-width: 260px; display: block; object-fit: contain; }
+  .custombg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  .login.side { width: 370px; height: 720px; border-radius: 0; grid-template-columns: 1fr; align-content: center; top: 0 !important; }
+  .login.side .qrside { border-left: 0; padding-left: 0; }
+  .login.widebar { width: 1200px; grid-template-columns: 1fr 360px; padding: 16px 22px; }
+  .login.widebar .grip { display: none; }
+  .login.widebar form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; }
+  .login.widebar .guest { grid-column: 1 / 3; }
+  .login.widebar .qrside { display: flex; align-items: center; gap: 14px; text-align: left; }
+  .login.widebar .qr { margin: 0; flex: none; }
+  .login.widebar .qrside p { display: none; }
+
+  #home.no-buy .buy, #home.wide .buy, #home.no-row #popular, #home.no-news .news, #home.no-time .timebar { display: none; }
+  #home.no-buy .body, #home.wide .body { grid-template-columns: 1fr; }
+  #home.buy-left .body { grid-template-columns: 300px 1fr; }
+  #home.buy-left .buy { order: -1; }
+  #home.buy-left.no-buy .body, #home.buy-left.wide .body { grid-template-columns: 1fr; }
+  #home.no-time .body { bottom: 14px; }
+  .news { display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-radius: 12px; background: linear-gradient(90deg, #4b2a8a, #a3336f); }
+  .news b { font: 600 17px var(--num); }
+  .news button { margin-left: auto; }
+  .news[hidden] { display: none; }
+
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chips button { padding: 7px 14px; border-radius: 99px; background: var(--raise); }
+  .chips button.on { background: var(--paper); color: var(--ink); font-weight: 600; }
+  .chips input { margin-left: auto; width: 240px; background: var(--raise); border-radius: 99px; padding: 8px 16px; }
+  .panel { border-radius: 18px; padding: 18px 20px; min-height: 0; }
+  .cols { display: grid; grid-template-columns: 1fr 320px; gap: 14px; flex: 1; min-height: 0; }
+  .foods { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 150px; gap: 10px; align-content: start; }
+  .food { border-radius: 14px; background: var(--raise); padding: 12px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; }
+  .food i { font-style: normal; font-size: 40px; line-height: 1; }
+  .food b { font: 600 15px var(--num); display: flex; justify-content: space-between; }
+  .food b span { color: var(--accent); }
+  .cart { display: flex; flex-direction: column; gap: 8px; }
+  .cart .btn { width: 100%; }
+  .sum { display: flex; justify-content: space-between; gap: 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 6px; border-top: 1px solid rgba(255,255,255,.08); }
+  tr.me td { color: var(--accent); font-weight: 600; }
+  .meter { height: 8px; border-radius: 9px; background: var(--raise); overflow: hidden; margin: 6px 0 12px; }
+  .meter i { display: block; height: 100%; background: var(--teal); }
+  .bracket { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 16px; height: 300px; }
+  .round { display: flex; flex-direction: column; justify-content: space-around; }
+  .match { background: var(--raise); border-radius: 10px; overflow: hidden; }
+  .match span { display: flex; justify-content: space-between; padding: 7px 10px; }
+  .match span + span { border-top: 1px solid rgba(255,255,255,.08); }
+  .match .w { color: var(--accent); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stats div { background: var(--raise); border-radius: 12px; padding: 12px 14px; }
+  .stats b { display: block; font: 600 26px var(--num); }
+
+  .warn { position: absolute; left: 50%; top: 86px; translate: -50% 0; z-index: 6; display: none; align-items: center; gap: 16px; padding: 14px 20px; border-radius: 16px; background: var(--coral); color: #240500; font-weight: 600; box-shadow: 0 18px 50px #000; white-space: nowrap; }
+  .warn.on { display: flex; }
+  .pin { position: absolute; inset: 0; z-index: 8; display: none; place-items: center; background: rgba(6, 4, 12, .93); text-align: center; }
+  .pin.on { display: grid; }
+  .pin .dots { font: 600 40px var(--num); letter-spacing: 12px; height: 56px; }
+  .pin .keys { display: grid; grid-template-columns: repeat(3, 72px); gap: 10px; justify-content: center; }
+  .pin .keys button { height: 60px; border-radius: 14px; background: var(--raise); font: 600 24px var(--num); }
+  #settings details { border-top: 1px solid rgba(255,255,255,.1); margin-top: 12px; padding-top: 8px; }
+  #settings summary { cursor: pointer; font-weight: 600; }
+  #settings input[type=file] { width: 100%; font-size: 12px; }
+  #settings input[type=range] { width: 100%; }
+</style>
+<script>
+(() => {
+  const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const home = id('home'), lock = id('lock'), stage = id('stage'), login = id('login');
+
+  /* ---------- new screens inside the home frame ---------- */
+  const main = home.querySelector('.main');
+  main.insertAdjacentHTML('afterbegin', '<div class="news"><b>Friday night promo</b><span>Buy 3 hours, get 30 minutes free until midnight.</span><button class="btn quiet" onclick="sheet(\'pay\')">Get it</button></div>');
+
+  const games = id('v-games');
+  games.insertAdjacentHTML('afterbegin', `<div class="chips" id="cats">
+    <button class="on">All</button><button>Shooter</button><button>Racing</button><button>Strategy</button><button>Co-op</button><button>Free to play</button>
+    <input id="find" type="search" placeholder="Search games" aria-label="Search games"></div>`);
+  const kinds = ['Shooter', 'Shooter Free to play', 'Strategy Co-op', 'Shooter Co-op', 'Racing', 'Racing Free to play', 'Strategy', 'Co-op', 'Strategy Free to play', 'Shooter', 'Racing Co-op', 'Co-op'];
+  $('#library .cover').forEach((c, i) => (c.dataset.k = kinds[i]));
+  const filter = () => {
+    const cat = document.querySelector('#cats button.on').textContent, q = id('find').value.toLowerCase();
+    $('#library .cover').forEach((c) => (c.hidden = !((cat === 'All' || c.dataset.k.includes(cat)) && c.textContent.toLowerCase().includes(q))));
+  };
+  $('#cats button').forEach((b) => b.addEventListener('click', () => { $('#cats button').forEach((x) => x.classList.toggle('on', x === b)); filter(); }));
+  id('find').addEventListener('input', filter);
+
+  const foods = [['🍜', 'Pancit canton', 45], ['🍚', 'Siomai rice', 65], ['🌭', 'Hotdog sandwich', 40], ['🥓', 'Chicharon', 30], ['🧋', 'Milk tea', 60], ['🥤', 'Softdrink', 30], ['☕', 'Iced coffee', 55], ['💧', 'Water', 20]];
+  main.appendChild(make(`<div class="view" id="v-food"><div class="cols">
+    <div class="foods">${foods.map((f, i) => `<button class="food" data-i="${i}"><i>${f[0]}</i><b>${f[1]}<span>₱${f[2]}</span></b></button>`).join('')}</div>
+    <div class="panel glass cart"><h2>Your order</h2><div id="lines" class="soft">Tap food to add it.</div><div class="sum"><h2>Total</h2><h2 id="total">₱0</h2></div>
+      <button class="btn" data-how="deposit">Order from deposit</button><button class="btn quiet" onclick="sheet('pay')">Pay now with QR Ph</button><button class="btn quiet" data-how="counter">Pay cash at the counter</button>
+      <p class="soft" id="ordered"></p></div></div></div>`));
+  const cart = {};
+  const showCart = () => {
+    const rows = Object.entries(cart);
+    id('lines').innerHTML = rows.length ? rows.map(([i, n]) => `<div class="sum"><span>${n} × ${foods[i][1]}</span><span>₱${n * foods[i][2]}</span></div>`).join('') : 'Tap food to add it.';
+    id('total').textContent = '₱' + rows.reduce((s, [i, n]) => s + n * foods[i][2], 0);
+  };
+  $('.food').forEach((b) => b.addEventListener('click', () => { cart[b.dataset.i] = (cart[b.dataset.i] || 0) + 1; id('ordered').textContent = ''; showCart(); }));
+  $('[data-how]').forEach((b) => b.addEventListener('click', () => {
+    if (!Object.keys(cart).length) return;
+    id('ordered').textContent = b.dataset.how === 'deposit' ? 'Order sent. It is paid from your deposit.' : 'Order sent. Please pay at the counter.';
+    Object.keys(cart).forEach((k) => delete cart[k]);
+    showCart();
+  }));
+
+  const match = (a, sa, b, sb) => `<div class="match"><span class="${sa > sb ? 'w' : ''}">${a}<em>${sa ?? ''}</em></span><span class="${sb > sa ? 'w' : ''}">${b}<em>${sb ?? ''}</em></span></div>`;
+  main.appendChild(make(`<div class="view" id="v-cups"><div class="panel glass" style="flex:1">
+    <div class="sum"><div><h2>Saturday 5v5 Cup</h2><p class="soft">2:00 PM, entry ₱250 a team, prize ₱2,500. You qualify.</p></div><button class="btn" onclick="this.textContent='Team registered'">Register my team</button></div>
+    <div class="bracket">
+      <div class="round">${match('Wolves', 13, 'Kidlat', 9)}${match('Tarsiers', 7, 'Agila', 13)}${match('Barako', 13, 'Bagyo', 11)}${match('Sibat', 13, 'Anino', 4)}</div>
+      <div class="round">${match('Wolves', 10, 'Agila', 13)}${match('Barako', 13, 'Sibat', 12)}</div>
+      <div class="round">${match('Agila', null, 'Barako', null)}</div>
+      <div class="round"><div class="match"><span class="w">Champion 🏆</span><span class="soft">to be played</span></div></div>
+    </div></div></div>`));
+
+  main.appendChild(make(`<div class="view" id="v-progress"><div class="cols">
+    <div class="panel glass"><h2>Level 14</h2><div class="meter"><i style="width:68%"></i></div><p class="soft">320 XP to level 15</p>
+      <h2 style="margin:18px 0 8px">Challenges</h2>
+      <p>Play 10 hours this week, 7 of 10</p><div class="meter"><i style="width:70%"></i></div>
+      <p>Visit 3 days in a row, 2 of 3</p><div class="meter"><i style="width:66%"></i></div>
+      <p>Join a tournament, not yet</p><div class="meter"><i style="width:0"></i></div></div>
+    <div class="panel glass"><h2>Season ladder</h2><p class="soft">12 days left</p>
+      <table><tr><td>1</td><td>NightOwl</td><td>4,820</td></tr><tr><td>2</td><td>Mika</td><td>4,410</td></tr><tr><td>3</td><td>RenzPH</td><td>3,990</td></tr><tr class="me"><td>4</td><td>You</td><td>3,710</td></tr><tr><td>5</td><td>Bossing</td><td>3,500</td></tr></table></div></div></div>`));
+
+  main.appendChild(make(`<div class="view" id="v-profile"><div class="panel glass" style="flex:1">
+    <div class="sum"><div><h2 style="font-size:30px">Juan dela Cruz</h2><p class="soft">Member since 2026</p></div><div class="chips"><button id="lockpc">Lock PC with a PIN</button><button>Change password</button></div></div>
+    <div class="stats" style="margin:16px 0"><div>Time left<b>2 h 14 min</b></div><div>Deposit<b>₱24</b></div><div>Points<b>1,240</b></div></div>
+    <h2>Recent</h2><table><tr><td>Today</td><td>3-hour package</td><td>₱150</td></tr><tr><td>Today</td><td>Pancit canton, iced tea</td><td>₱70</td></tr><tr><td>Yesterday</td><td>Night pass</td><td>₱200</td></tr></table></div></div>`));
+
+  const rail = [...$('.rail button[data-v]')];
+  ['v-home', 'v-games', 'v-food', 'v-cups', 'v-progress'].forEach((v, i) => { rail[i].dataset.v = v; delete rail[i].dataset.tab; });
+  const wide = (v) => home.classList.toggle('wide', !['v-home', 'v-games'].includes(v));
+  rail.forEach((b) => b.addEventListener('click', () => wide(b.dataset.v)));
+  const open = (v) => {
+    $('.view').forEach((x) => x.classList.toggle('on', x.id === v));
+    rail.forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    home.querySelector('.news').hidden = !['v-home', 'v-games'].includes(v);
+    wide(v);
+  };
+  rail.forEach((b) => b.addEventListener('click', () => open(b.dataset.v)));
+  const top = [...home.querySelectorAll('.status .right button')];
+  top[0].addEventListener('click', () => { open('v-games'); id('find').focus(); });
+  top[2].addEventListener('click', () => open('v-profile'));
+
+  /* ---------- low time warning and PIN lock ---------- */
+  home.appendChild(make('<div class="warn" role="alert"><span>5 minutes left. Add time to keep your game open.</span><button class="btn quiet" id="warnadd">Add time</button><button class="btn quiet" id="warnok">OK</button></div>'));
+  const warn = home.querySelector('.warn');
+  id('warnadd').onclick = () => { warn.classList.remove('on'); sheet('pay'); };
+  id('warnok').onclick = () => warn.classList.remove('on');
+
+  home.appendChild(make(`<div class="pin"><div><h2>PC 12 is locked</h2><p class="soft">Enter your 4-digit PIN. Your time keeps running.</p><div class="dots"></div>
+    <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => `<button ${n === 0 ? 'style="grid-column:2"' : ''}>${n}</button>`).join('')}</div>
+    <p class="soft" style="margin-top:12px">In this mockup any 4 digits unlock.</p></div></div>`));
+  const pin = home.querySelector('.pin'), dots = pin.querySelector('.dots');
+  let typed = 0;
+  id('lockpc').onclick = () => { typed = 0; dots.textContent = ''; pin.classList.add('on'); };
+  pin.querySelectorAll('.keys button').forEach((b) => (b.onclick = () => {
+    dots.textContent = '●'.repeat(++typed);
+    if (typed === 4) setTimeout(() => pin.classList.remove('on'), 250);
+  }));
+
+  /* ---------- 3D scene: an original hero, Kidlat, over a city ---------- */
+  const canvases = [lock, id('hero')].map((host) => {
+    const c = document.createElement('canvas');
+    c.className = 'three';
+    c.width = host === lock ? 1280 : 900;
+    c.height = host === lock ? 720 : 320;
+    host.insertBefore(c, host.querySelector('svg.art').nextSibling);
+    return c;
+  });
+  let mode = '', frame = 0;
+  const rot = ([x, y, z], a) => [x * Math.cos(a) - z * Math.sin(a), y, x * Math.sin(a) + z * Math.cos(a)];
+  const faces = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [4, 5, 1, 0], [3, 2, 6, 7]];
+  // A box given by centre and half sizes, as a list of faces in world space.
+  function box(cx, cy, cz, sx, sy, sz, colour) {
+    const p = [[-1, 1, -1], [1, 1, -1], [1, -1, -1], [-1, -1, -1], [-1, 1, 1], [1, 1, 1], [1, -1, 1], [-1, -1, 1]]
+      .map(([x, y, z]) => [cx + x * sx, cy + y * sy, cz + z * sz]);
+    return faces.map((f) => ({ pts: f.map((i) => p[i]), colour }));
+  }
+  function draw(c, t) {
+    const g = c.getContext('2d'), w = c.width, h = c.height, big = w > 1000;
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    const pal = mode === 'hero' ? ['#070620', '#3b1466', '#d2365a'] : ['#0a1030', '#1d5c8f', '#ffb3c7'];
+    sky.addColorStop(0, pal[0]); sky.addColorStop(0.65, pal[1]); sky.addColorStop(1, pal[2]);
+    g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    const f = w * 0.62, hz = h * 0.56;
+    const project = ([x, y, z]) => [w / 2 + (x * f) / z, hz - (y * f) / z];
+    const paint = (list) => {
+      list.map((q) => ({ ...q, d: q.pts.reduce((s, p) => s + p[2], 0) / q.pts.length }))
+        .filter((q) => q.pts.every((p) => p[2] > 0.5))
+        .sort((a, b) => b.d - a.d)
+        .forEach((q) => {
+          g.beginPath();
+          q.pts.map(project).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+          g.closePath();
+          const [a, b, cc] = q.pts;
+          const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
+          const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+          const lit = Math.abs(n[0] * 0.5 + n[1] * 0.7 - n[2] * 0.5) / (Math.hypot(...n) || 1);
+          g.fillStyle = q.colour; g.fill();
+          g.fillStyle = `rgba(0,0,0,${0.55 - Math.min(0.55, lit * 0.6)})`; g.fill();
+        });
+    };
+    // city that scrolls towards the viewer
+    const city = [];
+    for (let i = 0; i < 44; i++) {
+      const side = i % 2 ? 1 : -1, z = 4 + ((i * 1.9 - t * 3) % 42 + 42) % 42, tall = 1.2 + ((i * 53) % 17) / 6;
+      city.push(...box(side * (5 + ((i * 29) % 11) / 2), -4.5 + tall, z, 0.9, tall, 0.9, i % 5 ? '#2c2560' : '#4a2c78'));
+    }
+    paint(city);
+    // floating faceted crystals
+    for (let k = 0; k < 6; k++) {
+      const a = t * 0.9 + k, cx = [-6, -4.5, -2.5, 3, 5, 6.5][k], cy = 1.6 + Math.sin(t + k * 2) * 0.5 + (k % 3), cz = 13 + (k % 4) * 2;
+      const ring = [0, 1, 2, 3].map((i) => { const r = rot([0.45, 0, 0], a + (i * Math.PI) / 2); return [cx + r[0], cy, cz + r[2]]; });
+      const colour = ['#35e0c4', '#ffd54a', '#ff7ac8'][k % 3], tris = [];
+      for (let i = 0; i < 4; i++) tris.push({ pts: [[cx, cy + 0.75, cz], ring[i], ring[(i + 1) % 4]], colour }, { pts: [[cx, cy - 0.75, cz], ring[(i + 1) % 4], ring[i]], colour });
+      paint(tris);
+    }
+    // the hero, made of boxes, turning slowly and hovering
+    const parts = [
+      ...box(0, 0.35, 0, 0.55, 0.65, 0.28, '#1f8fff'), ...box(0, -0.42, 0, 0.44, 0.14, 0.24, '#ffd54a'),
+      ...box(0, 1.34, 0, 0.3, 0.3, 0.27, '#e8a87c'), ...box(0, 1.56, 0.02, 0.34, 0.12, 0.31, '#171033'), ...box(0, 1.34, -0.29, 0.31, 0.07, 0.02, '#ffd54a'),
+      ...box(-0.75, 0.55, 0, 0.17, 0.42, 0.17, '#1f8fff'), ...box(-0.75, -0.08, 0, 0.15, 0.22, 0.15, '#ffd54a'),
+      ...box(0.75, 1.15, 0, 0.17, 0.42, 0.17, '#1f8fff'), ...box(0.75, 1.76, 0, 0.19, 0.2, 0.19, '#ffd54a'),
+      ...box(-0.25, -1.1, 0, 0.2, 0.55, 0.2, '#14388a'), ...box(0.25, -1.1, 0.05, 0.2, 0.55, 0.2, '#14388a'),
+      ...box(-0.25, -1.75, -0.05, 0.22, 0.14, 0.27, '#ffd54a'), ...box(0.25, -1.75, 0, 0.22, 0.14, 0.27, '#ffd54a'),
+    ];
+    for (let i = 0; i < 7; i++) {
+      const edge = (n) => { const s = n / 7; return { y: 0.95 - s * 2.5, z: 0.32 + s * 0.9 + Math.sin(t * 5 - n) * 0.16 * s, x: 0.52 + s * 0.5 }; };
+      const a = edge(i), b = edge(i + 1);
+      parts.push({ pts: [[-a.x, a.y, a.z], [a.x, a.y, a.z], [b.x, b.y, b.z], [-b.x, b.y, b.z]], colour: '#e5304f' });
+    }
+    const spin = Math.sin(t * 0.7) * 0.8, bob = Math.sin(t * 1.6) * 0.18;
+    const place3 = big ? [3.9, 0.25, 8] : [2.6, 0.1, 6.5];
+    paint(parts.map((q) => ({ colour: q.colour, pts: q.pts.map((p) => { const r = rot(p, spin); return [r[0] + place3[0], r[1] + place3[1] + bob, r[2] + place3[2]]; }) })));
+    // lightning from the raised hand
+    const hand = rot([0.75, 2, 0], spin), from = project([hand[0] + place3[0], hand[1] + place3[1] + bob, hand[2] + place3[2]]);
+    if (Math.sin(t * 3.1) > 0.55) {
+      g.strokeStyle = '#fff6a8'; g.lineWidth = 3; g.shadowColor = '#ffd54a'; g.shadowBlur = 18;
+      g.beginPath(); g.moveTo(...from);
+      let [x, y] = from;
+      while (y > 0) { x += (Math.random() - 0.5) * 60; y -= 30; g.lineTo(x, y); }
+      g.stroke(); g.shadowBlur = 0;
+    }
+  }
+  const moving = () => !id('fx').classList.contains('still') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function loop(ms) {
+    canvases.filter((c) => c.offsetParent).forEach((c) => draw(c, ms / 1000));
+    frame = moving() ? requestAnimationFrame(loop) : 0;
+  }
+  function scene(name) {
+    mode = name;
+    cancelAnimationFrame(frame);
+    canvases.forEach((c) => (c.style.display = name ? 'block' : 'none'));
+    if (name) frame = requestAnimationFrame(loop);
+  }
+
+  themes.hero = ['Kidlat rises. Play like a hero.', '#ffd54a', 265, 13, null, ['✦']];
+  themes.space = ['Deep space weekend', '#35e0c4', 205, 26, null, ['✧', '•']];
+  themes.anime = ['Anime night', '#ff9ec4', 340, 24, null, ['❀']];
+  themes.holy = ['Have a peaceful Holy Week', '#c9b6ff', 250, 24, null, null];
+  themes.hearts = ['Araw ng mga Puso', '#ff7ac8', 345, 13, 'balloon', ['♥']];
+  themes.ber = ['Ber months are here', '#ffd54a', 30, 31, 'parol', ['✦']];
+  const select = id('theme');
+  select.insertAdjacentHTML('beforeend', `<optgroup label="3D and anime"><option value="hero">3D hero (original)</option><option value="space">3D deep space</option><option value="anime">Anime sky</option></optgroup>
+    <optgroup label="More Philippine dates"><option value="ber">Ber months</option><option value="hearts">Araw ng mga Puso</option><option value="holy">Holy Week (calm)</option></optgroup>`);
+  select.addEventListener('change', () => { scene(['hero', 'space'].includes(select.value) ? select.value : ''); open('v-home'); });
+  id('motion').addEventListener('click', () => scene(mode));
+
+  /* ---------- more owner settings ---------- */
+  const panel = id('settings');
+  panel.insertAdjacentHTML('beforeend', `
+    <details open><summary>Sign-in screen</summary>
+      <p class="k">Box shape</p><div class="choices" id="shape"><button class="on" data-v="">Card</button><button data-v="side">Side panel</button><button data-v="widebar">Wide bar</button></div>
+      <p class="k">QR code size</p><input type="range" id="qrsize" min="110" max="200" value="150" aria-label="QR code size">
+      <p class="k">Your logo</p><input type="file" id="logo" accept="image/*" aria-label="Your logo">
+      <p class="k">Your picture or video as background</p><input type="file" id="bg" accept="image/*,video/*" aria-label="Background picture or video">
+      <p class="k">Background</p><div class="choices"><button id="slides">Slideshow</button><button id="plain">Remove my upload</button></div>
+    </details>
+    <details open><summary>Home screen</summary>
+      <p class="k">Show</p><div class="choices" id="blocks"><button class="on" data-c="no-news">News</button><button class="on" data-c="no-row">Popular row</button><button class="on" data-c="no-buy">Buy panel</button><button class="on" data-c="no-time">Time bar</button></div>
+      <p class="k">Buy panel side</p><div class="choices" id="side"><button data-v="left">Left</button><button class="on" data-v="">Right</button></div>
+    </details>
+    <details open><summary>Preview</summary><div class="choices" style="margin-top:8px"><button id="low">5 minutes left warning</button><button id="pinview">PIN lock</button></div></details>`);
+  const on2 = (sel, fn) => $(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
+  on2('#shape button', (b) => {
+    pick('shape', b);
+    login.classList.remove('side', 'widebar');
+    if (b.dataset.v) login.classList.add(b.dataset.v);
+    if (b.dataset.v === 'widebar') py = 96;
+    if (b.dataset.v === 'side') px = 100;
+    if (!b.dataset.v) { px = 50; py = 52; }
+    id('lock').querySelector('.pcno').style.bottom = b.dataset.v === 'widebar' ? '170px' : '';
+    place();
+  });
+  id('qrsize').addEventListener('input', (e) => {
+    const q = login.querySelector('.qr');
+    q.style.width = q.style.height = e.target.value + 'px';
+    place();
+  });
+  id('logo').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    img.alt = id('club').value;
+    lock.querySelector('.brand').replaceChildren(img);
+  });
+  const dropUpload = () => lock.querySelector('.custombg')?.remove();
+  id('bg').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    dropUpload();
+    const el = document.createElement(file.type.startsWith('video') ? 'video' : 'img');
+    el.className = 'custombg';
+    el.src = URL.createObjectURL(file);
+    if (el.tagName === 'VIDEO') Object.assign(el, { autoplay: true, muted: true, loop: true });
+    lock.insertBefore(el, lock.querySelector('.brand'));
+  });
+  let slideshow = 0, slide = 0;
+  id('slides').addEventListener('click', (e) => {
+    e.target.classList.toggle('on');
+    clearInterval(slideshow);
+    if (e.target.classList.contains('on')) slideshow = setInterval(() => wallpaper(++slide % 3), 3000);
+  });
+  id('plain').addEventListener('click', () => { dropUpload(); id('bg').value = ''; });
+  on2('#blocks button', (b) => home.classList.toggle(b.dataset.c, !b.classList.toggle('on')));
+  on2('#side button', (b) => { pick('side', b); home.classList.toggle('buy-left', b.dataset.v === 'left'); });
+  id('low').addEventListener('click', () => { go('home'); open('v-home'); warn.classList.add('on'); });
+  id('pinview').addEventListener('click', () => { go('home'); id('lockpc').click(); });
+})();
+</script>
+</body>
+</html>

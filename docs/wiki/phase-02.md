@@ -1,6 +1,6 @@
 # Phase 2: Hosts and sessions
 
-Status: in progress, 81% (22 of 38 steps complete). Last updated: 2027-01-01.
+Status: in progress, 82% (23 of 38 steps complete). Last updated: 2027-01-02.
 
 ## Scope
 
@@ -47,7 +47,7 @@ The PCs are diskless (Windows 11 or later) and are identified by their MAC addre
 | P2-32 | Web end-to-end tests | 0% |
 | P2-33 | Documentation, PC trial checklist and phase demo | 0% |
 | P2-35 | PC tokens, block, remove and replace | 100% |
-| P2-36 | Web: managing added PCs | 0% |
+| P2-36 | Web: managing added PCs | 100% |
 | P2-37 | LAN helper: server discovery | 75% |
 
 The demo goal, order of work and the human's own tasks (domain, spare PC, Linux box) are in

@@ -879,11 +879,11 @@ Owner: backend-builder | Rules: 10, 11 | High-risk: yes | Size: M | Depends on: 
 - Note (P2-05 review): Removing a PC deletes its `hosts` row in the same transaction, with the device row locked; blocking takes the same lock (a blocked PC keeps its seat).
 
 #### P2-36 Web: managing added PCs
-Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P2-07, P2-35 | Status: not started
-- [ ] A PC list with number, name, MAC, IP, client version, when it was added and the duplicate flag
-- [ ] Rename, renumber, change group, replace, block, allow again and remove, with a confirmation for the last three and replace
-- [ ] "Add PCs" creates a setup code (shown once) with the steps for the image, and revokes codes
-- [ ] Actions the operator may not do are hidden; texts in English and Filipino
+Owner: web-builder | Rules: 10 | High-risk: yes | Size: M | Depends on: P2-06, P2-07, P2-35 | Status: done
+- [x] A PC list with number, name, MAC, IP, client version, when it was added and the duplicate flag
+- [x] Rename, renumber, change group, replace, block, allow again and remove, with a confirmation for the last three and replace
+- [x] "Add PCs" creates a setup code (shown once) with the steps for the image, and revokes codes
+- [x] Actions the operator may not do are hidden; texts in English and Filipino
 
 #### P2-37 LAN helper: server discovery
 Owner: backend-builder, with lead-architect for `infra` | Rules: none | High-risk: yes | Size: M | Depends on: P2-02 | Status: in progress
@@ -891,6 +891,60 @@ Owner: backend-builder, with lead-architect for `infra` | Rules: none | High-ris
 - [x] It holds no secret and reads nothing else from the network; malformed questions are ignored
 - [x] It runs natively in development; the production compose file runs it with no capabilities and a read-only file system
 - [x] The install guide names the port
+
+---
+
+## Additions for later phases
+
+> Added on 2027-01-02 at the human's request. Not broken into tasks: lead-architect does that, with
+> acceptance criteria, when each phase is planned. Anything here about money, sign-in, permissions or
+> kiosk lockdown is high-risk.
+
+### Client screen design (Phase 6)
+
+The human chose [this mockup](design/client-skin-mockup.html) as the design of the client screen. Open it
+in a browser. It is a picture of the screen, not code to build from; its names, prices and art are
+made up.
+
+- Layout: icon rail, status strip, featured game, buy panel, and a time bar that stays visible
+- The club sets, per zone, in the Manager: sign-in box position and shape, accent colour, wallpaper,
+  logo, own picture or video or slideshow, which panels show, and the side of the buy panel
+- Themes: everyday, game season, holidays, Philippine holidays, cartoon, arcade, anime colours and a 3D
+  hero; moving effects can be turned off
+- Screens: sign-in, home, games, food order, tournament, progress and ladder, profile, PIN lock, low
+  time warning. Food, tournament and progress screens are built with the phases that build their server
+  side (4, 9 and 8)
+- All artwork is our own or uploaded by a club that has the right to use it. No characters or film art
+  of other companies
+- To decide at planning: themes that start and end by date, and effects that pause while a game runs
+
+### QR sign-in (Phase 6)
+
+The customer scans a code on the lock screen with the phone camera, signs in on a web page and approves.
+No app to install. The human's decision: this replaces "QR code login via the mobile app" in
+PRODUCT_SPEC 4.3. The code is short-lived and single-use, and the phone shows which PC it signs in to, so
+that a photo of the screen cannot sign anyone in. The phone has to reach the server; how, on the club's
+network or over the internet, is to be decided at planning. A customer mobile app is a possible later
+option and is not in the plan.
+
+### Features from the review of comparable software
+
+| Phase | Add |
+| --- | --- |
+| 3 | Play time: stepped prices and free first minutes; separate hours for buying and for using a time package; a short grace period to top up; spoken time warnings |
+| 3 | Club rules: age curfew; timed or permanent bans with set reasons; staff notes that appear on a customer |
+| 4 | Blind cash count; a note required on cash in and cash out; a time limit on refunds; a record when the drawer opens without a sale |
+| 4 | Food orders with a status and part delivery |
+| 6 | Client screen: PIN lock while away; close or repair a running game; filter games by how they are played; screensaver with the PC number; club news and banners; call staff with a reason |
+| 6 | Accounts: verify the mobile number at sign-up; forgot password; club terms the customer accepts |
+| 6 | Staff tools: live screen wall; remote control; lock keyboard and mouse; "out of order" mark; sign in several guests at once; search everything |
+| 6 | QR sign-in through a web page on the customer's phone (see below) |
+| 7 | Consoles: several players on one station; switching TV power or signal when time ends |
+| 8 | Stock: one item deducts another; expiry dates and unit cost; write-off reasons; blind stock count; equipment lending |
+| 8 | Bookings: booking PIN; no walk-ins shortly before a booking; queue priority by customer group |
+| 10 | Moving in: import customers and balances from a spreadsheet; owner alerts by Telegram |
+
+Before Phase 4, the human checks the BIR receipt rules with an accountant.
 
 ---
 
